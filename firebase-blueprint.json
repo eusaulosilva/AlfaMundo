@@ -5,83 +5,25 @@
       "description": "Perfil de um aluno da plataforma AlfaMundo com progresso nos 6 mundos, estrelas, itens do Mercadinho e preferências de acessibilidade inclusiva.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID do professor ou responsável dono do registro.",
-          "maxLength": 128
-        },
-        "name": {
-          "type": "string",
-          "description": "Nome do aluno.",
-          "maxLength": 60
-        },
-        "turma": {
-          "type": "string",
-          "description": "Turma ou ano escolar (ex.: 1º Ano A).",
-          "maxLength": 40
-        },
-        "phase": {
-          "type": "string",
-          "description": "Hipótese de escrita / fase de alfabetização.",
-          "enum": ["pre_silabico", "silabico", "silabico_alfabetico", "alfabetico"]
-        },
-        "stars": {
-          "type": "integer",
-          "description": "Saldo atual de estrelas disponíveis para o Mercadinho das Letras."
-        },
-        "totalStarsEarned": {
-          "type": "integer",
-          "description": "Total acumulado de estrelas conquistadas pelo aluno."
-        },
-        "avatarId": {
-          "type": "string",
-          "description": "Identificador do avatar equipado pelo aluno.",
-          "maxLength": 40
-        },
-        "ownedItems": {
-          "type": "array",
-          "description": "Lista de IDs de itens comprados no Mercadinho das Letras."
-        },
-        "badges": {
-          "type": "array",
-          "description": "Lista de IDs de medalhas conquistadas nos territórios."
-        },
-        "worldStars": {
-          "type": "object",
-          "description": "Estrelas acumuladas por território (floresta, ilha, reino, trem, vila, castelo)."
-        },
-        "difficultyLevel": {
-          "type": "integer",
-          "description": "Nível adaptativo atual do aluno (1=Inicial, 2=Em Desenvolvimento, 3=Consolidado)."
-        },
-        "inclusiveSettings": {
-          "type": "object",
-          "description": "Preferências de acessibilidade inclusiva (uppercaseOnly, slowSpeech, highContrast, autoRead)."
-        },
-        "createdAt": {
-          "type": "string",
-          "description": "Timestamp de criação do perfil."
-        },
-        "updatedAt": {
-          "type": "string",
-          "description": "Timestamp da última atualização."
-        }
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 60 },
+        "turma": { "type": "string", "maxLength": 40 },
+        "phase": { "type": "string", "enum": ["pre_silabico", "silabico", "silabico_alfabetico", "alfabetico"] },
+        "stars": { "type": "integer" },
+        "totalStarsEarned": { "type": "integer" },
+        "avatarId": { "type": "string", "maxLength": 40 },
+        "ownedItems": { "type": "array" },
+        "badges": { "type": "array" },
+        "worldStars": { "type": "object" },
+        "difficultyLevel": { "type": "integer" },
+        "inclusiveSettings": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
       },
       "required": [
-        "ownerId",
-        "name",
-        "turma",
-        "phase",
-        "stars",
-        "totalStarsEarned",
-        "avatarId",
-        "ownedItems",
-        "badges",
-        "worldStars",
-        "difficultyLevel",
-        "inclusiveSettings",
-        "createdAt",
-        "updatedAt"
+        "ownerId", "name", "turma", "phase", "stars", "totalStarsEarned",
+        "avatarId", "ownedItems", "badges", "worldStars", "difficultyLevel",
+        "inclusiveSettings", "createdAt", "updatedAt"
       ]
     },
     "AttemptLog": {
@@ -89,68 +31,21 @@
       "description": "Registro de missão concluída por um aluno, com pontuação, código BNCC e tópicos para intervenção pedagógica.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID do professor ou responsável.",
-          "maxLength": 128
-        },
-        "studentId": {
-          "type": "string",
-          "description": "ID do aluno.",
-          "maxLength": 80
-        },
-        "studentName": {
-          "type": "string",
-          "description": "Nome do aluno no momento da missão.",
-          "maxLength": 60
-        },
-        "territory": {
-          "type": "string",
-          "description": "Território jogado.",
-          "enum": ["floresta", "ilha", "reino", "trem", "vila", "castelo"]
-        },
-        "bnccCode": {
-          "type": "string",
-          "description": "Código da habilidade BNCC trabalhada.",
-          "maxLength": 20
-        },
-        "score": {
-          "type": "integer",
-          "description": "Número de acertos."
-        },
-        "totalQuestions": {
-          "type": "integer",
-          "description": "Número total de desafios na missão."
-        },
-        "starsEarned": {
-          "type": "integer",
-          "description": "Estrelas concedidas na missão."
-        },
-        "difficulty": {
-          "type": "integer",
-          "description": "Nível adaptativo da missão (1 a 3)."
-        },
-        "missedTopics": {
-          "type": "array",
-          "description": "Palavras, letras ou sílabas que exigiram mais tentativas."
-        },
-        "createdAt": {
-          "type": "string",
-          "description": "Timestamp de conclusão da missão."
-        }
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 80 },
+        "studentName": { "type": "string", "maxLength": 60 },
+        "territory": { "type": "string", "enum": ["floresta", "ilha", "reino", "trem", "vila", "castelo"] },
+        "bnccCode": { "type": "string", "maxLength": 20 },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "starsEarned": { "type": "integer" },
+        "difficulty": { "type": "integer" },
+        "missedTopics": { "type": "array" },
+        "createdAt": { "type": "string" }
       },
       "required": [
-        "ownerId",
-        "studentId",
-        "studentName",
-        "territory",
-        "bnccCode",
-        "score",
-        "totalQuestions",
-        "starsEarned",
-        "difficulty",
-        "missedTopics",
-        "createdAt"
+        "ownerId", "studentId", "studentName", "territory", "bnccCode",
+        "score", "totalQuestions", "starsEarned", "difficulty", "missedTopics", "createdAt"
       ]
     },
     "ReadingEntry": {
@@ -158,97 +53,77 @@
       "description": "Registro diário do Caderno de Leitura Digital (até 10 palavras diárias por aluno).",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "UID do professor ou responsável.",
-          "maxLength": 128
-        },
-        "studentId": {
-          "type": "string",
-          "description": "ID do aluno.",
-          "maxLength": 80
-        },
-        "dateKey": {
-          "type": "string",
-          "description": "Data no formato YYYY-MM-DD.",
-          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-        },
-        "completedWords": {
-          "type": "array",
-          "description": "Lista das palavras lidas no dia (até 10)."
-        },
-        "completedCount": {
-          "type": "integer",
-          "description": "Total de palavras concluídas no dia (0 a 10)."
-        },
-        "starsAwarded": {
-          "type": "integer",
-          "description": "Estrelas concedidas pelo caderno neste dia."
-        },
-        "updatedAt": {
-          "type": "string",
-          "description": "Timestamp da última atualização."
-        }
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 80 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "completedWords": { "type": "array" },
+        "completedCount": { "type": "integer" },
+        "starsAwarded": { "type": "integer" },
+        "updatedAt": { "type": "string" }
       },
-      "required": [
-        "ownerId",
-        "studentId",
-        "dateKey",
-        "completedWords",
-        "completedCount",
-        "starsAwarded",
-        "updatedAt"
-      ]
+      "required": ["ownerId", "studentId", "dateKey", "completedWords", "completedCount", "starsAwarded", "updatedAt"]
     },
     "VoiceClip": {
       "title": "VoiceClip",
-      "description": "Gravação de voz da professora para instruções ou palavras específicas da Professora Virtual.",
+      "description": "Gravação de voz da professora para fonemas, instruções ou palavras específicas da Professora Virtual.",
       "type": "object",
       "properties": {
-        "ownerId": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "promptKey": { "type": "string", "maxLength": 60, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "label": { "type": "string", "maxLength": 100 },
+        "mimeType": { "type": "string", "maxLength": 60 },
+        "audioDataUrl": { "type": "string", "maxLength": 360000 },
+        "recordedBy": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["ownerId", "promptKey", "label", "mimeType", "audioDataUrl", "recordedBy", "updatedAt"]
+    },
+    "DiagnosticSurvey": {
+      "title": "DiagnosticSurvey",
+      "description": "Sondagem diagnóstica bimestral de escrita (4 palavras + frase — Emília Ferreiro) registrada pela professora.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 80 },
+        "studentName": { "type": "string", "maxLength": 60 },
+        "bimester": { "type": "integer" },
+        "hypothesis": {
           "type": "string",
-          "description": "UID do professor dono da gravação.",
-          "maxLength": 128
+          "enum": ["pre_silabico", "silabico_sem_valor", "silabico_com_valor", "silabico_alfabetico", "alfabetico"]
         },
-        "promptKey": {
-          "type": "string",
-          "description": "Chave da instrução ou palavra (ex.: welcome, word_sapo).",
-          "maxLength": 60,
-          "pattern": "^[a-zA-Z0-9_-]+$"
-        },
-        "label": {
-          "type": "string",
-          "description": "Descrição legível da gravação.",
-          "maxLength": 100
-        },
-        "mimeType": {
-          "type": "string",
-          "description": "Tipo MIME do áudio gravado.",
-          "maxLength": 60
-        },
-        "audioDataUrl": {
-          "type": "string",
-          "description": "Áudio codificado em Data URL (base64), limitado a 360 KB.",
-          "maxLength": 360000
-        },
-        "recordedBy": {
-          "type": "string",
-          "description": "Nome da professora que gravou o áudio.",
-          "maxLength": 80
-        },
-        "updatedAt": {
-          "type": "string",
-          "description": "Timestamp da gravação."
-        }
+        "semanticField": { "type": "string", "maxLength": 60 },
+        "wordsWritten": { "type": "object" },
+        "sentenceWritten": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string" }
       },
       "required": [
-        "ownerId",
-        "promptKey",
-        "label",
-        "mimeType",
-        "audioDataUrl",
-        "recordedBy",
-        "updatedAt"
+        "ownerId", "studentId", "studentName", "bimester", "hypothesis",
+        "semanticField", "wordsWritten", "sentenceWritten", "notes", "updatedAt"
+      ]
+    },
+    "FluencyRecord": {
+      "title": "FluencyRecord",
+      "description": "Gravação de leitura em voz alta feita pelo estudante/família e avaliada pela professora para acompanhamento de fluência leitora (CNCA/PARC).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 80 },
+        "studentName": { "type": "string", "maxLength": 60 },
+        "notebookTitle": { "type": "string", "maxLength": 80 },
+        "promptText": { "type": "string", "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 60 },
+        "audioDataUrl": { "type": "string", "maxLength": 360000 },
+        "fluencyLevel": { "type": "string", "enum": ["pendente", "pre_leitor", "leitor_iniciante", "leitor_fluente"] },
+        "wordsCorrect": { "type": "integer" },
+        "teacherFeedback": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "studentId", "studentName", "notebookTitle", "promptText",
+        "mimeType", "audioDataUrl", "fluencyLevel", "wordsCorrect", "teacherFeedback",
+        "createdAt", "updatedAt"
       ]
     }
   },
@@ -268,6 +143,14 @@
     "/voiceClips/{clipId}": {
       "schema": "VoiceClip",
       "description": "Gravações de voz personalizadas da Professora Virtual."
+    },
+    "/sondagens/{sondagemId}": {
+      "schema": "DiagnosticSurvey",
+      "description": "Sondagens diagnósticas bimestrais de escrita (1º ao 4º bimestre)."
+    },
+    "/fluencyRecords/{recordId}": {
+      "schema": "FluencyRecord",
+      "description": "Gravações de leitura em voz alta dos alunos com avaliação de fluência e recado da professora."
     }
   }
 }

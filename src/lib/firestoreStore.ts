@@ -13,6 +13,11 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type {
   AttemptLog,
+  BimesterNumber,
+  DiagnosticHypothesis,
+  DiagnosticSurvey,
+  FluencyLevel,
+  FluencyRecord,
   InclusiveSettings,
   LiteracyPhase,
   ReadingEntry,
@@ -97,6 +102,44 @@ export function subscribeVoiceClips(
   );
 }
 
+export function subscribeDiagnosticSurveys(
+  ownerId: string,
+  onData: (surveys: DiagnosticSurvey[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'sondagens'), where('ownerId', '==', ownerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: DiagnosticSurvey[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<DiagnosticSurvey, 'id'>),
+      }));
+      items.sort((a, b) => a.bimester - b.bimester);
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'sondagens')
+  );
+}
+
+export function subscribeFluencyRecords(
+  ownerId: string,
+  onData: (records: FluencyRecord[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'fluencyRecords'), where('ownerId', '==', ownerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: FluencyRecord[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<FluencyRecord, 'id'>),
+      }));
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'fluencyRecords')
+  );
+}
+
 export async function createStudentInCloud(
   ownerId: string,
   input: {
@@ -118,8 +161,8 @@ export async function createStudentInCloud(
       ? Math.max(0, Math.min(100000, Math.floor(input.seedFrom.totalStarsEarned)))
       : 5,
     avatarId: input.seedFrom?.avatarId || 'avatar_coruja',
-    ownedItems: input.seedFrom?.ownedItems?.slice(0, 50) || ['avatar_coruja'],
-    badges: input.seedFrom?.badges?.slice(0, 30) || [],
+    ownedItems: input.seedFrom?.ownedItems?.slice(0, 10) || ['avatar_coruja'],
+    badges: input.seedFrom?.badges?.slice(0, 6) || [],
     worldStars: input.seedFrom?.worldStars || {
       floresta: 0,
       ilha: 0,
@@ -244,7 +287,7 @@ export async function saveVoiceClipInCloud(
   }
 ): Promise<void> {
   if (input.audioDataUrl.length > 350000) {
-    throw new Error('Gravação muito longa. Grave áudios curtos de até 12 segundos.');
+    throw new Error('Gravação muito longa. Grave áudios curtos de até 10 segundos.');
   }
   const safeKey = input.promptKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
   const docId = `${ownerId}_${safeKey}`;
@@ -270,5 +313,114 @@ export async function deleteVoiceClipInCloud(clipId: string): Promise<void> {
     await deleteDoc(doc(db, 'voiceClips', clipId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `voiceClips/${clipId}`);
+  }
+}
+
+export async function saveDiagnosticSurveyInCloud(
+  ownerId: string,
+  input: {
+    studentId: string;
+    studentName: string;
+    bimester: BimesterNumber;
+    hypothesis: DiagnosticHypothesis;
+    semanticField: string;
+    wordsWritten: {
+      polissilaba: string;
+      trissilaba: string;
+      dissilaba: string;
+      monossilaba: string;
+    };
+    sentenceWritten: string;
+    notes: string;
+  }
+): Promise<void> {
+  const docId = `${ownerId}_${input.studentId}_b${input.bimester}`;
+  const payload = {
+    ownerId,
+    studentId: input.studentId.slice(0, 80),
+    studentName: input.studentName.trim().slice(0, 60),
+    bimester: input.bimester,
+    hypothesis: input.hypothesis,
+    semanticField: input.semanticField.trim().slice(0, 60) || 'Animais',
+    wordsWritten: {
+      polissilaba: input.wordsWritten.polissilaba.trim().slice(0, 40),
+      trissilaba: input.wordsWritten.trissilaba.trim().slice(0, 40),
+      dissilaba: input.wordsWritten.dissilaba.trim().slice(0, 40),
+      monossilaba: input.wordsWritten.monossilaba.trim().slice(0, 40),
+    },
+    sentenceWritten: input.sentenceWritten.trim().slice(0, 120),
+    notes: input.notes.trim().slice(0, 500),
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(doc(db, 'sondagens', docId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `sondagens/${docId}`);
+  }
+}
+
+export async function createFluencyRecordInCloud(
+  ownerId: string,
+  input: {
+    studentId: string;
+    studentName: string;
+    notebookTitle: string;
+    promptText: string;
+    mimeType: string;
+    audioDataUrl: string;
+  }
+): Promise<void> {
+  if (input.audioDataUrl.length > 350000) {
+    throw new Error('Áudio muito longo. Grave uma leitura de até 12 segundos.');
+  }
+  const now = new Date().toISOString();
+  const payload = {
+    ownerId,
+    studentId: input.studentId.slice(0, 80),
+    studentName: input.studentName.trim().slice(0, 60),
+    notebookTitle: input.notebookTitle.trim().slice(0, 80),
+    promptText: input.promptText.trim().slice(0, 160),
+    mimeType: input.mimeType.slice(0, 60),
+    audioDataUrl: input.audioDataUrl,
+    fluencyLevel: 'pendente' as FluencyLevel,
+    wordsCorrect: 0,
+    teacherFeedback: '',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    await addDoc(collection(db, 'fluencyRecords'), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'fluencyRecords');
+  }
+}
+
+export async function reviewFluencyRecordInCloud(
+  recordId: string,
+  input: {
+    fluencyLevel: FluencyLevel;
+    wordsCorrect: number;
+    teacherFeedback: string;
+  }
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'fluencyRecords', recordId), {
+      fluencyLevel: input.fluencyLevel,
+      wordsCorrect: Math.max(0, Math.min(10, Math.floor(input.wordsCorrect))),
+      teacherFeedback: input.teacherFeedback.trim().slice(0, 300),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `fluencyRecords/${recordId}`);
+  }
+}
+
+export async function deleteFluencyRecordInCloud(recordId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'fluencyRecords', recordId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `fluencyRecords/${recordId}`);
   }
 }

@@ -8,6 +8,34 @@ export type LiteracyPhase =
   | 'silabico_alfabetico'
   | 'alfabetico';
 
+export type DiagnosticHypothesis =
+  | 'pre_silabico'
+  | 'silabico_sem_valor'
+  | 'silabico_com_valor'
+  | 'silabico_alfabetico'
+  | 'alfabetico';
+
+export type FluencyLevel =
+  | 'pendente'
+  | 'pre_leitor'
+  | 'leitor_iniciante'
+  | 'leitor_fluente';
+
+export type SaebDescriptorCode =
+  | 'H01'
+  | 'H02'
+  | 'H03'
+  | 'H04'
+  | 'H05'
+  | 'H06'
+  | 'H07'
+  | 'H08'
+  | 'H09'
+  | 'H10'
+  | 'H11';
+
+export type UserAreaMode = 'estudante' | 'educador';
+
 export interface InclusiveSettings {
   uppercaseOnly: boolean;
   slowSpeech: boolean;
@@ -79,6 +107,41 @@ export interface VoiceClip {
   updatedAt: string;
 }
 
+export interface DiagnosticSurvey {
+  id: string;
+  ownerId: string;
+  studentId: string;
+  studentName: string;
+  bimester: BimesterNumber;
+  hypothesis: DiagnosticHypothesis;
+  semanticField: string;
+  wordsWritten: {
+    polissilaba: string;
+    trissilaba: string;
+    dissilaba: string;
+    monossilaba: string;
+  };
+  sentenceWritten: string;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface FluencyRecord {
+  id: string;
+  ownerId: string;
+  studentId: string;
+  studentName: string;
+  notebookTitle: string;
+  promptText: string;
+  mimeType: string;
+  audioDataUrl: string;
+  fluencyLevel: FluencyLevel;
+  wordsCorrect: number;
+  teacherFeedback: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TerritoryMeta {
   id: TerritoryId;
   order: number;
@@ -147,5 +210,6 @@ export type AppView =
   | 'missao'
   | 'caderno'
   | 'mercadinho'
+  | 'familia'
   | 'professor'
   | 'impressas';

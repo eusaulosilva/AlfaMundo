@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   GraduationCap,
+  Heart,
   LogIn,
   LogOut,
   Printer,
@@ -15,10 +16,11 @@ import {
   Star,
   Volume2,
 } from 'lucide-react';
+import { FamilySpace } from './components/FamilySpace';
 import { LetterMarket } from './components/LetterMarket';
 import { MissionPlayer } from './components/MissionPlayer';
 import { PhonicsBoard } from './components/PhonicsBoard';
-import { PrintableStudio } from './components/PrintableStudio';
+import { PrintableStudio, type SheetKind } from './components/PrintableStudio';
 import { ReadingNotebook } from './components/ReadingNotebook';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { WorldMap } from './components/WorldMap';
@@ -30,13 +32,19 @@ import {
   signOutUser,
 } from './lib/firebase';
 import {
+  createFluencyRecordInCloud,
   createStudentInCloud,
+  deleteFluencyRecordInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
   recordAttemptLogInCloud,
+  reviewFluencyRecordInCloud,
+  saveDiagnosticSurveyInCloud,
   saveReadingEntryInCloud,
   saveVoiceClipInCloud,
   subscribeAttemptLogs,
+  subscribeDiagnosticSurveys,
+  subscribeFluencyRecords,
   subscribeReadingEntries,
   subscribeStudents,
   subscribeVoiceClips,
@@ -46,12 +54,17 @@ import type {
   AppView,
   AttemptLog,
   BimesterNumber,
+  DiagnosticHypothesis,
+  DiagnosticSurvey,
+  FluencyLevel,
+  FluencyRecord,
   InclusiveSettings,
   LiteracyPhase,
   MarketItem,
   ReadingEntry,
   StudentProfile,
   TerritoryId,
+  UserAreaMode,
   VoiceClip,
 } from './types/alfamundo';
 
@@ -80,14 +93,20 @@ export function App() {
   const [cloudStudents, setCloudStudents] = useState<StudentProfile[]>([]);
   const [attemptLogs, setAttemptLogs] = useState<AttemptLog[]>([]);
   const [readingEntries, setReadingEntries] = useState<ReadingEntry[]>([]);
+  const [surveys, setSurveys] = useState<DiagnosticSurvey[]>([]);
+  const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => createDemoStudent());
   const [demoLogs, setDemoLogs] = useState<AttemptLog[]>([]);
   const [demoReading] = useState<ReadingEntry[]>([]);
+  const [demoSurveys] = useState<DiagnosticSurvey[]>([]);
+  const [demoFluency] = useState<FluencyRecord[]>([]);
 
+  const [areaMode, setAreaMode] = useState<UserAreaMode>('estudante');
   const [view, setView] = useState<AppView>('mapa');
+  const [printPreset, setPrintPreset] = useState<SheetKind>('boletim');
   const [activeTerritory, setActiveTerritory] = useState<TerritoryId>('ilha');
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
@@ -108,16 +127,22 @@ export function App() {
     let unsubStudents: (() => void) | null = null;
     let unsubLogs: (() => void) | null = null;
     let unsubReading: (() => void) | null = null;
+    let unsubSurveys: (() => void) | null = null;
+    let unsubFluency: (() => void) | null = null;
     let unsubVoice: (() => void) | null = null;
 
     const cleanup = () => {
       unsubStudents?.();
       unsubLogs?.();
       unsubReading?.();
+      unsubSurveys?.();
+      unsubFluency?.();
       unsubVoice?.();
       unsubStudents = null;
       unsubLogs = null;
       unsubReading = null;
+      unsubSurveys = null;
+      unsubFluency = null;
       unsubVoice = null;
     };
 
@@ -130,6 +155,8 @@ export function App() {
         setCloudStudents([]);
         setAttemptLogs([]);
         setReadingEntries([]);
+        setSurveys([]);
+        setFluencyRecords([]);
         setVoiceClips({});
         setSelectedStudentId(null);
         return;
@@ -145,6 +172,8 @@ export function App() {
       });
       unsubLogs = subscribeAttemptLogs(nextUser.uid, setAttemptLogs);
       unsubReading = subscribeReadingEntries(nextUser.uid, setReadingEntries);
+      unsubSurveys = subscribeDiagnosticSurveys(nextUser.uid, setSurveys);
+      unsubFluency = subscribeFluencyRecords(nextUser.uid, setFluencyRecords);
       unsubVoice = subscribeVoiceClips(nextUser.uid, setVoiceClips);
     });
 
@@ -163,6 +192,8 @@ export function App() {
 
   const effectiveLogs = user ? attemptLogs : demoLogs;
   const effectiveReading = user ? readingEntries : demoReading;
+  const effectiveSurveys = user ? surveys : demoSurveys;
+  const effectiveFluency = user ? fluencyRecords : demoFluency;
 
   const todayReadingEntry = useMemo(
     () =>
@@ -171,6 +202,17 @@ export function App() {
       ),
     [effectiveReading, activeStudent.id, todayKey]
   );
+
+  const switchAreaMode = (nextMode: UserAreaMode) => {
+    setAreaMode(nextMode);
+    if (nextMode === 'educador') {
+      if (view !== 'professor' && view !== 'impressas') {
+        setView('professor');
+      }
+    } else if (view === 'professor' || view === 'impressas') {
+      setView('mapa');
+    }
+  };
 
   const ensureSignedInAndStudent = async (): Promise<{ uid: string; studentId: string } | null> => {
     let currentUser = auth.currentUser;
@@ -350,6 +392,84 @@ export function App() {
     }
   };
 
+  const handleSaveFluencyRecording = async (input: {
+    notebookTitle: string;
+    promptText: string;
+    mimeType: string;
+    audioDataUrl: string;
+  }) => {
+    const ctx = await ensureSignedInAndStudent();
+    if (!ctx) {
+      throw new Error('Entre com Google para enviar sua leitura gravada à Professora Kátia.');
+    }
+    await createFluencyRecordInCloud(ctx.uid, {
+      studentId: ctx.studentId,
+      studentName: activeStudent.name,
+      ...input,
+    });
+    await updateStudentInCloud(ctx.studentId, {
+      stars: activeStudent.stars + 2,
+      totalStarsEarned: activeStudent.totalStarsEarned + 2,
+    });
+  };
+
+  const handleReviewFluency = async (
+    recordId: string,
+    input: { fluencyLevel: FluencyLevel; wordsCorrect: number; teacherFeedback: string }
+  ) => {
+    try {
+      await reviewFluencyRecordInCloud(recordId, input);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao salvar avaliação de fluência.');
+    }
+  };
+
+  const handleDeleteFluency = async (recordId: string) => {
+    try {
+      await deleteFluencyRecordInCloud(recordId);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao excluir gravação.');
+    }
+  };
+
+  const handleSaveSurvey = async (input: {
+    studentId: string;
+    studentName: string;
+    bimester: BimesterNumber;
+    hypothesis: DiagnosticHypothesis;
+    semanticField: string;
+    wordsWritten: {
+      polissilaba: string;
+      trissilaba: string;
+      dissilaba: string;
+      monossilaba: string;
+    };
+    sentenceWritten: string;
+    notes: string;
+  }) => {
+    const ctx = await ensureSignedInAndStudent();
+    if (!ctx) return;
+
+    try {
+      await saveDiagnosticSurveyInCloud(ctx.uid, {
+        ...input,
+        studentId: ctx.studentId,
+      });
+      // Sync simplified phase on student profile
+      const mappedPhase: LiteracyPhase =
+        input.hypothesis === 'pre_silabico'
+          ? 'pre_silabico'
+          : input.hypothesis === 'silabico_alfabetico'
+            ? 'silabico_alfabetico'
+            : input.hypothesis === 'alfabetico'
+              ? 'alfabetico'
+              : 'silabico';
+      await updateStudentInCloud(ctx.studentId, { phase: mappedPhase });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao salvar sondagem bimestral.');
+    }
+  };
+
   const handleBuyOrEquipMarket = async (item: MarketItem) => {
     const ctx = await ensureSignedInAndStudent();
     if (!ctx) return;
@@ -450,39 +570,78 @@ export function App() {
     .filter(Boolean)
     .join(' ');
 
-  const navItems: { id: AppView; label: string; icon: typeof Compass }[] = [
+  const studentNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
     { id: 'mapa', label: 'Mapa', icon: Compass },
     { id: 'fonico', label: 'Fônico', icon: AudioLines },
     { id: 'caderno', label: 'Caderno', icon: BookOpen },
     { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
-    { id: 'professor', label: 'Professora', icon: GraduationCap },
-    { id: 'impressas', label: 'Imprimir', icon: Printer },
+    { id: 'familia', label: 'Família', icon: Heart },
   ];
+
+  const educatorNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
+    { id: 'professor', label: 'Painel Docente', icon: GraduationCap },
+    { id: 'impressas', label: 'Boletim & Fichas A4', icon: Printer },
+    { id: 'mapa', label: 'Ver Trilha', icon: Compass },
+  ];
+
+  const activeNavItems = areaMode === 'estudante' ? studentNavItems : educatorNavItems;
 
   return (
     <div className={rootClasses}>
       {/* Top Header */}
       <header className="no-print sticky top-0 z-30 border-b border-amber-200/80 bg-[#FFFBF2]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => setView('mapa')}
-            className="flex items-center gap-2.5 text-left"
-          >
-            <img src="/icon.svg" alt="AlfaMundo" className="h-10 w-10 rounded-xl shadow-xs" />
-            <div>
-              <h1 className="font-display text-xl font-bold leading-tight text-slate-900">
-                AlfaMundo
-              </h1>
-              <p className="hidden text-[11px] font-bold text-amber-800 sm:block">
-                1º Ano • Profª Kátia Valeria Rocha
-              </p>
-            </div>
-          </button>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
+          {/* Brand + Role Mode Switcher */}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setAreaMode('estudante');
+                setView('mapa');
+              }}
+              className="flex items-center gap-2 text-left"
+            >
+              <img src="/icon.svg" alt="AlfaMundo" className="h-9 w-9 rounded-xl shadow-xs" />
+              <div>
+                <h1 className="font-display text-lg font-bold leading-tight text-slate-900">
+                  AlfaMundo
+                </h1>
+                <p className="hidden text-[10px] font-bold text-amber-800 sm:block">
+                  1º Ano • Profª Kátia Valeria Rocha
+                </p>
+              </div>
+            </button>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Navegação principal">
-            {navItems.map((item) => {
+            {/* Clear Student/Parents vs Educator Area Switcher */}
+            <div className="inline-flex rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => switchAreaMode('estudante')}
+                className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  areaMode === 'estudante'
+                    ? 'bg-amber-500 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                🎒 Estudante & Pais
+              </button>
+              <button
+                type="button"
+                onClick={() => switchAreaMode('educador')}
+                className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  areaMode === 'educador'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                👩‍🏫 Educador
+              </button>
+            </div>
+          </div>
+
+          {/* Desktop Navigation scoped to Active Area Mode */}
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Navegação principal">
+            {activeNavItems.map((item) => {
               const Icon = item.icon;
               const active = view === item.id || (view === 'missao' && item.id === 'mapa');
               return (
@@ -492,7 +651,9 @@ export function App() {
                   onClick={() => setView(item.id)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                     active
-                      ? 'bg-amber-500 text-white shadow-xs'
+                      ? areaMode === 'educador'
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'bg-amber-500 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-amber-100/70'
                   }`}
                 >
@@ -504,12 +665,12 @@ export function App() {
           </nav>
 
           {/* Right actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {user && cloudStudents.length > 1 && (
               <select
                 value={activeStudent.id}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
-                aria-label="Selecionar aluno"
+                aria-label="Selecionar estudante"
                 className="hidden rounded-xl border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-800 sm:block"
               >
                 {cloudStudents.map((st) => (
@@ -520,7 +681,7 @@ export function App() {
               </select>
             )}
 
-            <div className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-950">
+            <div className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950">
               <span>{avatar.emoji}</span>
               <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
               <span>{activeStudent.stars}</span>
@@ -537,7 +698,7 @@ export function App() {
               title="Recursos de Alfabetização Inclusiva"
             >
               <Accessibility className="h-4 w-4" />
-              <span className="hidden lg:inline">Inclusão</span>
+              <span className="hidden xl:inline">Inclusão</span>
             </button>
 
             {authReady &&
@@ -545,7 +706,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
                   title={`Conectado como ${user.email || user.displayName}`}
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -558,7 +719,8 @@ export function App() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-slate-800"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  <span>Entrar com Google</span>
+                  <span className="hidden sm:inline">Entrar com Google</span>
+                  <span className="sm:hidden">Entrar</span>
                 </button>
               ))}
           </div>
@@ -759,8 +921,10 @@ export function App() {
             todayKey={todayKey}
             todayEntry={todayReadingEntry}
             allEntries={effectiveReading}
+            fluencyRecords={effectiveFluency}
             voiceClips={voiceClips}
             onToggleWord={handleToggleReadingWord}
+            onSaveFluencyRecording={handleSaveFluencyRecording}
           />
         )}
 
@@ -768,6 +932,20 @@ export function App() {
           <LetterMarket
             student={activeStudent}
             onBuyOrEquip={handleBuyOrEquipMarket}
+          />
+        )}
+
+        {view === 'familia' && (
+          <FamilySpace
+            student={activeStudent}
+            attemptLogs={effectiveLogs}
+            readingEntries={effectiveReading}
+            surveys={effectiveSurveys}
+            fluencyRecords={effectiveFluency}
+            onOpenMapa={() => setView('mapa')}
+            onOpenPhonics={() => setView('fonico')}
+            onOpenCaderno={() => setView('caderno')}
+            onOpenMercadinho={() => setView('mercadinho')}
           />
         )}
 
@@ -779,28 +957,50 @@ export function App() {
             activeStudent={activeStudent}
             attemptLogs={effectiveLogs}
             readingEntries={effectiveReading}
+            surveys={effectiveSurveys}
+            fluencyRecords={effectiveFluency}
             voiceClips={voiceClips}
             onSelectStudent={setSelectedStudentId}
             onCreateStudent={handleCreateStudent}
             onUpdatePhase={handleUpdatePhase}
             onDeleteStudent={handleDeleteStudent}
+            onSaveSurvey={handleSaveSurvey}
+            onReviewFluency={handleReviewFluency}
+            onDeleteFluency={handleDeleteFluency}
             onSaveVoiceClip={handleSaveVoiceClip}
             onDeleteVoiceClip={handleDeleteVoiceClip}
-            onOpenPrintables={() => setView('impressas')}
+            onOpenPrintables={(preset) => {
+              setPrintPreset(preset || 'boletim');
+              setAreaMode('educador');
+              setView('impressas');
+            }}
             onRequireSignIn={handleSignInClick}
           />
         )}
 
-        {view === 'impressas' && <PrintableStudio student={activeStudent} />}
+        {view === 'impressas' && (
+          <PrintableStudio
+            student={activeStudent}
+            attemptLogs={effectiveLogs}
+            readingEntries={effectiveReading}
+            surveys={effectiveSurveys}
+            fluencyRecords={effectiveFluency}
+            initialSheet={printPreset}
+          />
+        )}
       </main>
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-amber-200 bg-white/95 px-1 py-1.5 shadow-lg backdrop-blur-md md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-amber-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-md lg:hidden"
         aria-label="Navegação móvel"
       >
-        <div className="grid grid-cols-6 gap-0.5">
-          {navItems.map((item) => {
+        <div
+          className={`grid gap-1 ${
+            activeNavItems.length === 3 ? 'grid-cols-3' : 'grid-cols-5'
+          }`}
+        >
+          {activeNavItems.map((item) => {
             const Icon = item.icon;
             const active = view === item.id || (view === 'missao' && item.id === 'mapa');
             return (
@@ -809,7 +1009,11 @@ export function App() {
                 type="button"
                 onClick={() => setView(item.id)}
                 className={`flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-extrabold ${
-                  active ? 'bg-amber-100 text-amber-900' : 'text-slate-500'
+                  active
+                    ? areaMode === 'educador'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-amber-100 text-amber-900'
+                    : 'text-slate-500'
                 }`}
               >
                 <Icon className="mb-0.5 h-4 w-4" />

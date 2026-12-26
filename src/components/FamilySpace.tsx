@@ -1,0 +1,297 @@
+import {
+  AudioLines,
+  Award,
+  BookOpen,
+  Compass,
+  Heart,
+  MessageCircleHeart,
+  Play,
+  Sparkles,
+  Star,
+} from 'lucide-react';
+import { MARKET_ITEMS, PHASE_LABELS, TERRITORIES } from '../data/curriculum';
+import {
+  FLUENCY_LABELS,
+  getFamilyTipsForPhase,
+  HYPOTHESIS_LABELS,
+} from '../data/pedagogy';
+import type {
+  AttemptLog,
+  DiagnosticSurvey,
+  FluencyRecord,
+  ReadingEntry,
+  StudentProfile,
+} from '../types/alfamundo';
+
+interface FamilySpaceProps {
+  student: StudentProfile;
+  attemptLogs: AttemptLog[];
+  readingEntries: ReadingEntry[];
+  surveys: DiagnosticSurvey[];
+  fluencyRecords: FluencyRecord[];
+  onOpenMapa: () => void;
+  onOpenPhonics: () => void;
+  onOpenCaderno: () => void;
+  onOpenMercadinho: () => void;
+}
+
+export function FamilySpace({
+  student,
+  attemptLogs,
+  readingEntries,
+  surveys,
+  fluencyRecords,
+  onOpenMapa,
+  onOpenPhonics,
+  onOpenCaderno,
+  onOpenMercadinho,
+}: FamilySpaceProps) {
+  const avatar = MARKET_ITEMS.find((i) => i.id === student.avatarId) || MARKET_ITEMS[0];
+  const stickers = MARKET_ITEMS.filter(
+    (i) => i.category !== 'avatar' && student.ownedItems.includes(i.id)
+  );
+  const studentLogs = attemptLogs.filter((l) => l.studentId === student.id);
+  const totalWordsRead = readingEntries
+    .filter((e) => e.studentId === student.id)
+    .reduce((acc, e) => acc + e.completedCount, 0);
+  const studentSurveys = surveys.filter((s) => s.studentId === student.id);
+  const latestSurvey = studentSurveys[studentSurveys.length - 1];
+  const studentFluency = fluencyRecords.filter((r) => r.studentId === student.id);
+  const teacherMessages = studentFluency.filter((r) => r.teacherFeedback.trim().length > 0);
+  const familyTips = getFamilyTipsForPhase(student.phase);
+
+  return (
+    <div className="space-y-6">
+      {/* Welcoming Hero for Child & Parents */}
+      <section className="rounded-3xl border-2 border-rose-200 bg-gradient-to-br from-rose-50 via-amber-50/70 to-emerald-50 p-6 shadow-sm">
+        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1 text-xs font-extrabold text-rose-700 shadow-2xs">
+              <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />
+              Espaço do Estudante & Família • 1º Ano
+            </span>
+            <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+              Conquistas de {student.name} {avatar.emoji}
+            </h2>
+            <p className="max-w-2xl text-sm font-semibold text-slate-700">
+              Acompanhe a jornada de leitura em casa com carinho, ouça as leituras gravadas e veja
+              os recadinhos da Professora Kátia. Cinco minutos por dia fazem toda a diferença!
+            </p>
+          </div>
+
+          <div className="grid shrink-0 grid-cols-3 gap-2.5 rounded-2xl border border-white bg-white/90 p-3.5 text-center shadow-xs">
+            <div className="px-2">
+              <p className="font-display text-2xl font-bold text-amber-600">
+                {student.totalStarsEarned}
+              </p>
+              <p className="text-[11px] font-bold text-slate-500">Estrelas ⭐</p>
+            </div>
+            <div className="border-x border-slate-100 px-2">
+              <p className="font-display text-2xl font-bold text-emerald-600">{totalWordsRead}</p>
+              <p className="text-[11px] font-bold text-slate-500">Palavras 📓</p>
+            </div>
+            <div className="px-2">
+              <p className="font-display text-2xl font-bold text-sky-600">{studentLogs.length}</p>
+              <p className="text-[11px] font-bold text-slate-500">Missões 🏆</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Child/Family Action Buttons */}
+        <div className="mt-5 flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenMapa}
+            className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
+          >
+            <Compass className="h-4 w-4" />
+            Jogar na Trilha
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCaderno}
+            className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700"
+          >
+            <BookOpen className="h-4 w-4" />
+            Ler e Gravar no Caderno
+          </button>
+          <button
+            type="button"
+            onClick={onOpenPhonics}
+            className="inline-flex items-center gap-2 rounded-2xl border-2 border-teal-300 bg-white px-4 py-2.5 text-xs font-extrabold text-teal-800 hover:bg-teal-50"
+          >
+            <AudioLines className="h-4 w-4" />
+            Treinar Sons das Letras
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMercadinho}
+            className="inline-flex items-center gap-2 rounded-2xl border-2 border-violet-300 bg-white px-4 py-2.5 text-xs font-extrabold text-violet-800 hover:bg-violet-50"
+          >
+            <Award className="h-4 w-4" />
+            Ver Mercadinho
+          </button>
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Left 2 Columns: Trophy Shelf + Teacher Messages + Recorded Readings */}
+        <div className="space-y-6 lg:col-span-2">
+          {/* Trophy Shelf: Badges + Stickers */}
+          <section className="rounded-3xl border border-amber-200 bg-white p-5 shadow-xs">
+            <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+              <Sparkles className="h-5 w-5 text-amber-500" />
+              Estante de Medalhas e Adesivos
+            </h3>
+            <p className="text-xs font-semibold text-slate-500">
+              Cada território concluído acende uma nova medalha brilhante para {student.name}!
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {TERRITORIES.map((t) => {
+                const earned = student.badges.includes(t.id);
+                const pts = student.worldStars[t.id] || 0;
+                return (
+                  <div
+                    key={t.id}
+                    className={`rounded-2xl border-2 p-3.5 text-center transition ${
+                      earned
+                        ? 'border-amber-300 bg-amber-50/70'
+                        : 'border-dashed border-slate-200 bg-slate-50/70 opacity-75'
+                    }`}
+                  >
+                    <div className="text-3xl">{earned ? t.badgeEmoji : '🔒'}</div>
+                    <p className="mt-1 font-display text-sm font-bold text-slate-900">
+                      {t.badgeName}
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-500">{t.title}</p>
+                    <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-700">
+                      <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                      {pts} estrelas
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {stickers.length > 0 && (
+              <div className="mt-4 rounded-2xl bg-violet-50 p-3.5">
+                <p className="text-xs font-extrabold text-violet-900">
+                  Adesivos colecionados no Mercadinho ({stickers.length}):
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {stickers.map((item) => (
+                    <span
+                      key={item.id}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow-2xs"
+                    >
+                      <span className="text-base">{item.emoji}</span>
+                      {item.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Teacher Feedback & Family Milestone */}
+          <section className="rounded-3xl border border-sky-200 bg-white p-5 shadow-xs">
+            <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+              <MessageCircleHeart className="h-5 w-5 text-rose-500" />
+              Recadinhos da Professora Kátia & Leituras Gravadas
+            </h3>
+
+            <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
+              <p className="font-extrabold text-emerald-950">
+                Momento atual na alfabetização:{' '}
+                <span className="rounded-lg bg-white px-2 py-0.5 text-emerald-800">
+                  {latestSurvey
+                    ? HYPOTHESIS_LABELS[latestSurvey.hypothesis]
+                    : PHASE_LABELS[student.phase]}
+                </span>
+              </p>
+              <p className="mt-1 font-semibold text-slate-700">
+                {latestSurvey?.notes
+                  ? `Observação da Professora (${latestSurvey.bimester}º Bimestre): "${latestSurvey.notes}"`
+                  : 'Cada criança aprende no seu próprio ritmo. Celebrar cada pequena descoberta de som e palavra fortalece a confiança para ler!'}
+              </p>
+            </div>
+
+            {teacherMessages.length > 0 ? (
+              <div className="mt-3 space-y-2.5">
+                {teacherMessages.slice(0, 4).map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-amber-950">
+                        💌 {rec.notebookTitle} • {FLUENCY_LABELS[rec.fluencyLevel]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const audio = new Audio(rec.audioDataUrl);
+                          void audio.play().catch(() => undefined);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-extrabold text-sky-800 shadow-2xs hover:bg-sky-50"
+                      >
+                        <Play className="h-3 w-3 fill-sky-700" />
+                        Ouvir leitura
+                      </button>
+                    </div>
+                    <p className="mt-1.5 font-semibold text-slate-800">"{rec.teacherFeedback}"</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-xs font-semibold text-slate-500">
+                Quando {student.name} gravar uma leitura em voz alta no <strong>Caderno</strong>, os
+                elogios e recadinhos da Professora Kátia aparecerão aqui!
+              </p>
+            )}
+          </section>
+        </div>
+
+        {/* Right Column: Practical 5-Minute Home Guide for Parents */}
+        <aside className="space-y-4">
+          <section className="rounded-3xl border-2 border-teal-200 bg-teal-50/60 p-5 shadow-xs">
+            <h3 className="font-display text-lg font-bold text-teal-950">
+              Guia dos Pais (5 min por dia)
+            </h3>
+            <p className="mt-1 text-xs font-semibold text-teal-900/80">
+              Dicas simples do Método Fônico adaptadas à fase atual de {student.name}:
+            </p>
+            <div className="mt-4 space-y-3">
+              {familyTips.map((tip, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-2xl border border-white bg-white p-4 shadow-2xs"
+                >
+                  <p className="font-display text-sm font-bold text-slate-900">
+                    {tip.emoji} {tip.title}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-600">
+                    {tip.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-amber-200 bg-white p-5 text-xs shadow-xs">
+            <h4 className="font-display text-base font-bold text-slate-900">
+              Combinado Educativo de Casa
+            </h4>
+            <ul className="mt-2.5 space-y-2 font-semibold text-slate-600">
+              <li>✅ 10 a 15 minutos leves por dia são melhores que longas sessões cansativas.</li>
+              <li>✅ Nunca apresse a criança: o AlfaMundo não usa cronômetro de pressão.</li>
+              <li>✅ Deixe a criança clicar em "Ouvir" quantas vezes quiser.</li>
+              <li>✅ Comemore o esforço, mesmo antes de acertar de primeira!</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
