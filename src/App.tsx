@@ -7,6 +7,7 @@ import {
   Compass,
   Download,
   ExternalLink,
+  Eye,
   GraduationCap,
   Heart,
   LogIn,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { FamilySpace } from './components/FamilySpace';
 import { LetterMarket } from './components/LetterMarket';
+import { LoginPortal } from './components/LoginPortal';
 import { MissionPlayer } from './components/MissionPlayer';
 import { PhonicsBoard } from './components/PhonicsBoard';
 import { PrintableStudio, type SheetKind } from './components/PrintableStudio';
@@ -32,22 +34,31 @@ import {
   signOutUser,
 } from './lib/firebase';
 import {
+  addAuthorizedTeacherInCloud,
+  BOOTSTRAPPED_ADMIN_EMAIL,
   createFluencyRecordInCloud,
   createStudentInCloud,
   deleteFluencyRecordInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
+  ensureUserAccountProfile,
+  linkStudentAccountToTeacher,
+  normalizeEmail,
   recordAttemptLogInCloud,
+  removeAuthorizedTeacherInCloud,
   reviewFluencyRecordInCloud,
   saveDiagnosticSurveyInCloud,
   saveReadingEntryInCloud,
   saveVoiceClipInCloud,
   subscribeAttemptLogs,
+  subscribeAuthorizedTeachers,
   subscribeDiagnosticSurveys,
+  subscribeFamilyStudents,
   subscribeFluencyRecords,
   subscribeReadingEntries,
-  subscribeStudents,
+  subscribeTeacherStudents,
   subscribeVoiceClips,
+  updateStudentFamilyEmailInCloud,
   updateStudentInCloud,
 } from './lib/firestoreStore';
 import {
@@ -58,8 +69,10 @@ import {
   type PortugueseVoiceOption,
 } from './lib/speech';
 import type {
+  AccountRole,
   AppView,
   AttemptLog,
+  AuthorizedTeacher,
   BimesterNumber,
   DiagnosticHypothesis,
   DiagnosticSurvey,
@@ -71,6 +84,7 @@ import type {
   ReadingEntry,
   StudentProfile,
   TerritoryId,
+  UserAccountProfile,
   UserAreaMode,
   VoiceClip,
 } from './types/alfamundo';
@@ -80,6 +94,8 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+const LAST_LOGIN_ROLE_KEY = 'alfamundo_last_login_role';
+
 function getTodayDateKey(): string {
   const d = new Date();
   const y = d.getFullYear();
@@ -88,9 +104,21 @@ function getTodayDateKey(): string {
   return `${y}-${m}-${day}`;
 }
 
+function getStoredDesiredRole(): AccountRole {
+  try {
+    return window.localStorage.getItem(LAST_LOGIN_ROLE_KEY) === 'teacher' ? 'teacher' : 'student';
+  } catch {
+    return 'student';
+  }
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [accountProfile, setAccountProfile] = useState<UserAccountProfile | null>(null);
+  const [showLoginPortal, setShowLoginPortal] = useState(false);
+  const [loginBusyRole, setLoginBusyRole] = useState<AccountRole | null>(null);
+  const [portalNotice, setPortalNotice] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<{
     message: string;
     showStandaloneLink: boolean;
@@ -98,11 +126,13 @@ export function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const [cloudStudents, setCloudStudents] = useState<StudentProfile[]>([]);
+  const [studentsLoaded, setStudentsLoaded] = useState(false);
   const [attemptLogs, setAttemptLogs] = useState<AttemptLog[]>([]);
   const [readingEntries, setReadingEntries] = useState<ReadingEntry[]>([]);
   const [surveys, setSurveys] = useState<DiagnosticSurvey[]>([]);
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
+  const [authorizedTeachers, setAuthorizedTeachers] = useState<AuthorizedTeacher[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => createDemoStudent());
@@ -126,6 +156,8 @@ export function App() {
   );
 
   const todayKey = useMemo(() => getTodayDateKey(), []);
+  const isTeacherAccount = accountProfile?.accountRole === 'teacher';
+  const isAdminAccount = normalizeEmail(user?.email) === BOOTSTRAPPED_ADMIN_EMAIL;
 
   useEffect(() => {
     const syncVoices = () => setPtVoices(getAvailablePortugueseVoices());
@@ -148,62 +180,69 @@ export function App() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
+  // Auth listener: resolves strictly separated AccountRole (teacher vs student)
   useEffect(() => {
-    let unsubStudents: (() => void) | null = null;
-    let unsubLogs: (() => void) | null = null;
-    let unsubReading: (() => void) | null = null;
-    let unsubSurveys: (() => void) | null = null;
-    let unsubFluency: (() => void) | null = null;
-    let unsubVoice: (() => void) | null = null;
-
-    const cleanup = () => {
-      unsubStudents?.();
-      unsubLogs?.();
-      unsubReading?.();
-      unsubSurveys?.();
-      unsubFluency?.();
-      unsubVoice?.();
-      unsubStudents = null;
-      unsubLogs = null;
-      unsubReading = null;
-      unsubSurveys = null;
-      unsubFluency = null;
-      unsubVoice = null;
-    };
-
-    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
-      cleanup();
+    let cancelled = false;
+    const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
 
       if (!nextUser) {
+        setAccountProfile(null);
         setCloudStudents([]);
+        setStudentsLoaded(false);
         setAttemptLogs([]);
         setReadingEntries([]);
         setSurveys([]);
         setFluencyRecords([]);
         setVoiceClips({});
+        setAuthorizedTeachers([]);
         setSelectedStudentId(null);
+        setAreaMode('estudante');
+        setView((prev) => (prev === 'professor' || prev === 'impressas' ? 'mapa' : prev));
         return;
       }
 
-      setAuthNotice(null);
-      unsubStudents = subscribeStudents(nextUser.uid, (list) => {
-        setCloudStudents(list);
-        setSelectedStudentId((prev) => {
-          if (prev && list.some((s) => s.id === prev)) return prev;
-          return list[0]?.id ?? null;
+      try {
+        const desiredRole = getStoredDesiredRole();
+        const { profile, teacherDenied } = await ensureUserAccountProfile({
+          uid: nextUser.uid,
+          email: nextUser.email || '',
+          emailVerified: nextUser.emailVerified,
+          displayName: nextUser.displayName || 'Usuário AlfaMundo',
+          desiredRole,
         });
-      });
-      unsubLogs = subscribeAttemptLogs(nextUser.uid, setAttemptLogs);
-      unsubReading = subscribeReadingEntries(nextUser.uid, setReadingEntries);
-      unsubSurveys = subscribeDiagnosticSurveys(nextUser.uid, setSurveys);
-      unsubFluency = subscribeFluencyRecords(nextUser.uid, setFluencyRecords);
-      unsubVoice = subscribeVoiceClips(nextUser.uid, setVoiceClips);
+
+        if (cancelled) return;
+        setAccountProfile(profile);
+
+        if (profile.accountRole === 'teacher') {
+          setAreaMode('educador');
+          setView('professor');
+          setAuthNotice(null);
+        } else {
+          setAreaMode('estudante');
+          setView((prev) => (prev === 'professor' || prev === 'impressas' ? 'mapa' : prev));
+          if (teacherDenied) {
+            setAuthNotice({
+              message: `O e-mail ${nextUser.email} entrou na Área do Estudante & Pais porque ainda não está cadastrado na Equipe Docente da escola. Peça à coordenação para autorizar este e-mail no Painel do Educador.`,
+              showStandaloneLink: false,
+            });
+          } else {
+            setAuthNotice(null);
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorBanner(
+            err instanceof Error ? err.message : 'Não foi possível carregar o perfil da conta.'
+          );
+        }
+      }
     });
 
     return () => {
-      cleanup();
+      cancelled = true;
       unsubAuth();
     };
   }, []);
@@ -214,6 +253,167 @@ export function App() {
     }
     return demoStudent;
   }, [user, cloudStudents, selectedStudentId, demoStudent]);
+
+  // Scoped Firestore listeners separated by AccountRole (teacher vs student/family)
+  const accountRole = accountProfile?.accountRole ?? null;
+  useEffect(() => {
+    if (!user || !accountRole) return undefined;
+
+    setStudentsLoaded(false);
+    let unsubStudents: (() => void) | null = null;
+    let unsubTeachers: (() => void) | null = null;
+
+    if (accountRole === 'teacher') {
+      unsubStudents = subscribeTeacherStudents(user.uid, (list) => {
+        setCloudStudents(list);
+        setStudentsLoaded(true);
+        setSelectedStudentId((prev) => {
+          if (prev && list.some((s) => s.id === prev)) return prev;
+          return list[0]?.id ?? null;
+        });
+      });
+
+      if (normalizeEmail(user.email) === BOOTSTRAPPED_ADMIN_EMAIL) {
+        unsubTeachers = subscribeAuthorizedTeachers(setAuthorizedTeachers);
+      }
+    } else {
+      unsubStudents = subscribeFamilyStudents(user.uid, user.email || '', (list) => {
+        setCloudStudents(list);
+        setStudentsLoaded(true);
+        setSelectedStudentId((prev) => {
+          if (prev && list.some((s) => s.id === prev)) return prev;
+          return list[0]?.id ?? null;
+        });
+      });
+    }
+
+    return () => {
+      unsubStudents?.();
+      unsubTeachers?.();
+    };
+  }, [user, accountRole]);
+
+  const [blockedVoiceTeacherIds, setBlockedVoiceTeacherIds] = useState<string[]>([]);
+
+  // Reset blockedVoiceTeacherIds on user change
+  useEffect(() => {
+    setBlockedVoiceTeacherIds([]);
+  }, [user?.uid]);
+
+  // Keep student's userProfile synced with their active linked teacher (and clear stale links on unlink/revocation)
+  useEffect(() => {
+    if (!user || !accountProfile || accountProfile.accountRole !== 'student' || !studentsLoaded) {
+      return;
+    }
+    const teacherLinked = cloudStudents.find(
+      (s) => s.ownerId !== user.uid && !blockedVoiceTeacherIds.includes(s.ownerId)
+    );
+    const desiredStudentId = teacherLinked ? teacherLinked.id : '';
+    const desiredTeacherId = teacherLinked ? teacherLinked.ownerId : '';
+
+    if (
+      accountProfile.linkedStudentId !== desiredStudentId ||
+      accountProfile.linkedTeacherId !== desiredTeacherId
+    ) {
+      void linkStudentAccountToTeacher(user.uid, desiredStudentId, desiredTeacherId)
+        .then(() => {
+          setAccountProfile((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  linkedStudentId: desiredStudentId,
+                  linkedTeacherId: desiredTeacherId,
+                }
+              : prev
+          );
+        })
+        .catch(() => {
+          if (desiredTeacherId) {
+            setBlockedVoiceTeacherIds((prev) =>
+              prev.includes(desiredTeacherId) ? prev : [...prev, desiredTeacherId]
+            );
+          }
+          if (accountProfile.linkedStudentId || accountProfile.linkedTeacherId) {
+            void linkStudentAccountToTeacher(user.uid, '', '')
+              .then(() => {
+                setAccountProfile((prev) =>
+                  prev ? { ...prev, linkedStudentId: '', linkedTeacherId: '' } : prev
+                );
+              })
+              .catch(() => {});
+          }
+        });
+    }
+  }, [user, accountProfile, cloudStudents, studentsLoaded, blockedVoiceTeacherIds]);
+
+  // Scoped data collections (attemptLogs, readingEntries, sondagens, fluencyRecords)
+  useEffect(() => {
+    if (!user || !accountRole) return undefined;
+
+    const isTeacher = accountRole === 'teacher';
+    const userEmail = normalizeEmail(user.email);
+
+    const filterField: 'ownerId' | 'familyEmail' = isTeacher ? 'ownerId' : 'familyEmail';
+    const filterValue = isTeacher ? user.uid : userEmail;
+
+    if (!filterValue) return undefined;
+
+    const unsubLogs = subscribeAttemptLogs(filterField, filterValue, setAttemptLogs);
+    const unsubReading = subscribeReadingEntries(filterField, filterValue, setReadingEntries);
+    const unsubSurveys = subscribeDiagnosticSurveys(filterField, filterValue, setSurveys);
+    const unsubFluency = subscribeFluencyRecords(filterField, filterValue, setFluencyRecords);
+
+    return () => {
+      unsubLogs();
+      unsubReading();
+      unsubSurveys();
+      unsubFluency();
+    };
+  }, [user, accountRole]);
+
+  // Voice clips subscription: for students, attach ONLY after studentsLoaded and link reconciliation match
+  useEffect(() => {
+    if (!user || !accountProfile) {
+      setVoiceClips({});
+      return undefined;
+    }
+
+    if (accountProfile.accountRole === 'teacher') {
+      return subscribeVoiceClips(user.uid, setVoiceClips);
+    }
+
+    if (!studentsLoaded) {
+      return undefined;
+    }
+
+    const teacherLinked = cloudStudents.find(
+      (s) => s.ownerId !== user.uid && !blockedVoiceTeacherIds.includes(s.ownerId)
+    );
+    const isLinkReconciled =
+      Boolean(teacherLinked) &&
+      accountProfile.linkedStudentId === teacherLinked?.id &&
+      accountProfile.linkedTeacherId === teacherLinked?.ownerId;
+
+    if (!isLinkReconciled || !teacherLinked) {
+      setVoiceClips({});
+      return undefined;
+    }
+
+    const targetTeacherId = teacherLinked.ownerId;
+    return subscribeVoiceClips(targetTeacherId, setVoiceClips, () => {
+      setVoiceClips({});
+      setBlockedVoiceTeacherIds((prev) =>
+        prev.includes(targetTeacherId) ? prev : [...prev, targetTeacherId]
+      );
+      void linkStudentAccountToTeacher(user.uid, '', '')
+        .then(() => {
+          setAccountProfile((prev) =>
+            prev ? { ...prev, linkedStudentId: '', linkedTeacherId: '' } : prev
+          );
+        })
+        .catch(() => {});
+    });
+  }, [user, accountProfile, cloudStudents, studentsLoaded, blockedVoiceTeacherIds]);
 
   const effectiveLogs = user ? attemptLogs : demoLogs;
   const effectiveReading = user ? readingEntries : demoReading;
@@ -228,7 +428,41 @@ export function App() {
     [effectiveReading, activeStudent.id, todayKey]
   );
 
+  const handlePortalLogin = async (role: AccountRole) => {
+    setLoginBusyRole(role);
+    setPortalNotice(null);
+    setAuthNotice(null);
+    try {
+      try {
+        window.localStorage.setItem(LAST_LOGIN_ROLE_KEY, role);
+      } catch {
+        // Ignore storage errors
+      }
+      const res = await signInWithGoogle();
+      if (!res.user) {
+        if (res.errorMessage) {
+          setPortalNotice(res.errorMessage);
+          setAuthNotice({
+            message: res.errorMessage,
+            showStandaloneLink: res.needsStandaloneBrowser,
+          });
+        }
+        return;
+      }
+      setShowLoginPortal(false);
+    } finally {
+      setLoginBusyRole(null);
+    }
+  };
+
   const switchAreaMode = (nextMode: UserAreaMode) => {
+    if (nextMode === 'educador' && !isTeacherAccount) {
+      setPortalNotice(
+        'A Área do Educador é exclusiva para contas de Professores autorizados. Entre com sua conta Google de professor abaixo.'
+      );
+      setShowLoginPortal(true);
+      return;
+    }
     setAreaMode(nextMode);
     if (nextMode === 'educador') {
       if (view !== 'professor' && view !== 'impressas') {
@@ -239,9 +473,20 @@ export function App() {
     }
   };
 
-  const ensureSignedInAndStudent = async (): Promise<{ uid: string; studentId: string } | null> => {
+  const ensureSignedInAndStudent = async (): Promise<{
+    uid: string;
+    ownerId: string;
+    familyEmail: string;
+    studentId: string;
+    studentName: string;
+  } | null> => {
     let currentUser = auth.currentUser;
     if (!currentUser) {
+      try {
+        window.localStorage.setItem(LAST_LOGIN_ROLE_KEY, 'student');
+      } catch {
+        // Ignore
+      }
       const res = await signInWithGoogle();
       if (!res.user) {
         if (res.errorMessage) {
@@ -258,29 +503,37 @@ export function App() {
     if (cloudStudents.length > 0) {
       const target =
         cloudStudents.find((s) => s.id === selectedStudentId) || cloudStudents[0];
-      return { uid: currentUser.uid, studentId: target.id };
+      return {
+        uid: currentUser.uid,
+        ownerId: target.ownerId,
+        familyEmail: target.familyEmail || '',
+        studentId: target.id,
+        studentName: target.name,
+      };
     }
 
     const firstName = currentUser.displayName?.split(' ')[0] || 'Explorador';
+    const resolvedName = (
+      demoStudent.name === 'Explorador(a)' ? firstName : demoStudent.name
+    )
+      .trim()
+      .slice(0, 60);
+    const userEmail = normalizeEmail(currentUser.email);
     const newId = await createStudentInCloud(currentUser.uid, {
-      name: demoStudent.name === 'Explorador(a)' ? firstName : demoStudent.name,
+      name: resolvedName,
       turma: demoStudent.turma,
       phase: demoStudent.phase,
+      familyEmail: isTeacherAccount ? '' : userEmail,
       seedFrom: demoStudent,
     });
     setSelectedStudentId(newId);
-    return { uid: currentUser.uid, studentId: newId };
-  };
-
-  const handleSignInClick = async () => {
-    setAuthNotice(null);
-    const res = await signInWithGoogle();
-    if (!res.user && res.errorMessage) {
-      setAuthNotice({
-        message: res.errorMessage,
-        showStandaloneLink: res.needsStandaloneBrowser,
-      });
-    }
+    return {
+      uid: currentUser.uid,
+      ownerId: currentUser.uid,
+      familyEmail: isTeacherAccount ? '' : userEmail,
+      studentId: newId,
+      studentName: resolvedName,
+    };
   };
 
   const handleUpdateInclusive = async (patch: Partial<InclusiveSettings>) => {
@@ -341,6 +594,7 @@ export function App() {
         {
           id: `demo-log-${Date.now()}`,
           ownerId: 'demo',
+          familyEmail: '',
           studentId: activeStudent.id,
           studentName: activeStudent.name,
           territory: result.territory,
@@ -355,7 +609,7 @@ export function App() {
         ...prev,
       ]);
       setAuthNotice({
-        message: 'Missão concluída! Entre com Google para salvar as estrelas e o relatório pedagógico na nuvem.',
+        message: 'Missão concluída! Entre com a conta de Estudante/Pais para salvar suas estrelas e progresso.',
         showStandaloneLink: false,
       });
       return;
@@ -372,9 +626,10 @@ export function App() {
           worldStars: nextWorldStars,
           difficultyLevel: nextDifficulty,
         }),
-        recordAttemptLogInCloud(ctx.uid, {
+        recordAttemptLogInCloud(ctx.ownerId, {
+          familyEmail: ctx.familyEmail,
           studentId: ctx.studentId,
-          studentName: activeStudent.name,
+          studentName: ctx.studentName,
           territory: result.territory,
           bnccCode: result.bnccCode,
           score: result.score,
@@ -400,7 +655,8 @@ export function App() {
     try {
       const prevStars = todayReadingEntry?.starsAwarded || 0;
       const nextAwarded = earnedNewStar ? prevStars + 1 : prevStars;
-      await saveReadingEntryInCloud(ctx.uid, {
+      await saveReadingEntryInCloud(ctx.ownerId, {
+        familyEmail: ctx.familyEmail,
         studentId: ctx.studentId,
         dateKey: todayKey,
         completedWords: nextWords,
@@ -425,11 +681,12 @@ export function App() {
   }) => {
     const ctx = await ensureSignedInAndStudent();
     if (!ctx) {
-      throw new Error('Entre com Google para enviar sua leitura gravada à Professora Kátia.');
+      throw new Error('Entre com Google (Estudante/Pais) para enviar sua leitura gravada à Professora Kátia.');
     }
-    await createFluencyRecordInCloud(ctx.uid, {
+    await createFluencyRecordInCloud(ctx.ownerId, {
+      familyEmail: ctx.familyEmail,
       studentId: ctx.studentId,
-      studentName: activeStudent.name,
+      studentName: ctx.studentName,
       ...input,
     });
     await updateStudentInCloud(ctx.studentId, {
@@ -476,11 +733,12 @@ export function App() {
     if (!ctx) return;
 
     try {
-      await saveDiagnosticSurveyInCloud(ctx.uid, {
+      await saveDiagnosticSurveyInCloud(ctx.ownerId, {
         ...input,
+        familyEmail: ctx.familyEmail,
         studentId: ctx.studentId,
+        studentName: ctx.studentName,
       });
-      // Sync simplified phase on student profile
       const mappedPhase: LiteracyPhase =
         input.hypothesis === 'pre_silabico'
           ? 'pre_silabico'
@@ -521,27 +779,18 @@ export function App() {
     name: string;
     turma: string;
     phase: LiteracyPhase;
+    familyEmail: string;
   }) => {
-    let currentUser = auth.currentUser;
-    if (!currentUser) {
-      const res = await signInWithGoogle();
-      if (!res.user) {
-        if (res.errorMessage) {
-          setAuthNotice({
-            message: res.errorMessage,
-            showStandaloneLink: res.needsStandaloneBrowser,
-          });
-        }
-        return;
-      }
-      currentUser = res.user;
+    if (!auth.currentUser || !isTeacherAccount) {
+      setShowLoginPortal(true);
+      return;
     }
 
     try {
-      const newId = await createStudentInCloud(currentUser.uid, input);
+      const newId = await createStudentInCloud(auth.currentUser.uid, input);
       setSelectedStudentId(newId);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Erro ao cadastrar aluno.');
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao cadastrar estudante.');
     }
   };
 
@@ -557,11 +806,47 @@ export function App() {
     }
   };
 
-  const handleDeleteStudent = async (studentId: string) => {
+  const handleUpdateFamilyEmail = async (studentId: string, familyEmail: string) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
     try {
-      await deleteStudentInCloud(studentId);
+      await updateStudentFamilyEmailInCloud(auth.currentUser.uid, studentId, familyEmail);
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Erro ao remover aluno.');
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao vincular e-mail da família.');
+    }
+  };
+
+  const handleDeleteStudent = async (studentId: string) => {
+    if (!auth.currentUser) return;
+    const target = cloudStudents.find((s) => s.id === studentId);
+    const ownerId = target?.ownerId || auth.currentUser.uid;
+    try {
+      await deleteStudentInCloud(ownerId, studentId);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao remover estudante.');
+    }
+  };
+
+  const handleAddAuthorizedTeacher = async (input: {
+    email: string;
+    name: string;
+    school: string;
+  }) => {
+    if (!user?.email) return;
+    try {
+      await addAuthorizedTeacherInCloud({
+        ...input,
+        addedBy: user.email,
+      });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao autorizar professor.');
+    }
+  };
+
+  const handleRemoveAuthorizedTeacher = async (email: string) => {
+    try {
+      await removeAuthorizedTeacherInCloud(email);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao remover autorização docente.');
     }
   };
 
@@ -572,9 +857,11 @@ export function App() {
     audioDataUrl: string;
     recordedBy: string;
   }) => {
-    const ctx = await ensureSignedInAndStudent();
-    if (!ctx) return;
-    await saveVoiceClipInCloud(ctx.uid, input);
+    if (!auth.currentUser || !isTeacherAccount) {
+      setShowLoginPortal(true);
+      return;
+    }
+    await saveVoiceClipInCloud(auth.currentUser.uid, input);
   };
 
   const handleDeleteVoiceClip = async (clipId: string) => {
@@ -606,23 +893,40 @@ export function App() {
   const educatorNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
     { id: 'professor', label: 'Painel Docente', icon: GraduationCap },
     { id: 'impressas', label: 'Boletim & Fichas A4', icon: Printer },
-    { id: 'mapa', label: 'Ver Trilha', icon: Compass },
+    { id: 'mapa', label: 'Modo Sala/Aluno', icon: Eye },
   ];
 
-  const activeNavItems = areaMode === 'estudante' ? studentNavItems : educatorNavItems;
+  const activeNavItems =
+    isTeacherAccount && areaMode === 'educador' ? educatorNavItems : studentNavItems;
 
   return (
     <div className={rootClasses}>
+      {/* Separate Teacher vs Student/Parents Login Modal */}
+      {showLoginPortal && (
+        <LoginPortal
+          busyRole={loginBusyRole}
+          notice={portalNotice}
+          onSelectLogin={handlePortalLogin}
+          onClose={() => {
+            setShowLoginPortal(false);
+            setPortalNotice(null);
+          }}
+        />
+      )}
+
       {/* Top Header */}
       <header className="no-print sticky top-0 z-30 border-b border-amber-200/80 bg-[#FFFBF2]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
-          {/* Brand + Role Mode Switcher */}
+          {/* Brand + Authenticated Role Badge or Teacher Preview Switcher */}
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => {
-                setAreaMode('estudante');
-                setView('mapa');
+                if (isTeacherAccount && areaMode === 'educador') {
+                  setView('professor');
+                } else {
+                  setView('mapa');
+                }
               }}
               className="flex items-center gap-2 text-left"
             >
@@ -637,34 +941,41 @@ export function App() {
               </div>
             </button>
 
-            {/* Clear Student/Parents vs Educator Area Switcher */}
-            <div className="inline-flex rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => switchAreaMode('estudante')}
-                className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  areaMode === 'estudante'
-                    ? 'bg-amber-500 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
+            {/* STRICT ROLE SEPARATION: Only authorized Teacher accounts can switch between Educator Panel and Classroom Student Preview */}
+            {isTeacherAccount ? (
+              <div className="inline-flex rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => switchAreaMode('educador')}
+                  className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                    areaMode === 'educador'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  👩‍🏫 Educador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchAreaMode('estudante')}
+                  className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                    areaMode === 'estudante'
+                      ? 'bg-amber-500 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  👁️ Visão do Aluno
+                </button>
+              </div>
+            ) : user ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950">
                 🎒 Estudante & Pais
-              </button>
-              <button
-                type="button"
-                onClick={() => switchAreaMode('educador')}
-                className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  areaMode === 'educador'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                👩‍🏫 Educador
-              </button>
-            </div>
+                {accountProfile?.linkedTeacherId ? ' • Turma Conectada' : ''}
+              </span>
+            ) : null}
           </div>
 
-          {/* Desktop Navigation scoped to Active Area Mode */}
+          {/* Desktop Navigation scoped strictly to current role */}
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Navegação principal">
             {activeNavItems.map((item) => {
               const Icon = item.icon;
@@ -673,10 +984,15 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setView(item.id)}
+                  onClick={() => {
+                    if (isTeacherAccount && item.id === 'mapa') {
+                      setAreaMode('estudante');
+                    }
+                    setView(item.id);
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                     active
-                      ? areaMode === 'educador'
+                      ? isTeacherAccount && areaMode === 'educador'
                         ? 'bg-slate-900 text-white shadow-xs'
                         : 'bg-amber-500 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-amber-100/70'
@@ -720,7 +1036,7 @@ export function App() {
                   ? 'border-sky-500 bg-sky-500 text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
-              title="Recursos de Alfabetização Inclusiva"
+              title="Recursos de Voz e Alfabetização Inclusiva"
             >
               <Accessibility className="h-4 w-4" />
               <span className="hidden xl:inline">Voz & Inclusão</span>
@@ -738,15 +1054,19 @@ export function App() {
                   <span className="hidden sm:inline">Sair</span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleSignInClick()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-slate-800"
-                >
-                  <LogIn className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Entrar com Google</span>
-                  <span className="sm:hidden">Entrar</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPortalNotice(null);
+                      setShowLoginPortal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    <span>Entrar (Aluno / Profª)</span>
+                  </button>
+                </div>
               ))}
           </div>
         </div>
@@ -866,6 +1186,33 @@ export function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+        {/* Welcome Dual Login Strip for unauthenticated visitors */}
+        {authReady && !user && (
+          <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-200 bg-white px-4 py-3 shadow-2xs">
+            <div className="text-xs font-semibold text-slate-700">
+              <strong className="text-slate-900">Modo Exploração livre:</strong> você já pode testar
+              os jogos agora ou entrar com sua conta separada de <strong>Estudante/Pais</strong> ou{' '}
+              <strong>Professor(a)</strong> para salvar tudo na nuvem.
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void handlePortalLogin('student')}
+                className="rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
+              >
+                🎒 Login Estudante / Pais
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePortalLogin('teacher')}
+                className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800"
+              >
+                👩‍🏫 Login Professor(a)
+              </button>
+            </div>
+          </div>
+        )}
+
         {installPrompt && (
           <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
             <span>Instale o AlfaMundo na tela inicial do celular ou tablet para abrir como aplicativo!</span>
@@ -902,10 +1249,10 @@ export function App() {
                 !user && (
                   <button
                     type="button"
-                    onClick={() => void handleSignInClick()}
+                    onClick={() => setShowLoginPortal(true)}
                     className="rounded-xl bg-slate-900 px-3.5 py-1.5 font-extrabold text-white"
                   >
-                    Entrar com Google
+                    Escolher tipo de login
                   </button>
                 )
               )}
@@ -1010,9 +1357,11 @@ export function App() {
           />
         )}
 
-        {view === 'professor' && (
+        {/* STRICT GUARD: Educator Dashboard and Print Studio render ONLY for verified Teacher accounts */}
+        {view === 'professor' && isTeacherAccount && (
           <TeacherDashboard
             isSignedIn={Boolean(user)}
+            isAdmin={isAdminAccount}
             teacherName={user?.displayName || 'Professora Kátia Valeria Rocha'}
             students={cloudStudents}
             activeStudent={activeStudent}
@@ -1021,10 +1370,14 @@ export function App() {
             surveys={effectiveSurveys}
             fluencyRecords={effectiveFluency}
             voiceClips={voiceClips}
+            authorizedTeachers={authorizedTeachers}
             onSelectStudent={setSelectedStudentId}
             onCreateStudent={handleCreateStudent}
             onUpdatePhase={handleUpdatePhase}
+            onUpdateFamilyEmail={handleUpdateFamilyEmail}
             onDeleteStudent={handleDeleteStudent}
+            onAddAuthorizedTeacher={handleAddAuthorizedTeacher}
+            onRemoveAuthorizedTeacher={handleRemoveAuthorizedTeacher}
             onSaveSurvey={handleSaveSurvey}
             onReviewFluency={handleReviewFluency}
             onDeleteFluency={handleDeleteFluency}
@@ -1035,11 +1388,11 @@ export function App() {
               setAreaMode('educador');
               setView('impressas');
             }}
-            onRequireSignIn={handleSignInClick}
+            onRequireSignIn={async () => setShowLoginPortal(true)}
           />
         )}
 
-        {view === 'impressas' && (
+        {view === 'impressas' && isTeacherAccount && (
           <PrintableStudio
             student={activeStudent}
             attemptLogs={effectiveLogs}
@@ -1068,10 +1421,15 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setView(item.id)}
+                onClick={() => {
+                  if (isTeacherAccount && item.id === 'mapa') {
+                    setAreaMode('estudante');
+                  }
+                  setView(item.id);
+                }}
                 className={`flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-extrabold ${
                   active
-                    ? areaMode === 'educador'
+                    ? isTeacherAccount && areaMode === 'educador'
                       ? 'bg-slate-900 text-white'
                       : 'bg-amber-100 text-amber-900'
                     : 'text-slate-500'

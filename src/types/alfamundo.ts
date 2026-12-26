@@ -2,6 +2,8 @@ export type TerritoryId = 'floresta' | 'ilha' | 'reino' | 'trem' | 'vila' | 'cas
 
 export type BimesterNumber = 1 | 2 | 3 | 4;
 
+export type AccountRole = 'teacher' | 'student';
+
 export type LiteracyPhase =
   | 'pre_silabico'
   | 'silabico'
@@ -36,6 +38,25 @@ export type SaebDescriptorCode =
 
 export type UserAreaMode = 'estudante' | 'educador';
 
+export interface UserAccountProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  accountRole: AccountRole;
+  linkedStudentId: string;
+  linkedTeacherId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthorizedTeacher {
+  email: string;
+  name: string;
+  school: string;
+  addedBy: string;
+  createdAt: string;
+}
+
 export interface InclusiveSettings {
   uppercaseOnly: boolean;
   slowSpeech: boolean;
@@ -55,6 +76,7 @@ export interface WorldStars {
 export interface StudentProfile {
   id: string;
   ownerId: string;
+  familyEmail: string;
   name: string;
   turma: string;
   phase: LiteracyPhase;
@@ -73,6 +95,7 @@ export interface StudentProfile {
 export interface AttemptLog {
   id: string;
   ownerId: string;
+  familyEmail: string;
   studentId: string;
   studentName: string;
   territory: TerritoryId;
@@ -88,6 +111,7 @@ export interface AttemptLog {
 export interface ReadingEntry {
   id: string;
   ownerId: string;
+  familyEmail: string;
   studentId: string;
   dateKey: string;
   completedWords: string[];
@@ -110,6 +134,7 @@ export interface VoiceClip {
 export interface DiagnosticSurvey {
   id: string;
   ownerId: string;
+  familyEmail: string;
   studentId: string;
   studentName: string;
   bimester: BimesterNumber;
@@ -129,6 +154,7 @@ export interface DiagnosticSurvey {
 export interface FluencyRecord {
   id: string;
   ownerId: string;
+  familyEmail: string;
   studentId: string;
   studentName: string;
   notebookTitle: string;

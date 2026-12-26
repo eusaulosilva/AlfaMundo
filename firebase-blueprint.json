@@ -1,11 +1,41 @@
 {
   "entities": {
+    "UserAccountProfile": {
+      "title": "UserAccountProfile",
+      "description": "Perfil de conta separando explicitamente o acesso de Professor(a) e de Estudante/Pais, com vínculo seguro ao aluno/professor.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "accountRole": { "type": "string", "enum": ["teacher", "student"] },
+        "linkedStudentId": { "type": "string", "maxLength": 80 },
+        "linkedTeacherId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "displayName", "accountRole", "linkedStudentId", "linkedTeacherId", "createdAt", "updatedAt"]
+    },
+    "AuthorizedTeacher": {
+      "title": "AuthorizedTeacher",
+      "description": "Lista de professores autorizados pela coordenação para acessar o Painel Docente.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "name": { "type": "string", "maxLength": 80 },
+        "school": { "type": "string", "maxLength": 100 },
+        "addedBy": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["email", "name", "school", "addedBy", "createdAt"]
+    },
     "Student": {
       "title": "Student",
-      "description": "Perfil de um aluno da plataforma AlfaMundo com progresso nos 6 mundos, estrelas, itens do Mercadinho e preferências de acessibilidade inclusiva.",
+      "description": "Perfil de um aluno da plataforma AlfaMundo com vínculo opcional ao e-mail Google do estudante/família.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
         "name": { "type": "string", "maxLength": 60 },
         "turma": { "type": "string", "maxLength": 40 },
         "phase": { "type": "string", "enum": ["pre_silabico", "silabico", "silabico_alfabetico", "alfabetico"] },
@@ -21,17 +51,18 @@
         "updatedAt": { "type": "string" }
       },
       "required": [
-        "ownerId", "name", "turma", "phase", "stars", "totalStarsEarned",
+        "ownerId", "familyEmail", "name", "turma", "phase", "stars", "totalStarsEarned",
         "avatarId", "ownedItems", "badges", "worldStars", "difficultyLevel",
         "inclusiveSettings", "createdAt", "updatedAt"
       ]
     },
     "AttemptLog": {
       "title": "AttemptLog",
-      "description": "Registro de missão concluída por um aluno, com pontuação, código BNCC e tópicos para intervenção pedagógica.",
+      "description": "Registro de missão concluída por um aluno, acessível ao professor dono e à família vinculada.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
         "studentId": { "type": "string", "maxLength": 80 },
         "studentName": { "type": "string", "maxLength": 60 },
         "territory": { "type": "string", "enum": ["floresta", "ilha", "reino", "trem", "vila", "castelo"] },
@@ -44,7 +75,7 @@
         "createdAt": { "type": "string" }
       },
       "required": [
-        "ownerId", "studentId", "studentName", "territory", "bnccCode",
+        "ownerId", "familyEmail", "studentId", "studentName", "territory", "bnccCode",
         "score", "totalQuestions", "starsEarned", "difficulty", "missedTopics", "createdAt"
       ]
     },
@@ -54,6 +85,7 @@
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
         "studentId": { "type": "string", "maxLength": 80 },
         "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "completedWords": { "type": "array" },
@@ -61,11 +93,11 @@
         "starsAwarded": { "type": "integer" },
         "updatedAt": { "type": "string" }
       },
-      "required": ["ownerId", "studentId", "dateKey", "completedWords", "completedCount", "starsAwarded", "updatedAt"]
+      "required": ["ownerId", "familyEmail", "studentId", "dateKey", "completedWords", "completedCount", "starsAwarded", "updatedAt"]
     },
     "VoiceClip": {
       "title": "VoiceClip",
-      "description": "Gravação de voz da professora para fonemas, instruções ou palavras específicas da Professora Virtual.",
+      "description": "Gravação de voz da professora para fonemas e palavras, ouvida também pelos estudantes vinculados a ela.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -80,10 +112,11 @@
     },
     "DiagnosticSurvey": {
       "title": "DiagnosticSurvey",
-      "description": "Sondagem diagnóstica bimestral de escrita (4 palavras + frase — Emília Ferreiro) registrada pela professora.",
+      "description": "Sondagem diagnóstica bimestral de escrita registrada exclusivamente pelo professor e visível em modo leitura à família vinculada.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
         "studentId": { "type": "string", "maxLength": 80 },
         "studentName": { "type": "string", "maxLength": 60 },
         "bimester": { "type": "integer" },
@@ -98,16 +131,17 @@
         "updatedAt": { "type": "string" }
       },
       "required": [
-        "ownerId", "studentId", "studentName", "bimester", "hypothesis",
+        "ownerId", "familyEmail", "studentId", "studentName", "bimester", "hypothesis",
         "semanticField", "wordsWritten", "sentenceWritten", "notes", "updatedAt"
       ]
     },
     "FluencyRecord": {
       "title": "FluencyRecord",
-      "description": "Gravação de leitura em voz alta feita pelo estudante/família e avaliada pela professora para acompanhamento de fluência leitora (CNCA/PARC).",
+      "description": "Gravação de leitura em voz alta feita pelo estudante/família e avaliada pelo professor.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
         "studentId": { "type": "string", "maxLength": 80 },
         "studentName": { "type": "string", "maxLength": 60 },
         "notebookTitle": { "type": "string", "maxLength": 80 },
@@ -121,36 +155,44 @@
         "updatedAt": { "type": "string" }
       },
       "required": [
-        "ownerId", "studentId", "studentName", "notebookTitle", "promptText",
+        "ownerId", "familyEmail", "studentId", "studentName", "notebookTitle", "promptText",
         "mimeType", "audioDataUrl", "fluencyLevel", "wordsCorrect", "teacherFeedback",
         "createdAt", "updatedAt"
       ]
     }
   },
   "firestore": {
+    "/userProfiles/{uid}": {
+      "schema": "UserAccountProfile",
+      "description": "Papel de conta (teacher ou student) e vínculo seguro do estudante ao seu professor."
+    },
+    "/authorizedTeachers/{teacherEmail}": {
+      "schema": "AuthorizedTeacher",
+      "description": "E-mails de professores autorizados pela coordenação para acesso docente."
+    },
     "/students/{studentId}": {
       "schema": "Student",
-      "description": "Perfis de alunos gerenciados pelo professor ou responsável autenticado."
+      "description": "Perfis de alunos gerenciados pelo professor e sincronizados com o e-mail Google da família."
     },
     "/attemptLogs/{logId}": {
       "schema": "AttemptLog",
-      "description": "Histórico de missões pedagógicas concluídas para acompanhamento e adaptação."
+      "description": "Histórico de missões concluídas."
     },
     "/readingEntries/{entryId}": {
       "schema": "ReadingEntry",
-      "description": "Progresso diário do Caderno de Leitura Digital (10 palavras por dia)."
+      "description": "Progresso diário do Caderno de Leitura Digital."
     },
     "/voiceClips/{clipId}": {
       "schema": "VoiceClip",
-      "description": "Gravações de voz personalizadas da Professora Virtual."
+      "description": "Gravações de voz da Professora Virtual."
     },
     "/sondagens/{sondagemId}": {
       "schema": "DiagnosticSurvey",
-      "description": "Sondagens diagnósticas bimestrais de escrita (1º ao 4º bimestre)."
+      "description": "Sondagens diagnósticas bimestrais de escrita."
     },
     "/fluencyRecords/{recordId}": {
       "schema": "FluencyRecord",
-      "description": "Gravações de leitura em voz alta dos alunos com avaliação de fluência e recado da professora."
+      "description": "Gravações de leitura em voz alta e avaliação de fluência."
     }
   }
 }

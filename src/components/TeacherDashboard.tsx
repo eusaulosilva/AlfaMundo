@@ -6,13 +6,17 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Headphones,
+  Link2,
+  Mail,
   Mic,
   Play,
   Plus,
   Printer,
   Send,
+  ShieldCheck,
   Square,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   Volume2,
@@ -21,8 +25,9 @@ import {
   COURSE_PLAN_1ANO,
   generatePedagogicalInterventions,
   PHASE_LABELS,
+  PHONEME_CARDS,
+  READING_NOTEBOOK_DAYS,
   ROADMAP_2027,
-  TEACHER_VOICE_PROMPTS,
   TERRITORIES,
   TERRITORY_MAP,
 } from '../data/curriculum';
@@ -38,6 +43,7 @@ import {
 import { speakAsTeacher } from '../lib/speech';
 import type {
   AttemptLog,
+  AuthorizedTeacher,
   BimesterNumber,
   DiagnosticHypothesis,
   DiagnosticSurvey,
@@ -51,6 +57,7 @@ import type {
 
 interface TeacherDashboardProps {
   isSignedIn: boolean;
+  isAdmin: boolean;
   teacherName: string;
   students: StudentProfile[];
   activeStudent: StudentProfile;
@@ -59,10 +66,19 @@ interface TeacherDashboardProps {
   surveys: DiagnosticSurvey[];
   fluencyRecords: FluencyRecord[];
   voiceClips: Record<string, VoiceClip>;
+  authorizedTeachers: AuthorizedTeacher[];
   onSelectStudent: (studentId: string) => void;
-  onCreateStudent: (input: { name: string; turma: string; phase: LiteracyPhase }) => Promise<void>;
+  onCreateStudent: (input: {
+    name: string;
+    turma: string;
+    phase: LiteracyPhase;
+    familyEmail: string;
+  }) => Promise<void>;
   onUpdatePhase: (studentId: string, phase: LiteracyPhase) => Promise<void>;
+  onUpdateFamilyEmail: (studentId: string, familyEmail: string) => Promise<void>;
   onDeleteStudent: (studentId: string) => Promise<void>;
+  onAddAuthorizedTeacher: (input: { email: string; name: string; school: string }) => Promise<void>;
+  onRemoveAuthorizedTeacher: (email: string) => Promise<void>;
   onSaveSurvey: (input: {
     studentId: string;
     studentName: string;
@@ -106,6 +122,7 @@ const MASTERY_STYLE: Record<DescriptorMastery, { bg: string; label: string; dot:
 
 export function TeacherDashboard({
   isSignedIn,
+  isAdmin,
   teacherName,
   students,
   activeStudent,
@@ -114,10 +131,14 @@ export function TeacherDashboard({
   surveys,
   fluencyRecords,
   voiceClips,
+  authorizedTeachers,
   onSelectStudent,
   onCreateStudent,
   onUpdatePhase,
+  onUpdateFamilyEmail,
   onDeleteStudent,
+  onAddAuthorizedTeacher,
+  onRemoveAuthorizedTeacher,
   onSaveSurvey,
   onReviewFluency,
   onDeleteFluency,
@@ -131,7 +152,16 @@ export function TeacherDashboard({
   const [newName, setNewName] = useState('');
   const [newTurma, setNewTurma] = useState('1º Ano A');
   const [newPhase, setNewPhase] = useState<LiteracyPhase>('silabico');
+  const [newFamilyEmail, setNewFamilyEmail] = useState('');
   const [creating, setCreating] = useState(false);
+  const [familyEmailDraft, setFamilyEmailDraft] = useState(activeStudent.familyEmail || '');
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  // Authorized teachers management (coordinator/admin only)
+  const [authTeacherEmail, setAuthTeacherEmail] = useState('');
+  const [authTeacherName, setAuthTeacherName] = useState('');
+  const [authTeacherSchool, setAuthTeacherSchool] = useState('Escola Municipal');
+  const [savingTeacher, setSavingTeacher] = useState(false);
 
   // Sondagem Bimestral form state
   const [surveyBimester, setSurveyBimester] = useState<BimesterNumber>(1);
@@ -152,9 +182,12 @@ export function TeacherDashboard({
   >({});
   const [savingReviewId, setSavingReviewId] = useState<string | null>(null);
 
-  // Voice studio recorder state
+  // Voice studio recorder & upload state
   const [recordingKey, setRecordingKey] = useState<string | null>(null);
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
+  const [voiceCategory, setVoiceCategory] = useState<'fonemas' | 'caderno' | 'gravados'>('fonemas');
+  const [voiceNotebookBim, setVoiceNotebookBim] = useState<BimesterNumber>(1);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -202,13 +235,23 @@ export function TeacherDashboard({
     setSurveyNotice(null);
   }, [activeStudent.id, surveyBimester, surveys]);
 
+  useEffect(() => {
+    setFamilyEmailDraft(activeStudent.familyEmail || '');
+  }, [activeStudent.id, activeStudent.familyEmail]);
+
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
     setCreating(true);
     try {
-      await onCreateStudent({ name: newName.trim(), turma: newTurma.trim(), phase: newPhase });
+      await onCreateStudent({
+        name: newName.trim(),
+        turma: newTurma.trim(),
+        phase: newPhase,
+        familyEmail: newFamilyEmail.trim(),
+      });
       setNewName('');
+      setNewFamilyEmail('');
     } finally {
       setCreating(false);
     }
@@ -311,6 +354,62 @@ export function TeacherDashboard({
       recorderRef.current.stop();
     }
     setRecordingKey(null);
+  };
+
+  const handleAudioFileUpload = async (
+    promptKey: string,
+    label: string,
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    if (!isSignedIn) {
+      await onRequireSignIn();
+      return;
+    }
+
+    if (file.size > 255 * 1024) {
+      setVoiceStatus(
+        'Arquivo muito grande (máximo 255 KB — cerca de 12 a 15 segundos de áudio). Envie um clipe curto do celular ou use o botão Gravar.'
+      );
+      return;
+    }
+
+    const rawMime = file.type && file.type.startsWith('audio/') ? file.type : 'audio/mpeg';
+    setUploadingKey(promptKey);
+    setVoiceStatus(`Enviando áudio para "${label}"...`);
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      try {
+        let dataUrl = typeof reader.result === 'string' ? reader.result : '';
+        if (dataUrl.startsWith('data:application/octet-stream;base64,')) {
+          dataUrl = dataUrl.replace('data:application/octet-stream;', `data:${rawMime};`);
+        }
+        if (!dataUrl.startsWith('data:audio/') || dataUrl.length > 350000) {
+          setVoiceStatus(
+            'Formato de áudio inválido ou arquivo acima do limite. Use .mp3, .m4a, .ogg ou .wav curtos.'
+          );
+          return;
+        }
+        await onSaveVoiceClip({
+          promptKey,
+          label,
+          mimeType: rawMime,
+          audioDataUrl: dataUrl,
+          recordedBy: teacherName || 'Professora Kátia Valeria Rocha',
+        });
+        setVoiceStatus(`Áudio enviado e salvo com sucesso para "${label}"!`);
+      } catch (err) {
+        setVoiceStatus(err instanceof Error ? err.message : 'Erro ao salvar arquivo de áudio.');
+      } finally {
+        setUploadingKey(null);
+      }
+    };
+    reader.onerror = () => {
+      setVoiceStatus('Não foi possível ler o arquivo selecionado.');
+      setUploadingKey(null);
+    };
+    reader.readAsDataURL(file);
   };
 
   const getReviewDraft = (rec: FluencyRecord) =>
@@ -452,6 +551,14 @@ export function TeacherDashboard({
                     ))}
                   </select>
                 </div>
+                <input
+                  type="email"
+                  value={newFamilyEmail}
+                  onChange={(e) => setNewFamilyEmail(e.target.value)}
+                  placeholder="E-mail Google do aluno/pais (opcional)"
+                  maxLength={254}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                />
                 <button
                   type="submit"
                   disabled={creating}
@@ -509,6 +616,12 @@ export function TeacherDashboard({
                         <p className="text-[11px] font-bold text-slate-500">
                           {st.turma} • {PHASE_LABELS[st.phase]} • ⭐ {st.totalStarsEarned}
                         </p>
+                        {st.familyEmail && (
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
+                            <Link2 className="h-3 w-3" />
+                            {st.familyEmail}
+                          </p>
+                        )}
                       </button>
                       {isSignedIn && students.length > 1 && (
                         <button
@@ -529,6 +642,52 @@ export function TeacherDashboard({
 
           {/* Right 2 columns: Selected student deep analytics */}
           <div className="space-y-5 lg:col-span-2">
+            {/* Family Login Link Card */}
+            {isSignedIn && students.length > 0 && (
+              <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 shadow-2xs">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-xs">
+                    <p className="flex items-center gap-1.5 font-extrabold text-sky-950">
+                      <Mail className="h-4 w-4 text-sky-700" />
+                      Login da Família / Estudante para {activeStudent.name}
+                    </p>
+                    <p className="mt-0.5 font-semibold text-sky-900/80">
+                      Quando o aluno ou responsável entrar com este Gmail em "Login Estudante/Pais",
+                      verá apenas o próprio perfil e ouvirá sua voz gravada!
+                    </p>
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setSavingEmail(true);
+                      try {
+                        await onUpdateFamilyEmail(activeStudent.id, familyEmailDraft);
+                      } finally {
+                        setSavingEmail(false);
+                      }
+                    }}
+                    className="flex shrink-0 items-center gap-2"
+                  >
+                    <input
+                      type="email"
+                      value={familyEmailDraft}
+                      onChange={(e) => setFamilyEmailDraft(e.target.value)}
+                      placeholder="familia@gmail.com"
+                      maxLength={254}
+                      className="w-52 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingEmail}
+                      className="rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-700 disabled:opacity-60"
+                    >
+                      {savingEmail ? 'Salvando...' : 'Vincular'}
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
                 <p className="text-xs font-bold text-slate-500">Fase de Alfabetização</p>
@@ -1192,106 +1351,347 @@ export function TeacherDashboard({
         </section>
       )}
 
-      {/* TAB 5: ESTÚDIO DE VOZ DA PROFESSORA & PLANO 1º ANO / CRONOGRAMA 2027 */}
+      {/* TAB 5: ESTÚDIO DE VOZ DA PROFESSORA, EQUIPE DOCENTE & PLANO 1º ANO */}
       {tab === 'voz' && (
         <div className="space-y-6">
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h3 className="font-display text-xl font-bold text-slate-900">
-              Estúdio de Voz — Fonemas Puros & Palavras ({Object.keys(voiceClips).length})
-            </h3>
-            <p className="mt-1 text-xs font-semibold text-slate-600">
-              Grave os fonemas puros do Método Fônico (ex.: <em>"ssss"</em>, <em>"ffff"</em>,{' '}
-              <em>"vvvv"</em>) com a voz real da Professora Kátia. Onde houver gravação salva, o
-              Quadro Fônico e os jogos reproduzirão automaticamente sua voz!
-            </p>
-
-            {voiceStatus && (
-              <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
-                {voiceStatus}
+          {isAdmin && (
+            <section className="rounded-3xl border-2 border-slate-300 bg-white p-6 shadow-xs">
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+                <div>
+                  <h3 className="font-display text-xl font-bold text-slate-900">
+                    Equipe Docente — Professores Autorizados ({authorizedTeachers.length})
+                  </h3>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-600">
+                    Adicione aqui o e-mail Google da <strong>Professora Kátia Valeria Rocha</strong>{' '}
+                    (e de outros professores da escola) para liberar o acesso ao{' '}
+                    <strong>Login de Professor(a)</strong>. Contas fora desta lista entram apenas
+                    como Estudante/Pais.
+                  </p>
+                </div>
               </div>
-            )}
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {TEACHER_VOICE_PROMPTS.map((item) => {
-                const savedClip = voiceClips[item.key];
-                const isRecordingThis = recordingKey === item.key;
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!authTeacherEmail.trim()) return;
+                  setSavingTeacher(true);
+                  try {
+                    await onAddAuthorizedTeacher({
+                      email: authTeacherEmail.trim(),
+                      name: authTeacherName.trim() || 'Professora',
+                      school: authTeacherSchool.trim() || 'Escola Municipal',
+                    });
+                    setAuthTeacherEmail('');
+                    setAuthTeacherName('');
+                  } finally {
+                    setSavingTeacher(false);
+                  }
+                }}
+                className="mt-4 grid gap-2.5 sm:grid-cols-4"
+              >
+                <input
+                  type="email"
+                  required
+                  value={authTeacherEmail}
+                  onChange={(e) => setAuthTeacherEmail(e.target.value)}
+                  placeholder="E-mail Google da professora"
+                  maxLength={254}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
+                />
+                <input
+                  type="text"
+                  required
+                  value={authTeacherName}
+                  onChange={(e) => setAuthTeacherName(e.target.value)}
+                  placeholder="Nome (ex.: Profª Kátia Rocha)"
+                  maxLength={80}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
+                />
+                <input
+                  type="text"
+                  value={authTeacherSchool}
+                  onChange={(e) => setAuthTeacherSchool(e.target.value)}
+                  placeholder="Escola"
+                  maxLength={100}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
+                />
+                <button
+                  type="submit"
+                  disabled={savingTeacher}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-extrabold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  {savingTeacher ? 'Autorizando...' : 'Autorizar Professor(a)'}
+                </button>
+              </form>
 
-                return (
-                  <div
-                    key={item.key}
-                    className="flex flex-col justify-between rounded-2xl border-2 border-slate-100 bg-slate-50/70 p-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="font-display text-sm font-bold text-slate-900">
-                          {item.label}
-                        </h4>
-                        {savedClip ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Gravada
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                            Padrão
-                          </span>
-                        )}
+              {authorizedTeachers.length > 0 && (
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {authorizedTeachers.map((t) => (
+                    <div
+                      key={t.email}
+                      className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs"
+                    >
+                      <div>
+                        <p className="font-extrabold text-slate-900">{t.name}</p>
+                        <p className="font-semibold text-slate-500">
+                          {t.email} • {t.school}
+                        </p>
                       </div>
-                      <p className="mt-1 text-[11px] italic text-slate-600">"{item.sampleText}"</p>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {isRecordingThis ? (
-                        <button
-                          type="button"
-                          onClick={stopRecording}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-rose-700"
-                        >
-                          <Square className="h-3.5 w-3.5 fill-white" />
-                          Parar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={recordingKey !== null}
-                          onClick={() => void startRecording(item.key, item.label)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600 disabled:opacity-50"
-                        >
-                          <Mic className="h-3.5 w-3.5" />
-                          {savedClip ? 'Regravar' : 'Gravar'}
-                        </button>
-                      )}
-
                       <button
                         type="button"
-                        onClick={() =>
-                          speakAsTeacher(item.sampleText, { promptKey: item.key, voiceClips })
-                        }
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                        onClick={() => void onRemoveAuthorizedTeacher(t.email)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        title="Revogar acesso docente"
                       >
-                        {savedClip ? (
-                          <Play className="h-3.5 w-3.5" />
-                        ) : (
-                          <Volume2 className="h-3.5 w-3.5" />
-                        )}
-                        Ouvir
+                        <Trash2 className="h-4 w-4" />
                       </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
-                      {savedClip && (
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteVoiceClip(savedClip.id)}
-                          className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="Remover gravação"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+            {(() => {
+              const greetingPrompts = [
+                {
+                  key: 'welcome',
+                  label: 'Boas-vindas do AlfaMundo',
+                  tag: 'Saudação',
+                  sampleText: 'Olá, explorador! Que alegria ver você no AlfaMundo hoje!',
+                },
+                {
+                  key: 'praise_correct',
+                  label: 'Elogio ao acertar',
+                  tag: 'Incentivo',
+                  sampleText: 'Muito bem! Você acertou e ganhou uma estrela!',
+                },
+              ];
+
+              const phonemePrompts = PHONEME_CARDS.map((p) => ({
+                key: p.promptKey,
+                label: `Fonema ${p.grapheme} (${p.phonemeNotation}) — ${p.exampleWord}`,
+                tag: `${p.block}º Bim`,
+                sampleText: p.spokenSound,
+              }));
+
+              const allNotebookPrompts = READING_NOTEBOOK_DAYS.flatMap((day) =>
+                day.words.map((w) => ({
+                  key: w.promptKey,
+                  bimester: day.bimester,
+                  label: `${w.emoji} Palavra: ${w.word}`,
+                  tag: `${day.bimester}º Bim • ${w.syllables.join('-')}`,
+                  sampleText: `${w.word.toLowerCase()}. Em sílabas: ${w.syllables.join(', ')}. ${w.word.toLowerCase()}.`,
+                }))
+              );
+
+              const allCombined = [...greetingPrompts, ...phonemePrompts, ...allNotebookPrompts];
+              const visiblePrompts =
+                voiceCategory === 'fonemas'
+                  ? [...greetingPrompts, ...phonemePrompts]
+                  : voiceCategory === 'caderno'
+                    ? allNotebookPrompts.filter((w) => w.bimester === voiceNotebookBim)
+                    : allCombined.filter((item) => Boolean(voiceClips[item.key]));
+
+              return (
+                <>
+                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <h3 className="font-display text-xl font-bold text-slate-900">
+                        Estúdio de Voz — 20 Fonemas + 40 Palavras do Caderno ({Object.keys(voiceClips).length} gravados)
+                      </h3>
+                      <p className="mt-1 text-xs font-semibold text-slate-600">
+                        <strong>Grave direto pelo microfone</strong> ou{' '}
+                        <strong>envie um áudio gravado no celular/WhatsApp</strong> (.mp3, .m4a,
+                        .ogg, .wav até 255 KB). Onde houver gravação, o AlfaMundo usa a voz real da
+                        Professora Kátia!
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  {/* Category Tabs */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVoiceCategory('fonemas')}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                        voiceCategory === 'fonemas'
+                          ? 'bg-teal-600 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      🗣️ Saudações & 20 Fonemas ({greetingPrompts.length + phonemePrompts.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceCategory('caderno')}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                        voiceCategory === 'caderno'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      📓 Caderno de Leitura (40 Palavras)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceCategory('gravados')}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                        voiceCategory === 'gravados'
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      ✅ Já Gravados ({Object.keys(voiceClips).length})
+                    </button>
+                  </div>
+
+                  {voiceCategory === 'caderno' && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {READING_NOTEBOOK_DAYS.map((day) => (
+                        <button
+                          key={day.id}
+                          type="button"
+                          onClick={() => setVoiceNotebookBim(day.bimester)}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                            voiceNotebookBim === day.bimester
+                              ? 'bg-emerald-100 text-emerald-950 ring-2 ring-emerald-400'
+                              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {day.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {voiceStatus && (
+                    <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900">
+                      {voiceStatus}
+                    </div>
+                  )}
+
+                  {visiblePrompts.length === 0 ? (
+                    <div className="mt-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs font-semibold text-slate-500">
+                      Nenhum áudio gravado ainda. Escolha um fonema ou palavra nas abas acima para
+                      gravar ou enviar!
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {visiblePrompts.map((item) => {
+                        const savedClip = voiceClips[item.key];
+                        const isRecordingThis = recordingKey === item.key;
+                        const isUploadingThis = uploadingKey === item.key;
+
+                        return (
+                          <div
+                            key={item.key}
+                            className="flex flex-col justify-between rounded-2xl border-2 border-slate-100 bg-slate-50/70 p-4"
+                          >
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="text-[10px] font-extrabold uppercase text-slate-400">
+                                    {item.tag}
+                                  </span>
+                                  <h4 className="font-display text-sm font-bold text-slate-900">
+                                    {item.label}
+                                  </h4>
+                                </div>
+                                {savedClip ? (
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Gravada
+                                  </span>
+                                ) : (
+                                  <span className="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                    Padrão
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 text-[11px] italic text-slate-600">
+                                "{item.sampleText}"
+                              </p>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                              {isRecordingThis ? (
+                                <button
+                                  type="button"
+                                  onClick={stopRecording}
+                                  className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-rose-700"
+                                >
+                                  <Square className="h-3 w-3 fill-white" />
+                                  Parar
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={recordingKey !== null || isUploadingThis}
+                                  onClick={() => void startRecording(item.key, item.label)}
+                                  className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-amber-600 disabled:opacity-50"
+                                >
+                                  <Mic className="h-3 w-3" />
+                                  {savedClip ? 'Regravar' : 'Gravar'}
+                                </button>
+                              )}
+
+                              <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100">
+                                <Upload className="h-3 w-3" />
+                                <span>{isUploadingThis ? 'Enviando...' : 'Enviar'}</span>
+                                <input
+                                  type="file"
+                                  accept="audio/*,.mp3,.m4a,.ogg,.wav,.webm"
+                                  disabled={recordingKey !== null || isUploadingThis}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    void handleAudioFileUpload(item.key, item.label, file);
+                                  }}
+                                  className="hidden"
+                                />
+                              </label>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  speakAsTeacher(item.sampleText, {
+                                    promptKey: item.key,
+                                    voiceClips,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                              >
+                                {savedClip ? (
+                                  <Play className="h-3 w-3" />
+                                ) : (
+                                  <Volume2 className="h-3 w-3" />
+                                )}
+                                Ouvir
+                              </button>
+
+                              {savedClip && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onDeleteVoiceClip(savedClip.id)}
+                                  className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  title="Remover gravação"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">
