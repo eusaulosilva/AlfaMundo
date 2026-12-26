@@ -347,7 +347,7 @@ export function ReadingNotebook({
                   type="button"
                   onClick={() =>
                     speakAsTeacher(
-                      `${item.word}. ${item.syllables.join(', ')}. ${item.word}.`,
+                      `${item.word.toLowerCase()}. Em sílabas: ${item.syllables.join(', ')}. ${item.word.toLowerCase()}.`,
                       {
                         slow: student.inclusiveSettings.slowSpeech,
                         promptKey: item.promptKey,

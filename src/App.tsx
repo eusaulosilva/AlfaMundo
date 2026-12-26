@@ -50,6 +50,13 @@ import {
   subscribeVoiceClips,
   updateStudentInCloud,
 } from './lib/firestoreStore';
+import {
+  getAvailablePortugueseVoices,
+  getSelectedVoiceURI,
+  setSelectedVoiceURI,
+  speakAsTeacher,
+  type PortugueseVoiceOption,
+} from './lib/speech';
 import type {
   AppView,
   AttemptLog,
@@ -111,8 +118,26 @@ export function App() {
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [ptVoices, setPtVoices] = useState<PortugueseVoiceOption[]>(() =>
+    getAvailablePortugueseVoices()
+  );
+  const [selectedVoiceUri, setSelectedVoiceUriState] = useState<string>(() =>
+    getSelectedVoiceURI()
+  );
 
   const todayKey = useMemo(() => getTodayDateKey(), []);
+
+  useEffect(() => {
+    const syncVoices = () => setPtVoices(getAvailablePortugueseVoices());
+    syncVoices();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+      return () => {
+        window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+      };
+    }
+    return undefined;
+  }, []);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -698,7 +723,7 @@ export function App() {
               title="Recursos de Alfabetização Inclusiva"
             >
               <Accessibility className="h-4 w-4" />
-              <span className="hidden xl:inline">Inclusão</span>
+              <span className="hidden xl:inline">Voz & Inclusão</span>
             </button>
 
             {authReady &&
@@ -726,13 +751,13 @@ export function App() {
           </div>
         </div>
 
-        {/* Inclusive Accessibility Toolbar */}
+        {/* Inclusive Accessibility & Fluid Voice Toolbar */}
         {showInclusiveBar && (
           <div className="border-t border-sky-200 bg-sky-50 px-4 py-2.5">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 text-xs font-extrabold text-sky-950">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2.5 text-xs font-extrabold text-sky-950">
               <span className="inline-flex items-center gap-1.5 text-sky-800">
                 <Accessibility className="h-4 w-4" />
-                Alfabetização Inclusiva:
+                Voz & Inclusão:
               </span>
               <button
                 type="button"
@@ -793,11 +818,47 @@ export function App() {
                     : 'border border-sky-300 bg-white text-sky-900'
                 }`}
               >
-                Modo Calmo / Alto Contraste
+                Modo Calmo
               </button>
-              <span className="ml-auto hidden text-[11px] font-bold text-sky-700 sm:inline">
-                Sem limite obrigatório de tempo em nenhuma atividade
-              </span>
+
+              {ptVoices.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    aria-label="Escolher voz da Professora Virtual"
+                    value={selectedVoiceUri}
+                    onChange={(e) => {
+                      const nextUri = e.target.value;
+                      setSelectedVoiceUriState(nextUri);
+                      setSelectedVoiceURI(nextUri);
+                      speakAsTeacher(
+                        'Olá! Que alegria aprender a ler com você no AlfaMundo.',
+                        { slow: activeStudent.inclusiveSettings.slowSpeech }
+                      );
+                    }}
+                    className="max-w-52 rounded-xl border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-bold text-sky-950"
+                  >
+                    <option value="">Voz Natural (Automática)</option>
+                    {ptVoices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.isRecommended ? '⭐ ' : ''}
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakAsTeacher(
+                        'Olá! Vamos brincar com os sons das letras e sílabas sem pressa.',
+                        { slow: activeStudent.inclusiveSettings.slowSpeech }
+                      )
+                    }
+                    className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
+                  >
+                    Testar Voz
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
