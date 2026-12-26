@@ -1,0 +1,19 @@
+{
+  "name": "AlfaMundo — Aventura da Alfabetização",
+  "short_name": "AlfaMundo",
+  "description": "Plataforma de alfabetização gamificada da Professora Kátia Valeria Rocha, alinhada à BNCC.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFBF2",
+  "theme_color": "#F59E0B",
+  "lang": "pt-BR",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

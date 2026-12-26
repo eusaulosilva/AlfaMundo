@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="AlfaMundo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+    <linearGradient id="book" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FEF3C7" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="110" cy="110" r="34" fill="#FEF08A" opacity="0.65" />
+  <circle cx="412" cy="96" r="22" fill="#FFFFFF" opacity="0.5" />
+  <path d="M96 196 C96 172 116 156 144 156 L246 172 L246 374 L144 358 C116 354 96 338 96 314 Z" fill="url(#book)" stroke="#92400E" stroke-width="10" stroke-linejoin="round" />
+  <path d="M416 196 C416 172 396 156 368 156 L266 172 L266 374 L368 358 C396 354 416 338 416 314 Z" fill="url(#book)" stroke="#92400E" stroke-width="10" stroke-linejoin="round" />
+  <rect x="244" y="168" width="24" height="208" rx="10" fill="#B45309" />
+  <text x="172" y="294" text-anchor="middle" font-family="Arial Rounded MT Bold, Nunito, sans-serif" font-weight="800" font-size="96" fill="#0EA5E9">A</text>
+  <text x="340" y="294" text-anchor="middle" font-family="Arial Rounded MT Bold, Nunito, sans-serif" font-weight="800" font-size="96" fill="#10B981">M</text>
+  <path d="M256 72 L270 104 L305 108 L279 131 L286 165 L256 148 L226 165 L233 131 L207 108 L242 104 Z" fill="#FFFBEB" stroke="#B45309" stroke-width="7" stroke-linejoin="round" />
+</svg>
