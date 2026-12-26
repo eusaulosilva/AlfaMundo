@@ -1,5 +1,7 @@
 export type TerritoryId = 'floresta' | 'ilha' | 'reino' | 'trem' | 'vila' | 'castelo';
 
+export type BimesterNumber = 1 | 2 | 3 | 4;
+
 export type LiteracyPhase =
   | 'pre_silabico'
   | 'silabico'
@@ -83,7 +85,11 @@ export interface TerritoryMeta {
   title: string;
   subtitle: string;
   emoji: string;
+  bimesters: BimesterNumber[];
+  cncaCycle: string;
   bnccCode: string;
+  saebDescriptors: string;
+  phonicFocus: string;
   bnccDescription: string;
   accentBg: string;
   accentBorder: string;
@@ -91,6 +97,21 @@ export interface TerritoryMeta {
   badgeName: string;
   badgeEmoji: string;
   missionTitle: string;
+}
+
+export interface PhonemeCard {
+  id: string;
+  grapheme: string;
+  phonemeNotation: string;
+  block: BimesterNumber;
+  blockLabel: string;
+  soundCue: string;
+  spokenSound: string;
+  articulationTip: string;
+  emoji: string;
+  exampleWord: string;
+  exampleSyllables: string;
+  promptKey: string;
 }
 
 export interface MarketItem {
@@ -112,13 +133,17 @@ export interface ReadingWord {
 
 export interface ReadingNotebookDay {
   id: string;
+  bimester: BimesterNumber;
+  cncaCycle: string;
   title: string;
   subtitle: string;
+  phonicFocus: string;
   words: ReadingWord[];
 }
 
 export type AppView =
   | 'mapa'
+  | 'fonico'
   | 'missao'
   | 'caderno'
   | 'mercadinho'

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Accessibility,
+  AudioLines,
   BookOpen,
   Compass,
   Download,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { LetterMarket } from './components/LetterMarket';
 import { MissionPlayer } from './components/MissionPlayer';
+import { PhonicsBoard } from './components/PhonicsBoard';
 import { PrintableStudio } from './components/PrintableStudio';
 import { ReadingNotebook } from './components/ReadingNotebook';
 import { TeacherDashboard } from './components/TeacherDashboard';
@@ -43,6 +45,7 @@ import {
 import type {
   AppView,
   AttemptLog,
+  BimesterNumber,
   InclusiveSettings,
   LiteracyPhase,
   MarketItem,
@@ -74,26 +77,24 @@ export function App() {
   } | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Cloud-backed state (populated only after sign-in)
   const [cloudStudents, setCloudStudents] = useState<StudentProfile[]>([]);
   const [attemptLogs, setAttemptLogs] = useState<AttemptLog[]>([]);
   const [readingEntries, setReadingEntries] = useState<ReadingEntry[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
-  // Exploratory in-memory session state when visitor hasn't signed in yet
   const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => createDemoStudent());
   const [demoLogs, setDemoLogs] = useState<AttemptLog[]>([]);
   const [demoReading] = useState<ReadingEntry[]>([]);
 
   const [view, setView] = useState<AppView>('mapa');
   const [activeTerritory, setActiveTerritory] = useState<TerritoryId>('ilha');
+  const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const todayKey = useMemo(() => getTodayDateKey(), []);
 
-  // Capture PWA install prompt
   useEffect(() => {
     const handler = (e: Event) => {
       e.preventDefault();
@@ -103,7 +104,6 @@ export function App() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  // Auth listener + strictly scoped Firestore listeners
   useEffect(() => {
     let unsubStudents: (() => void) | null = null;
     let unsubLogs: (() => void) | null = null;
@@ -172,7 +172,6 @@ export function App() {
     [effectiveReading, activeStudent.id, todayKey]
   );
 
-  // Prompt Google Sign-In when saving data while unauthenticated
   const ensureSignedInAndStudent = async (): Promise<{ uid: string; studentId: string } | null> => {
     let currentUser = auth.currentUser;
     if (!currentUser) {
@@ -195,9 +194,7 @@ export function App() {
       return { uid: currentUser.uid, studentId: target.id };
     }
 
-    // Create initial student profile in Firestore for first-time signed-in user
-    const firstName =
-      currentUser.displayName?.split(' ')[0] || 'Explorador';
+    const firstName = currentUser.displayName?.split(' ')[0] || 'Explorador';
     const newId = await createStudentInCloud(currentUser.uid, {
       name: demoStudent.name === 'Explorador(a)' ? firstName : demoStudent.name,
       turma: demoStudent.turma,
@@ -263,7 +260,6 @@ export function App() {
       [result.territory]: (activeStudent.worldStars[result.territory] || 0) + result.starsEarned,
     };
 
-    // Update immediate demo state if not yet signed in, then offer cloud sign-in to save permanently
     if (!auth.currentUser) {
       setDemoStudent((prev) => ({
         ...prev,
@@ -456,8 +452,9 @@ export function App() {
 
   const navItems: { id: AppView; label: string; icon: typeof Compass }[] = [
     { id: 'mapa', label: 'Mapa', icon: Compass },
+    { id: 'fonico', label: 'Fônico', icon: AudioLines },
     { id: 'caderno', label: 'Caderno', icon: BookOpen },
-    { id: 'mercadinho', label: 'Mercadinho', icon: ShoppingBag },
+    { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
     { id: 'professor', label: 'Professora', icon: GraduationCap },
     { id: 'impressas', label: 'Imprimir', icon: Printer },
   ];
@@ -478,7 +475,7 @@ export function App() {
                 AlfaMundo
               </h1>
               <p className="hidden text-[11px] font-bold text-amber-800 sm:block">
-                Profª Kátia Valeria Rocha • BNCC
+                1º Ano • Profª Kátia Valeria Rocha
               </p>
             </div>
           </button>
@@ -493,7 +490,7 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setView(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                     active
                       ? 'bg-amber-500 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-amber-100/70'
@@ -506,7 +503,7 @@ export function App() {
             })}
           </nav>
 
-          {/* Right actions: Student switcher, Stars, Inclusão, Login */}
+          {/* Right actions */}
           <div className="flex items-center gap-2">
             {user && cloudStudents.length > 1 && (
               <select
@@ -646,7 +643,6 @@ export function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-        {/* PWA Install Prompt */}
         {installPrompt && (
           <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
             <span>Instale o AlfaMundo na tela inicial do celular ou tablet para abrir como aplicativo!</span>
@@ -665,7 +661,6 @@ export function App() {
           </div>
         )}
 
-        {/* Auth Notice / Embedded Webview Fallback */}
         {authNotice && (
           <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
             <span>{authNotice.message}</span>
@@ -702,7 +697,6 @@ export function App() {
           </div>
         )}
 
-        {/* Error Banner */}
         {errorBanner && (
           <div
             role="alert"
@@ -723,18 +717,34 @@ export function App() {
           <WorldMap
             student={activeStudent}
             voiceClips={voiceClips}
+            selectedBimester={selectedBimester}
+            onSelectBimester={setSelectedBimester}
             onStartMission={(territory) => {
               setActiveTerritory(territory);
               setView('missao');
             }}
+            onOpenPhonics={() => setView('fonico')}
             onOpenCaderno={() => setView('caderno')}
             onOpenMercadinho={() => setView('mercadinho')}
+          />
+        )}
+
+        {view === 'fonico' && (
+          <PhonicsBoard
+            student={activeStudent}
+            voiceClips={voiceClips}
+            onPracticeTerritory={(territory, bimester) => {
+              setSelectedBimester(bimester);
+              setActiveTerritory(territory);
+              setView('missao');
+            }}
           />
         )}
 
         {view === 'missao' && (
           <MissionPlayer
             territory={activeTerritory}
+            bimesterFilter={selectedBimester}
             student={activeStudent}
             recentLogs={effectiveLogs.filter((l) => l.studentId === activeStudent.id)}
             voiceClips={voiceClips}
@@ -786,10 +796,10 @@ export function App() {
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-amber-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-md md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-amber-200 bg-white/95 px-1 py-1.5 shadow-lg backdrop-blur-md md:hidden"
         aria-label="Navegação móvel"
       >
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-6 gap-0.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = view === item.id || (view === 'missao' && item.id === 'mapa');
@@ -802,7 +812,7 @@ export function App() {
                   active ? 'bg-amber-100 text-amber-900' : 'text-slate-500'
                 }`}
               >
-                <Icon className="mb-0.5 h-5 w-5" />
+                <Icon className="mb-0.5 h-4 w-4" />
                 <span>{item.label}</span>
               </button>
             );

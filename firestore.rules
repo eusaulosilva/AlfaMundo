@@ -195,9 +195,11 @@ service cloud.firestore {
         && data.completedWords is list && data.completedWords.size() <= 10
         && data.completedWords.toSet().size() == data.completedWords.size()
         && data.completedWords.hasOnly([
-          'SAPO', 'PATO', 'GATO', 'FOCA', 'VACA', 'LOBO', 'TATU', 'MACACO', 'CAVALO', 'TUCANO',
-          'CASA', 'BOLA', 'MALA', 'VELA', 'DADO', 'PIPA', 'LÁPIS', 'PANELA', 'BONECA', 'PIPOCA',
-          'LUA', 'SOL', 'UVA', 'PERA', 'MATA', 'LAGO', 'BANANA', 'TOMATE', 'MENINA', 'ABELHA'
+          'OI', 'AI', 'AU', 'EU', 'UI', 'LUA', 'UVA', 'OVO', 'ASA', 'EMA',
+          'SAPO', 'FOCA', 'VACA', 'VELA', 'MALA', 'LAGO', 'SOLA', 'NAVE', 'MOLA', 'FADA',
+          'PATO', 'BOLA', 'GATO', 'DADO', 'CASA', 'TATU', 'PIPA', 'BONECA', 'PIPOCA', 'CAVALO',
+          'SOL', 'MAR', 'FLOR', 'PRATO', 'CHAVE', 'MILHO', 'NINHO', 'CARRO', 'PÁSSARO', 'ÁRVORE',
+          'LOBO', 'MACACO', 'TUCANO', 'LÁPIS', 'PANELA', 'PERA', 'MATA', 'BANANA', 'TOMATE', 'MENINA', 'ABELHA'
         ])
         && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 10
         && data.completedCount == data.completedWords.size()

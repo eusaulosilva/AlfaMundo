@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   HelpCircle,
   RotateCcw,
+  Scissors,
   Sparkles,
   Star,
   Volume2,
@@ -16,6 +17,7 @@ import {
 import { playGentleSound, speakAsTeacher, stopSpeaking } from '../lib/speech';
 import type {
   AttemptLog,
+  BimesterNumber,
   StudentProfile,
   TerritoryId,
   VoiceClip,
@@ -23,6 +25,7 @@ import type {
 
 interface MissionPlayerProps {
   territory: TerritoryId;
+  bimesterFilter?: BimesterNumber | null;
   student: StudentProfile;
   recentLogs: AttemptLog[];
   voiceClips: Record<string, VoiceClip>;
@@ -51,8 +54,19 @@ function shuffleDeterministic<T>(items: T[], seedText: string): T[] {
   return arr;
 }
 
+function computeTargetSplitIndices(words: string[]): number[] {
+  const indices: number[] = [];
+  let cursor = 0;
+  for (let i = 0; i < words.length - 1; i += 1) {
+    cursor += words[i].length;
+    indices.push(cursor);
+  }
+  return indices;
+}
+
 export function MissionPlayer({
   territory,
+  bimesterFilter,
   student,
   recentLogs,
   voiceClips,
@@ -61,8 +75,8 @@ export function MissionPlayer({
 }: MissionPlayerProps) {
   const meta = TERRITORY_MAP[territory];
   const questions = useMemo(
-    () => buildMissionQuestions(territory, student.difficultyLevel, recentLogs),
-    [territory, student.difficultyLevel, recentLogs]
+    () => buildMissionQuestions(territory, student.difficultyLevel, recentLogs, bimesterFilter),
+    [territory, student.difficultyLevel, recentLogs, bimesterFilter]
   );
 
   const [index, setIndex] = useState(0);
@@ -80,6 +94,8 @@ export function MissionPlayer({
 
   // State for word_build & sentence_train tiles
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  // State for sentence_split ("Tesourinha das Frases") cut positions
+  const [splitPositions, setSplitPositions] = useState<number[]>([]);
 
   const current: MissionQuestion | undefined = questions[index];
 
@@ -99,6 +115,7 @@ export function MissionPlayer({
 
   useEffect(() => {
     setSelectedIndices([]);
+    setSplitPositions([]);
     setHadMissOnCurrent(false);
     setShowHint(false);
     setFeedback({ type: 'idle', message: '' });
@@ -106,7 +123,7 @@ export function MissionPlayer({
     if (current && student.inclusiveSettings.autoRead) {
       const spoken =
         current.kind === 'story'
-          ? `${current.title}. ${current.sentences.join(' ')} Pergunta: ${current.question}`
+          ? `${current.genre}: ${current.title}. ${current.sentences.join(' ')} Pergunta: ${current.question}`
           : current.spokenPrompt;
       const timer = window.setTimeout(() => {
         speakAsTeacher(spoken, {
@@ -121,13 +138,19 @@ export function MissionPlayer({
       };
     }
     return () => stopSpeaking();
-  }, [index, current, student.inclusiveSettings.autoRead, student.inclusiveSettings.slowSpeech, voiceClips]);
+  }, [
+    index,
+    current,
+    student.inclusiveSettings.autoRead,
+    student.inclusiveSettings.slowSpeech,
+    voiceClips,
+  ]);
 
   const speakCurrentQuestion = () => {
     if (!current) return;
     if (current.kind === 'story') {
       speakAsTeacher(
-        `${current.title}. ${current.sentences.join(' ')} ${current.question}`,
+        `${current.genre}: ${current.title}. ${current.sentences.join(' ')} ${current.question}`,
         { slow: student.inclusiveSettings.slowSpeech, voiceClips }
       );
       return;
@@ -141,8 +164,7 @@ export function MissionPlayer({
 
   const handleCorrectStep = (successText: string) => {
     playGentleSound('success');
-    const earnedNow = !hadMissOnCurrent ? 1 : 1;
-    const nextStars = starsInMission + earnedNow;
+    const nextStars = starsInMission + 1;
     const nextFirstTry = !hadMissOnCurrent ? firstTryCorrectCount + 1 : firstTryCorrectCount;
     setStarsInMission(nextStars);
     setFirstTryCorrectCount(nextFirstTry);
@@ -198,7 +220,7 @@ export function MissionPlayer({
     if (option === current.correctAnswer) {
       const msg =
         current.kind === 'choice'
-          ? `Muito bem! ${current.word} começa com ${current.correctAnswer}!`
+          ? `Muito bem! Resposta certa: ${current.correctAnswer}!`
           : `Excelente leitura! A resposta certa é: ${current.correctAnswer}!`;
       handleCorrectStep(msg);
     } else {
@@ -215,7 +237,6 @@ export function MissionPlayer({
     const nextSelected = [...selectedIndices, tileIdx];
     setSelectedIndices(nextSelected);
 
-    // Speak tapped syllable/word aloud
     speakAsTeacher(shuffledTiles[tileIdx], {
       slow: student.inclusiveSettings.slowSpeech,
       voiceClips,
@@ -235,6 +256,27 @@ export function MissionPlayer({
     }
   };
 
+  const handleToggleSplit = (pos: number) => {
+    if (!current || current.kind !== 'sentence_split' || feedback.type === 'success') return;
+    setSplitPositions((prev) =>
+      prev.includes(pos) ? prev.filter((p) => p !== pos) : [...prev, pos].sort((a, b) => a - b)
+    );
+  };
+
+  const handleCheckSentenceSplit = () => {
+    if (!current || current.kind !== 'sentence_split' || feedback.type === 'success') return;
+    const expected = computeTargetSplitIndices(current.words);
+    const matches =
+      splitPositions.length === expected.length &&
+      splitPositions.every((p, idx) => p === expected[idx]);
+
+    if (matches) {
+      handleCorrectStep(`Incrível! Você separou certinho: ${current.words.join(' ')}!`);
+    } else {
+      handleTryAgain(current.hint, current.topicTag);
+    }
+  };
+
   if (finished) {
     const accuracy = Math.round((firstTryCorrectCount / Math.max(1, questions.length)) * 100);
     return (
@@ -250,8 +292,8 @@ export function MissionPlayer({
           Parabéns, {student.name}!
         </h2>
         <p className="mt-1 text-sm font-semibold text-slate-600">
-          Você completou a missão em <strong>{meta.title}</strong> ({meta.bnccCode}) e ganhou a
-          medalha <strong>{meta.badgeName}</strong>!
+          Você completou a missão em <strong>{meta.title}</strong> ({meta.bnccCode} •{' '}
+          {meta.saebDescriptors}) e ganhou a medalha <strong>{meta.badgeName}</strong>!
         </p>
 
         <div className="mt-6 grid grid-cols-3 gap-3 rounded-2xl bg-amber-50 p-4">
@@ -274,9 +316,7 @@ export function MissionPlayer({
         </div>
 
         {saving && (
-          <p className="mt-3 text-xs font-bold text-amber-700">
-            Salvando sua conquista...
-          </p>
+          <p className="mt-3 text-xs font-bold text-amber-700">Salvando sua conquista...</p>
         )}
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -308,6 +348,11 @@ export function MissionPlayer({
 
   if (!current) return null;
 
+  const badgeLabel =
+    current.kind === 'story'
+      ? `${current.genre} • ${current.saebCode} • ${current.bnccCode}`
+      : `${current.categoryLabel} • ${current.saebCode} • ${current.bnccCode}`;
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       {/* Mission top bar */}
@@ -326,7 +371,7 @@ export function MissionPlayer({
 
         <div className="text-center">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            {meta.missionTitle}
+            {meta.missionTitle} • {current.bimester}º Bimestre
           </p>
           <p className="text-xs font-bold text-slate-700">
             Desafio {index + 1} de {questions.length} • Sem limite de tempo
@@ -347,11 +392,7 @@ export function MissionPlayer({
           <div
             key={q.id}
             className={`h-2.5 flex-1 rounded-full transition-all ${
-              i < index
-                ? 'bg-emerald-500'
-                : i === index
-                  ? 'bg-amber-500'
-                  : 'bg-slate-200'
+              i < index ? 'bg-emerald-500' : i === index ? 'bg-amber-500' : 'bg-slate-200'
             }`}
           />
         ))}
@@ -359,9 +400,11 @@ export function MissionPlayer({
 
       {/* Main Activity Card */}
       <div className="animate-pop-in rounded-3xl border-2 border-amber-200 bg-white p-6 shadow-md sm:p-8">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <span className={`rounded-full px-3 py-1 text-xs font-extrabold ${meta.accentText} bg-slate-100`}>
-            {meta.emoji} {meta.title} • {meta.bnccCode}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-extrabold ${meta.accentText} bg-slate-100`}
+          >
+            {meta.emoji} {badgeLabel}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -383,24 +426,36 @@ export function MissionPlayer({
           </div>
         </div>
 
-        {/* CHOICE ACTIVITY (Floresta & Ilha) */}
+        {/* CHOICE ACTIVITY (Detetive, Vogais, Rimas, Sílabas, Pares Mínimos, Troca Mágica, Pseudopalavras) */}
         {current.kind === 'choice' && (
-          <div className="space-y-6 text-center">
-            <h2 className="font-display text-2xl font-bold uppercase tracking-wide text-slate-900 sm:text-3xl">
+          <div className="space-y-5 text-center">
+            <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
               {current.prompt}
             </h2>
+
+            {current.visualBanner && (
+              <div className="mx-auto inline-block rounded-2xl border-2 border-sky-200 bg-sky-50 px-5 py-2 font-display text-xl font-bold tracking-wide text-sky-950">
+                {current.visualBanner}
+              </div>
+            )}
 
             <button
               type="button"
               onClick={speakCurrentQuestion}
-              className="mx-auto flex h-36 w-36 flex-col items-center justify-center rounded-3xl border-2 border-amber-200 bg-amber-50/70 shadow-inner transition hover:scale-105"
-              title="Toque para ouvir a palavra"
+              className="mx-auto flex h-34 w-34 flex-col items-center justify-center rounded-3xl border-2 border-amber-200 bg-amber-50/70 shadow-inner transition hover:scale-105"
+              title="Toque para ouvir"
             >
               <span className="text-7xl" role="img" aria-label={current.word}>
                 {current.emoji}
               </span>
               <span className="mt-1 text-[11px] font-bold text-amber-800">Toque para ouvir</span>
             </button>
+
+            {current.phonicCue && (
+              <p className="mx-auto max-w-md rounded-xl bg-teal-50 px-3.5 py-2 text-xs font-extrabold text-teal-900">
+                🗣️ Pista fônica: {current.phonicCue}
+              </p>
+            )}
 
             <div className="grid grid-cols-3 gap-3 sm:gap-4">
               {current.options.map((opt) => (
@@ -409,7 +464,7 @@ export function MissionPlayer({
                   type="button"
                   disabled={feedback.type === 'success'}
                   onClick={() => handleChoiceSelect(opt)}
-                  className="rounded-2xl border-2 border-sky-200 bg-sky-50 py-5 font-display text-3xl font-bold text-slate-900 shadow-xs transition hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-100 active:scale-95 disabled:opacity-60 sm:text-4xl"
+                  className="rounded-2xl border-2 border-sky-200 bg-sky-50 px-2 py-4 font-display text-xl font-bold text-slate-900 shadow-xs transition hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-100 active:scale-95 disabled:opacity-60 sm:py-5 sm:text-3xl"
                 >
                   {opt}
                 </button>
@@ -418,7 +473,7 @@ export function MissionPlayer({
           </div>
         )}
 
-        {/* WORD BUILD ACTIVITY (Reino das Palavras) */}
+        {/* WORD BUILD ACTIVITY (Reino das Palavras — CV e Complexas) */}
         {current.kind === 'word_build' && (
           <div className="space-y-6 text-center">
             <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
@@ -433,7 +488,6 @@ export function MissionPlayer({
               <span className="mt-1 text-[11px] font-bold text-violet-700">Ouvir palavra</span>
             </button>
 
-            {/* Target syllable slots */}
             <div className="flex flex-wrap items-center justify-center gap-3">
               {current.syllables.map((_, slotIdx) => {
                 const chosenTileIdx = selectedIndices[slotIdx];
@@ -463,7 +517,6 @@ export function MissionPlayer({
               )}
             </div>
 
-            {/* Clickable syllable tiles */}
             <div className="flex flex-wrap justify-center gap-3">
               {shuffledTiles.map((tile, tileIdx) => {
                 const used = selectedIndices.includes(tileIdx);
@@ -487,7 +540,99 @@ export function MissionPlayer({
           </div>
         )}
 
-        {/* SENTENCE TRAIN ACTIVITY (Trem das Frases) */}
+        {/* SENTENCE SPLIT ACTIVITY (Tesourinha das Frases — SAEB/CNCA H04 / EF01LP12) */}
+        {current.kind === 'sentence_split' && (() => {
+          const joined = current.words.join('');
+          const letters = joined.split('');
+          const previewSegments: string[] = [];
+          let start = 0;
+          for (const cut of splitPositions) {
+            previewSegments.push(joined.slice(start, cut));
+            start = cut;
+          }
+          previewSegments.push(joined.slice(start));
+
+          return (
+            <div className="space-y-6 text-center">
+              <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
+                {current.prompt}
+              </h2>
+              <div className="flex items-center justify-center gap-3">
+                <span className="text-5xl">{current.emoji}</span>
+                <span className="rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-950">
+                  Toque nos quadradinhos entre as letras para cortar com a tesourinha ✂️
+                </span>
+              </div>
+
+              {/* Interactive glued letters with cut slots */}
+              <div className="flex flex-wrap items-center justify-center gap-y-3 rounded-3xl border-2 border-amber-200 bg-amber-50/70 p-4">
+                {letters.map((char, idx) => {
+                  const cutPos = idx + 1;
+                  const isCut = splitPositions.includes(cutPos);
+                  return (
+                    <div key={idx} className="flex items-center">
+                      <span className="flex h-12 w-9 items-center justify-center rounded-xl bg-white font-display text-2xl font-bold text-slate-900 shadow-2xs sm:h-14 sm:w-11 sm:text-3xl">
+                        {char}
+                      </span>
+                      {idx < letters.length - 1 && (
+                        <button
+                          type="button"
+                          disabled={feedback.type === 'success'}
+                          onClick={() => handleToggleSplit(cutPos)}
+                          title={isCut ? 'Remover espaço' : 'Inserir espaço aqui'}
+                          className={`mx-0.5 flex h-12 items-center justify-center rounded-lg border-2 transition sm:h-14 ${
+                            isCut
+                              ? 'w-9 border-rose-400 bg-rose-100 text-rose-700'
+                              : 'w-5 border-dashed border-amber-300 bg-amber-100/40 text-amber-500 hover:w-7 hover:bg-amber-200/70'
+                          }`}
+                        >
+                          {isCut ? <Scissors className="h-4 w-4" /> : '·'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Live preview of separated words */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-500">Como sua frase está ficando:</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {previewSegments.map((seg, i) => (
+                    <span
+                      key={i}
+                      className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 font-display text-lg font-bold text-emerald-950"
+                    >
+                      {seg}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSplitPositions([])}
+                  className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Limpar Cortes
+                </button>
+                <button
+                  type="button"
+                  disabled={feedback.type === 'success'}
+                  onClick={handleCheckSentenceSplit}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-6 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-amber-600"
+                >
+                  <Scissors className="h-4 w-4" />
+                  Conferir Frase Separada
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* SENTENCE TRAIN ACTIVITY (Trem das Frases — H09) */}
         {current.kind === 'sentence_train' && (
           <div className="space-y-6 text-center">
             <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
@@ -495,7 +640,6 @@ export function MissionPlayer({
             </h2>
             <div className="text-6xl">{current.emoji}</div>
 
-            {/* Train slots */}
             <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-4">
               <span className="text-3xl" aria-hidden="true">
                 🚂
@@ -551,7 +695,7 @@ export function MissionPlayer({
           </div>
         )}
 
-        {/* STORY COMPREHENSION ACTIVITY (Vila das Histórias) */}
+        {/* STORY / GENRE COMPREHENSION ACTIVITY (Vila das Histórias — Bilhete, Convite, Parlenda, Tirinha) */}
         {current.kind === 'story' && (
           <div className="space-y-5">
             <div className="flex items-center gap-3">
@@ -559,14 +703,23 @@ export function MissionPlayer({
                 {current.emoji}
               </span>
               <div>
-                <h2 className="font-display text-2xl font-bold text-slate-900">
+                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
+                  Gênero Textual: {current.genre}
+                </span>
+                <h2 className="mt-0.5 font-display text-2xl font-bold text-slate-900">
                   {current.title}
                 </h2>
-                <p className="text-xs font-bold text-rose-700">
-                  Toque em qualquer frase para ouvir a Professora Virtual ler
+                <p className="text-xs font-bold text-slate-500">
+                  Toque em qualquer linha para ouvir a Professora Virtual ler
                 </p>
               </div>
             </div>
+
+            {current.visualScene && (
+              <div className="rounded-2xl border-2 border-amber-200 bg-amber-50 p-4 text-center font-display text-lg font-bold text-slate-800">
+                {current.visualScene}
+              </div>
+            )}
 
             <div className="space-y-2.5 rounded-2xl border border-rose-200 bg-rose-50/50 p-4">
               {current.sentences.map((sentence, idx) => (

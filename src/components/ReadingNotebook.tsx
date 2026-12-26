@@ -54,14 +54,13 @@ export function ReadingNotebook({
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
               <BookOpen className="h-3.5 w-3.5" />
-              Projeto Caderno de Leitura Digital
+              Caderno de Leitura Fônico • Plano de Curso 1º Ano ({notebookDay.cncaCycle})
             </span>
             <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
               10 Palavras Diárias de {student.name}
             </h2>
             <p className="text-sm font-semibold text-slate-600">
-              Ouça cada palavra com a Professora Virtual, leia as sílabas em voz alta e marque suas
-              conquistas do dia ({todayKey}).
+              Sequência cumulativa do Método Fônico: <strong>{notebookDay.phonicFocus}</strong> ({todayKey}).
             </p>
           </div>
 
@@ -76,20 +75,21 @@ export function ReadingNotebook({
           </div>
         </div>
 
-        {/* Select notebook list */}
-        <div className="mt-5 flex flex-wrap gap-2">
+        {/* Select bimester phonics notebook list */}
+        <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {READING_NOTEBOOK_DAYS.map((day, idx) => (
             <button
               key={day.id}
               type="button"
               onClick={() => setSelectedDayIdx(idx)}
-              className={`rounded-2xl px-4 py-2 text-xs font-extrabold transition ${
+              className={`rounded-2xl px-4 py-2.5 text-left text-xs font-extrabold transition ${
                 selectedDayIdx === idx
                   ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'border border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50'
+                  : 'border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50'
               }`}
             >
-              {day.title}
+              <span className="block text-[10px] opacity-80">{day.cncaCycle}</span>
+              <span>{day.title}</span>
             </button>
           ))}
         </div>
@@ -128,9 +128,7 @@ export function ReadingNotebook({
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-extrabold text-slate-400">
-                      #{idx + 1}
-                    </span>
+                    <span className="text-[11px] font-extrabold text-slate-400">#{idx + 1}</span>
                     <h3 className="font-display text-xl font-bold tracking-wide text-slate-900">
                       {item.word}
                     </h3>
