@@ -1,4 +1,4 @@
-import { AudioLines, Award, BookOpen, Play, Sparkles, Star, Volume2 } from 'lucide-react';
+import { AudioLines, Award, BookOpen, Play, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
 import { COURSE_PLAN_1ANO, MARKET_ITEMS, TERRITORIES } from '../data/curriculum';
 import {
   formatLiteracyText,
@@ -21,6 +21,7 @@ interface WorldMapProps {
   onStartMission: (territory: TerritoryId) => void;
   onOpenPhonics: () => void;
   onOpenCaderno: () => void;
+  onOpenTimedFluency: () => void;
   onOpenMercadinho: () => void;
 }
 
@@ -36,6 +37,7 @@ export function WorldMap({
   onStartMission,
   onOpenPhonics,
   onOpenCaderno,
+  onOpenTimedFluency,
   onOpenMercadinho,
 }: WorldMapProps) {
   const avatar = MARKET_ITEMS.find((item) => item.id === student.avatarId) || MARKET_ITEMS[0];
@@ -180,8 +182,8 @@ export function WorldMap({
         onToggleReadingGuides={onToggleReadingGuides}
       />
 
-      {/* Quick Playful Shortcuts: Quadro Fônico, Caderno de Leitura & Mercadinho */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* Quick Playful Shortcuts: Quadro Fônico, Caderno, Fluência 60 PPM & Mercadinho */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => {
@@ -190,12 +192,12 @@ export function WorldMap({
           }}
           className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-teal-300 bg-gradient-to-br from-teal-50 to-white p-4 text-left hover:border-teal-400"
         >
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-teal-100 text-3xl shadow-inner">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-teal-100 text-2xl shadow-inner">
               🗣️
             </div>
             <div>
-              <h3 className={`text-base font-bold text-slate-900 ${letterClass}`}>
+              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
                 {formatLiteracyText('Quadro Fônico', letterStyle)}
               </h3>
               <p className="text-xs font-bold text-teal-800">Sons e boquinhas</p>
@@ -212,13 +214,13 @@ export function WorldMap({
           }}
           className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 to-white p-4 text-left hover:border-emerald-400"
         >
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-3xl shadow-inner">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-2xl shadow-inner">
               📓
             </div>
             <div>
-              <h3 className={`text-base font-bold text-slate-900 ${letterClass}`}>
-                {formatLiteracyText('Caderno de Leitura', letterStyle)}
+              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                {formatLiteracyText('Caderno', letterStyle)}
               </h3>
               <p className="text-xs font-bold text-emerald-800">10 palavras + áudio</p>
             </div>
@@ -230,16 +232,38 @@ export function WorldMap({
           type="button"
           onClick={() => {
             playFriendlyClick();
+            onOpenTimedFluency();
+          }}
+          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-sky-300 bg-gradient-to-br from-sky-50 to-white p-4 text-left hover:border-sky-400"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-2xl shadow-inner">
+              ⏱️
+            </div>
+            <div>
+              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                {formatLiteracyText('Fluência 60 PPM', letterStyle)}
+              </h3>
+              <p className="text-xs font-bold text-sky-800">Desafio de 1 minuto</p>
+            </div>
+          </div>
+          <Timer className="h-5 w-5 shrink-0 text-sky-600 transition group-hover:translate-x-0.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            playFriendlyClick();
             onOpenMercadinho();
           }}
           className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 to-white p-4 text-left hover:border-violet-400"
         >
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-3xl shadow-inner">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-2xl shadow-inner">
               🛍️
             </div>
             <div>
-              <h3 className={`text-base font-bold text-slate-900 ${letterClass}`}>
+              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
                 {formatLiteracyText('Mercadinho', letterStyle)}
               </h3>
               <p className="text-xs font-bold text-violet-800">

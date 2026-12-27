@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
+  BookMarked,
   CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
@@ -40,28 +41,44 @@ import {
   SONDAGEM_TEMPLATES,
   type DescriptorMastery,
 } from '../data/pedagogy';
+import type { LetterStyle } from '../lib/literacyFormat';
 import { speakAsTeacher } from '../lib/speech';
 import type {
   AttemptLog,
   AuthorizedTeacher,
   BimesterNumber,
+  BnccSkill,
   DiagnosticHypothesis,
   DiagnosticSurvey,
   FluencyLevel,
   FluencyRecord,
+  FluencyTimedTest,
   LiteracyPhase,
+  ReadingBank,
+  ReadingBankCategory,
+  ReadingBankItem,
   ReadingEntry,
   SchoolShift,
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
+import { TimedFluencyTest } from './TimedFluencyTest';
+import { WordBankManager } from './WordBankManager';
 
 interface TeacherDashboardProps {
   isSignedIn: boolean;
   isAdmin: boolean;
   teacherName: string;
+  currentUserUid?: string;
   bnccSkillsCount?: number;
   readingBanksCount?: number;
+  bnccSkills: BnccSkill[];
+  readingBanks: ReadingBank[];
+  fluencyTimedTests: FluencyTimedTest[];
+  letterStyle: LetterStyle;
+  showReadingGuides: boolean;
+  onChangeLetterStyle: (style: LetterStyle) => void;
+  onToggleReadingGuides: () => void;
   students: StudentProfile[];
   activeStudent: StudentProfile;
   attemptLogs: AttemptLog[];
@@ -103,6 +120,38 @@ interface TeacherDashboardProps {
     input: { fluencyLevel: FluencyLevel; wordsCorrect: number; teacherFeedback: string }
   ) => Promise<void>;
   onDeleteFluency: (recordId: string) => Promise<void>;
+  onSaveTimedFluencyTest: (result: {
+    bankId: string;
+    bankName: string;
+    category: ReadingBankCategory;
+    letterStyle: LetterStyle;
+    durationSeconds: number;
+    wordsCorrect: number;
+    wordsWithDifficulty: number;
+    ppm: number;
+    accuracyPercent: number;
+    difficultWords: string[];
+  }) => Promise<void>;
+  onDeleteTimedFluencyTest: (testId: string) => Promise<void>;
+  onCreateReadingBank: (input: {
+    name: string;
+    category: ReadingBankCategory;
+    bnccCodes: string[];
+    items: ReadingBankItem[];
+    active: boolean;
+  }) => Promise<void>;
+  onUpdateReadingBank: (
+    bankId: string,
+    input: {
+      name: string;
+      category: ReadingBankCategory;
+      bnccCodes: string[];
+      items: ReadingBankItem[];
+      active: boolean;
+    }
+  ) => Promise<void>;
+  onToggleReadingBankActive: (bankId: string, active: boolean) => Promise<void>;
+  onDeleteReadingBank: (bankId: string) => Promise<void>;
   onSaveVoiceClip: (input: {
     promptKey: string;
     label: string;
@@ -115,7 +164,7 @@ interface TeacherDashboardProps {
   onRequireSignIn: () => Promise<void>;
 }
 
-type TabId = 'turma' | 'saeb' | 'sondagem' | 'fluencia' | 'voz';
+type TabId = 'turma' | 'bancos' | 'fluencia' | 'saeb' | 'sondagem' | 'voz';
 
 const MASTERY_STYLE: Record<DescriptorMastery, { bg: string; label: string; dot: string }> = {
   consolidado: { bg: 'bg-emerald-100 text-emerald-900 border-emerald-300', label: 'Consolidado', dot: '🟢' },
@@ -128,8 +177,16 @@ export function TeacherDashboard({
   isSignedIn,
   isAdmin,
   teacherName,
+  currentUserUid,
   bnccSkillsCount = 17,
   readingBanksCount = 7,
+  bnccSkills,
+  readingBanks,
+  fluencyTimedTests,
+  letterStyle,
+  showReadingGuides,
+  onChangeLetterStyle,
+  onToggleReadingGuides,
   students,
   activeStudent,
   attemptLogs,
@@ -148,6 +205,12 @@ export function TeacherDashboard({
   onSaveSurvey,
   onReviewFluency,
   onDeleteFluency,
+  onSaveTimedFluencyTest,
+  onDeleteTimedFluencyTest,
+  onCreateReadingBank,
+  onUpdateReadingBank,
+  onToggleReadingBankActive,
+  onDeleteReadingBank,
   onSaveVoiceClip,
   onDeleteVoiceClip,
   onOpenPrintables,
@@ -491,18 +554,19 @@ export function TeacherDashboard({
           </div>
         </div>
 
-        {/* 5 Clean Educator Tabs */}
+        {/* 6 Clean Educator Tabs */}
         <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           {[
             { id: 'turma', label: 'Turma & Intervenções', icon: BarChart3 },
-            { id: 'saeb', label: 'Mapa SAEB/CNCA (H01–H11)', icon: FileSpreadsheet },
-            { id: 'sondagem', label: `Sondagem Bimestral (${studentSurveys.length}/4)`, icon: ClipboardCheck },
+            { id: 'bancos', label: `Bancos de Palavras (${readingBanks.length})`, icon: BookMarked },
             {
               id: 'fluencia',
-              label: `Fluência Leitora${pendingFluencyCount > 0 ? ` (${pendingFluencyCount})` : ''}`,
+              label: `Fluência & 60 PPM${pendingFluencyCount > 0 ? ` (${pendingFluencyCount})` : ''}`,
               icon: Headphones,
             },
-            { id: 'voz', label: `Voz & Plano 1º Ano`, icon: Mic },
+            { id: 'saeb', label: 'Mapa SAEB/CNCA (H01–H11)', icon: FileSpreadsheet },
+            { id: 'sondagem', label: `Sondagem Bimestral (${studentSurveys.length}/4)`, icon: ClipboardCheck },
+            { id: 'voz', label: `Voz & Equipe Docente`, icon: Mic },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -1376,6 +1440,42 @@ export function TeacherDashboard({
             </div>
           )}
         </section>
+      )}
+
+      {/* TAB: BANCOS DE PALAVRAS, FRASES E TEXTOS (Etapa 3) */}
+      {tab === 'bancos' && (
+        <WordBankManager
+          isAdmin={isAdmin}
+          teacherName={teacherName}
+          bnccSkills={bnccSkills}
+          readingBanks={readingBanks}
+          voiceClips={voiceClips}
+          onCreateBank={onCreateReadingBank}
+          onUpdateBank={onUpdateReadingBank}
+          onToggleBankActive={onToggleReadingBankActive}
+          onDeleteBank={onDeleteReadingBank}
+          onSaveVoiceClip={onSaveVoiceClip}
+          onDeleteVoiceClip={onDeleteVoiceClip}
+        />
+      )}
+
+      {/* TAB: TESTE CRONOMETRADO 60 PPM DENTRO DE FLUÊNCIA LEITORA */}
+      {tab === 'fluencia' && (
+        <div className="mt-6">
+          <TimedFluencyTest
+            student={activeStudent}
+            readingBanks={readingBanks}
+            voiceClips={voiceClips}
+            timedTests={fluencyTimedTests}
+            currentUserUid={currentUserUid}
+            letterStyle={letterStyle}
+            showReadingGuides={showReadingGuides}
+            onChangeLetterStyle={onChangeLetterStyle}
+            onToggleReadingGuides={onToggleReadingGuides}
+            onSaveTimedTest={onSaveTimedFluencyTest}
+            onDeleteTimedTest={onDeleteTimedFluencyTest}
+          />
+        </div>
       )}
 
       {/* TAB 5: ESTÚDIO DE VOZ DA PROFESSORA, EQUIPE DOCENTE & PLANO 1º ANO */}

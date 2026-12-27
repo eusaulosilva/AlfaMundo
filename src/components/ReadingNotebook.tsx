@@ -7,6 +7,8 @@ import {
   Sparkles,
   Square,
   Star,
+  Timer,
+  Trash2,
   Volume2,
 } from 'lucide-react';
 import { READING_NOTEBOOK_DAYS } from '../data/curriculum';
@@ -35,6 +37,7 @@ interface ReadingNotebookProps {
   allEntries: ReadingEntry[];
   fluencyRecords: FluencyRecord[];
   voiceClips: Record<string, VoiceClip>;
+  currentUserUid?: string;
   letterStyle: LetterStyle;
   showReadingGuides: boolean;
   onChangeLetterStyle: (style: LetterStyle) => void;
@@ -46,6 +49,8 @@ interface ReadingNotebookProps {
     mimeType: string;
     audioDataUrl: string;
   }) => Promise<void>;
+  onDeleteFluencyRecording?: (recordId: string) => Promise<void>;
+  onOpenTimedFluency?: () => void;
 }
 
 export function ReadingNotebook({
@@ -55,15 +60,19 @@ export function ReadingNotebook({
   allEntries,
   fluencyRecords,
   voiceClips,
+  currentUserUid,
   letterStyle,
   showReadingGuides,
   onChangeLetterStyle,
   onToggleReadingGuides,
   onToggleWord,
   onSaveFluencyRecording,
+  onDeleteFluencyRecording,
+  onOpenTimedFluency,
 }: ReadingNotebookProps) {
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [savingWord, setSavingWord] = useState<string | null>(null);
+  const [deletingAudioId, setDeletingAudioId] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
 
   // Voice reading recorder state (Fluência Leitora)
@@ -305,7 +314,7 @@ export function ReadingNotebook({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center md:shrink-0">
             {isRecording ? (
               <button
                 type="button"
@@ -326,6 +335,19 @@ export function ReadingNotebook({
                 <span>{savingAudio ? 'Enviando...' : 'Gravar Minha Leitura (+2 ⭐)'}</span>
               </button>
             )}
+            {onOpenTimedFluency && (
+              <button
+                type="button"
+                onClick={() => {
+                  playFriendlyClick();
+                  onOpenTimedFluency();
+                }}
+                className="btn-playful inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-violet-300 bg-white px-4 py-3 text-sm font-extrabold text-violet-900 hover:bg-violet-50 md:w-auto"
+              >
+                <Timer className="h-5 w-5 text-violet-600" />
+                <span>Treino 60 PPM</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -344,35 +366,74 @@ export function ReadingNotebook({
 
         {studentFluency.length > 0 && (
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {studentFluency.map((rec) => (
-              <div
-                key={rec.id}
-                className="rounded-2xl border border-sky-200 bg-white p-3.5 text-xs shadow-2xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-800">{rec.notebookTitle}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const audio = new Audio(rec.audioDataUrl);
-                      void audio.play().catch(() => undefined);
-                    }}
-                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-200"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-sky-800" />
-                    Ouvir
-                  </button>
-                </div>
-                <p className="mt-1.5 text-[11px] font-bold text-emerald-700">
-                  {FLUENCY_LABELS[rec.fluencyLevel]}
-                </p>
-                {rec.teacherFeedback && (
-                  <p className="mt-1.5 break-words rounded-xl bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-950">
-                    💌 Profª: "{rec.teacherFeedback}"
+            {studentFluency.map((rec) => {
+              const canDelete =
+                Boolean(onDeleteFluencyRecording) &&
+                (rec.ownerId === currentUserUid ||
+                  rec.parentUid === currentUserUid ||
+                  rec.fluencyLevel === 'pendente');
+
+              return (
+                <div
+                  key={rec.id}
+                  className="rounded-2xl border border-sky-200 bg-white p-3.5 text-xs shadow-2xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-extrabold text-slate-800">
+                      {rec.notebookTitle}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const audio = new Audio(rec.audioDataUrl);
+                          void audio.play().catch(() => undefined);
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-200"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-sky-800" />
+                        Ouvir
+                      </button>
+                      {canDelete && onDeleteFluencyRecording && (
+                        <button
+                          type="button"
+                          disabled={deletingAudioId === rec.id}
+                          onClick={async () => {
+                            if (!window.confirm('Apagar esta gravação de leitura?')) return;
+                            setDeletingAudioId(rec.id);
+                            try {
+                              await onDeleteFluencyRecording(rec.id);
+                              setRecorderIsError(false);
+                              setRecorderMessage('Gravação removida.');
+                            } catch (err) {
+                              setRecorderIsError(true);
+                              setRecorderMessage(
+                                formatFriendlyError(err, 'Não foi possível apagar esta gravação agora.')
+                              );
+                            } finally {
+                              setDeletingAudioId(null);
+                            }
+                          }}
+                          title="Apagar áudio"
+                          aria-label="Apagar áudio gravado"
+                          className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-2 text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mt-1.5 text-[11px] font-bold text-emerald-700">
+                    {FLUENCY_LABELS[rec.fluencyLevel]}
                   </p>
-                )}
-              </div>
-            ))}
+                  {rec.teacherFeedback && (
+                    <p className="mt-1.5 break-words rounded-xl bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-950">
+                      💌 Profª: "{rec.teacherFeedback}"
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

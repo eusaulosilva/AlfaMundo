@@ -567,6 +567,42 @@ service cloud.firestore {
         && isValidIsoString(data.updatedAt);
     }
 
+    function isValidFluencyTimedTest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName',
+          'bankId', 'bankName', 'category', 'letterStyle', 'durationSeconds',
+          'wordsCorrect', 'wordsWithDifficulty', 'ppm', 'accuracyPercent',
+          'goalMet', 'difficultWords', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName',
+          'bankId', 'bankName', 'category', 'letterStyle', 'durationSeconds',
+          'wordsCorrect', 'wordsWithDifficulty', 'ppm', 'accuracyPercent',
+          'goalMet', 'difficultWords', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.parentUid is string && data.parentUid.size() <= 128
+        && isValidOptionalEmail(data.familyEmail)
+        && isValidStudentId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60
+        && data.bankId is string && data.bankId.size() >= 1 && data.bankId.size() <= 80 && data.bankId.matches('^[a-zA-Z0-9_-]+$')
+        && data.bankName is string && data.bankName.size() >= 2 && data.bankName.size() <= 100
+        && data.category is string && data.category in [
+          'silabas_simples', 'monossilabas', 'dissilabas', 'trissilabas',
+          'polissilabas', 'frases_curtas', 'pequenos_textos'
+        ]
+        && data.letterStyle is string && data.letterStyle in ['bastao', 'imprensa', 'cursiva']
+        && data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 60
+        && data.wordsCorrect is int && data.wordsCorrect >= 0 && data.wordsCorrect <= 300
+        && data.wordsWithDifficulty is int && data.wordsWithDifficulty >= 0 && data.wordsWithDifficulty <= 300
+        && data.ppm is int && data.ppm >= 0 && data.ppm <= 300
+        && data.accuracyPercent is int && data.accuracyPercent >= 0 && data.accuracyPercent <= 100
+        && data.goalMet is bool
+        && data.goalMet == (data.ppm >= 60)
+        && isValidMissedTopics(data.difficultWords)
+        && isValidIsoString(data.createdAt);
+    }
+
     match /bnccSkills/{skillCode} {
       allow get, list: if isAuthenticated();
       allow create, update: if isAdmin()
@@ -912,6 +948,37 @@ service cloud.firestore {
         && (!('familyEmail' in resource.data) || ('familyEmail' in request.resource.data))
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.get('familyEmail', ''))
         && isValidFluencyRecord(request.resource.data);
+      allow delete: if isAuthorizedTeacherOwner()
+        || isParentHomeOwner()
+        || (
+          isLinkedFamilyDoc()
+          && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId)
+          && resource.data.fluencyLevel == 'pendente'
+        );
+    }
+
+    match /fluencyTimedTests/{testId} {
+      allow get: if isAuthorizedTeacherOwner()
+        || isParentHomeOwner()
+        || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
+      allow list: if isAuthorizedTeacherOwner()
+        || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
+        || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
+      allow create: if isAuthenticated()
+        && hasActiveEntitlement()
+        && isValidFluencyTimedTest(request.resource.data)
+        && canAccessStudentForWrite(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid,
+          request.resource.data.familyEmail
+        )
+        && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name;
+      allow update: if isAuthorizedTeacherOwner()
+        && hasActiveEntitlement()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail'])
+        && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
+        && isValidFluencyTimedTest(request.resource.data);
       allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
 

@@ -29,9 +29,12 @@ import type {
   DiagnosticSurvey,
   FluencyLevel,
   FluencyRecord,
+  FluencyTimedTest,
   InclusiveSettings,
   LiteracyPhase,
   ReadingBank,
+  ReadingBankCategory,
+  ReadingBankItem,
   ReadingEntry,
   SchoolShift,
   StudentCreatorRole,
@@ -468,6 +471,149 @@ export function subscribeReadingBanks(
   };
 }
 
+const OFFICIAL_BNCC_SET = new Set(BNCC_SKILLS_1ANO_SEED.map((s) => s.code));
+
+function sanitizeSafeKey(raw: string, fallbackPrefix: string, idx: number): string {
+  const cleaned = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 48);
+  return cleaned || `${fallbackPrefix}_${idx + 1}`;
+}
+
+function sanitizeReadingBankItems(items: ReadingBankItem[]): ReadingBankItem[] {
+  return items
+    .map((item, idx) => {
+      const text = item.text.trim().slice(0, 300);
+      if (!text) return null;
+      const safeId = sanitizeSafeKey(item.id || `item_${idx + 1}`, 'item', idx);
+      const safePromptKey = sanitizeSafeKey(
+        item.promptKey || `bank_item_${safeId}`,
+        'bank_item',
+        idx
+      );
+      const clean: ReadingBankItem = {
+        id: safeId,
+        text,
+        promptKey: safePromptKey,
+      };
+      if (item.syllables && item.syllables.trim()) {
+        clean.syllables = item.syllables.trim().slice(0, 80);
+      }
+      if (item.genre && item.genre.trim()) {
+        clean.genre = item.genre.trim().slice(0, 40);
+      }
+      return clean;
+    })
+    .filter((x): x is ReadingBankItem => x !== null)
+    .slice(0, 30);
+}
+
+function sanitizeBnccCodes(codes: string[]): string[] {
+  const valid = Array.from(new Set(codes.filter((c) => OFFICIAL_BNCC_SET.has(c)))).slice(0, 17);
+  return valid.length > 0 ? valid : ['EF12LP01'];
+}
+
+export async function createReadingBankInCloud(
+  ownerId: string,
+  input: {
+    name: string;
+    category: ReadingBankCategory;
+    bnccCodes: string[];
+    items: ReadingBankItem[];
+    active?: boolean;
+  }
+): Promise<string> {
+  const cleanItems = sanitizeReadingBankItems(input.items);
+  if (cleanItems.length === 0) {
+    throw new Error('Adicione pelo menos 1 palavra, frase ou texto ao banco.');
+  }
+  const cleanName = input.name.trim().slice(0, 100);
+  if (cleanName.length < 2) {
+    throw new Error('Informe um nome com pelo menos 2 caracteres para o banco.');
+  }
+
+  const now = new Date().toISOString();
+  const bankId = `bank_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const payload: ReadingBank = {
+    id: bankId,
+    ownerId,
+    isSystemSeed: false,
+    name: cleanName,
+    category: input.category,
+    bnccCodes: sanitizeBnccCodes(input.bnccCodes),
+    items: cleanItems,
+    active: input.active !== false,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    await setDoc(doc(db, 'readingBanks', bankId), payload);
+    return bankId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `readingBanks/${bankId}`);
+  }
+}
+
+export async function updateReadingBankInCloud(
+  bankId: string,
+  input: {
+    name: string;
+    category: ReadingBankCategory;
+    bnccCodes: string[];
+    items: ReadingBankItem[];
+    active: boolean;
+  }
+): Promise<void> {
+  const cleanItems = sanitizeReadingBankItems(input.items);
+  if (cleanItems.length === 0) {
+    throw new Error('O banco precisa ter pelo menos 1 item.');
+  }
+  const cleanName = input.name.trim().slice(0, 100);
+  if (cleanName.length < 2) {
+    throw new Error('Informe um nome com pelo menos 2 caracteres.');
+  }
+
+  try {
+    await updateDoc(doc(db, 'readingBanks', bankId), {
+      name: cleanName,
+      category: input.category,
+      bnccCodes: sanitizeBnccCodes(input.bnccCodes),
+      items: cleanItems,
+      active: Boolean(input.active),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `readingBanks/${bankId}`);
+  }
+}
+
+export async function toggleReadingBankActiveInCloud(
+  bankId: string,
+  active: boolean
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'readingBanks', bankId), {
+      active: Boolean(active),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `readingBanks/${bankId}`);
+  }
+}
+
+export async function deleteReadingBankInCloud(bankId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'readingBanks', bankId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `readingBanks/${bankId}`);
+  }
+}
+
 // ============================================================================
 // Equipe Docente Autorizada
 // ============================================================================
@@ -855,6 +1001,7 @@ export async function updateStudentFamilyEmailInCloud(
     { name: 'readingEntries', includeUpdatedAt: true, hasParentUid: true },
     { name: 'sondagens', includeUpdatedAt: true, hasParentUid: false },
     { name: 'fluencyRecords', includeUpdatedAt: true, hasParentUid: true },
+    { name: 'fluencyTimedTests', includeUpdatedAt: false, hasParentUid: false },
   ];
 
   const pendingRefs: Array<{ ref: ReturnType<typeof doc>; payload: Record<string, string> }> = [];
@@ -903,8 +1050,8 @@ export async function deleteStudentInCloud(
 ): Promise<void> {
   const childCollections =
     createdByRole === 'teacher'
-      ? (['attemptLogs', 'readingEntries', 'sondagens', 'fluencyRecords'] as const)
-      : (['attemptLogs', 'readingEntries', 'fluencyRecords'] as const);
+      ? (['attemptLogs', 'readingEntries', 'sondagens', 'fluencyRecords', 'fluencyTimedTests'] as const)
+      : (['attemptLogs', 'readingEntries', 'fluencyRecords', 'fluencyTimedTests'] as const);
   const queryField = createdByRole === 'teacher' ? 'ownerId' : 'parentUid';
   const pendingDeletes: ReturnType<typeof doc>[] = [];
 
@@ -1175,5 +1322,102 @@ export async function deleteFluencyRecordInCloud(recordId: string): Promise<void
     await deleteDoc(doc(db, 'fluencyRecords', recordId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `fluencyRecords/${recordId}`);
+  }
+}
+
+// ============================================================================
+// Teste de Fluência Leitora Cronometrado (Meta 60 PPM — Etapa 3)
+// ============================================================================
+
+export function subscribeFluencyTimedTests(
+  filterField: 'ownerId' | 'parentUid' | 'familyEmail',
+  filterValue: string,
+  onData: (tests: FluencyTimedTest[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'fluencyTimedTests'), where(filterField, '==', filterValue));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: FluencyTimedTest[] = snap.docs.map((d) => {
+        const data = d.data() as Partial<FluencyTimedTest>;
+        return {
+          ...(data as Omit<FluencyTimedTest, 'id'>),
+          id: d.id,
+          parentUid: data.parentUid || '',
+          familyEmail: data.familyEmail || '',
+          difficultWords: Array.isArray(data.difficultWords) ? data.difficultWords : [],
+        };
+      });
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'fluencyTimedTests')
+  );
+}
+
+export async function createFluencyTimedTestInCloud(
+  ownerId: string,
+  input: {
+    parentUid: string;
+    familyEmail: string;
+    studentId: string;
+    studentName: string;
+    bankId: string;
+    bankName: string;
+    category: ReadingBankCategory;
+    letterStyle: 'bastao' | 'imprensa' | 'cursiva';
+    durationSeconds: number;
+    wordsCorrect: number;
+    wordsWithDifficulty: number;
+    ppm: number;
+    accuracyPercent: number;
+    difficultWords: string[];
+  }
+): Promise<void> {
+  const safeDuration = Math.max(1, Math.min(60, Math.round(input.durationSeconds)));
+  const safeCorrect = Math.max(0, Math.min(300, Math.round(input.wordsCorrect)));
+  const safeDifficulty = Math.max(0, Math.min(300, Math.round(input.wordsWithDifficulty)));
+  const safePpm = Math.max(0, Math.min(300, Math.round(input.ppm)));
+  const safeAccuracy = Math.max(0, Math.min(100, Math.round(input.accuracyPercent)));
+  const safeDifficultWords = Array.from(
+    new Set(
+      input.difficultWords
+        .map((w) => w.trim().slice(0, 60))
+        .filter((w) => w.length >= 1)
+    )
+  ).slice(0, 10);
+
+  const payload = {
+    ownerId,
+    parentUid: input.parentUid,
+    familyEmail: normalizeEmail(input.familyEmail),
+    studentId: input.studentId.slice(0, 80),
+    studentName: input.studentName.trim().slice(0, 60),
+    bankId: input.bankId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80) || 'bank',
+    bankName: input.bankName.trim().slice(0, 100) || 'Banco de Leitura',
+    category: input.category,
+    letterStyle: input.letterStyle,
+    durationSeconds: safeDuration,
+    wordsCorrect: safeCorrect,
+    wordsWithDifficulty: safeDifficulty,
+    ppm: safePpm,
+    accuracyPercent: safeAccuracy,
+    goalMet: safePpm >= 60,
+    difficultWords: safeDifficultWords,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    await addDoc(collection(db, 'fluencyTimedTests'), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'fluencyTimedTests');
+  }
+}
+
+export async function deleteFluencyTimedTestInCloud(testId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'fluencyTimedTests', testId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `fluencyTimedTests/${testId}`);
   }
 }

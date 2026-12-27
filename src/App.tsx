@@ -16,6 +16,7 @@ import {
   Printer,
   ShoppingBag,
   Star,
+  Timer,
   Volume2,
 } from 'lucide-react';
 import { ChildOnboardingModal } from './components/ChildOnboardingModal';
@@ -32,6 +33,7 @@ import { PhonicsBoard } from './components/PhonicsBoard';
 import { PrintableStudio, type SheetKind } from './components/PrintableStudio';
 import { ReadingNotebook } from './components/ReadingNotebook';
 import { TeacherDashboard } from './components/TeacherDashboard';
+import { TimedFluencyTest } from './components/TimedFluencyTest';
 import { WorldMap } from './components/WorldMap';
 import { BNCC_SKILLS_1ANO_SEED } from './data/bnccCatalog';
 import { createDemoStudent, MARKET_ITEMS } from './data/curriculum';
@@ -51,8 +53,12 @@ import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   completeChildOnboardingInCloud,
   createFluencyRecordInCloud,
+  createFluencyTimedTestInCloud,
+  createReadingBankInCloud,
   createStudentInCloud,
   deleteFluencyRecordInCloud,
+  deleteFluencyTimedTestInCloud,
+  deleteReadingBankInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
   ensureSystemSeedsInCloud,
@@ -71,10 +77,13 @@ import {
   subscribeDiagnosticSurveys,
   subscribeFamilyStudents,
   subscribeFluencyRecords,
+  subscribeFluencyTimedTests,
   subscribeReadingBanks,
   subscribeReadingEntries,
   subscribeTeacherStudents,
   subscribeVoiceClips,
+  toggleReadingBankActiveInCloud,
+  updateReadingBankInCloud,
   updateStudentFamilyEmailInCloud,
   updateStudentInCloud,
 } from './lib/firestoreStore';
@@ -112,10 +121,13 @@ import type {
   DiagnosticSurvey,
   FluencyLevel,
   FluencyRecord,
+  FluencyTimedTest,
   InclusiveSettings,
   LiteracyPhase,
   MarketItem,
   ReadingBank,
+  ReadingBankCategory,
+  ReadingBankItem,
   ReadingEntry,
   SchoolShift,
   StudentProfile,
@@ -167,6 +179,7 @@ export function App() {
   const [readingEntries, setReadingEntries] = useState<ReadingEntry[]>([]);
   const [surveys, setSurveys] = useState<DiagnosticSurvey[]>([]);
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
+  const [fluencyTimedTests, setFluencyTimedTests] = useState<FluencyTimedTest[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
   const [authorizedTeachers, setAuthorizedTeachers] = useState<AuthorizedTeacher[]>([]);
   const [bnccSkills, setBnccSkills] = useState<BnccSkill[]>(BNCC_SKILLS_1ANO_SEED);
@@ -189,6 +202,7 @@ export function App() {
   const [demoReading] = useState<ReadingEntry[]>([]);
   const [demoSurveys] = useState<DiagnosticSurvey[]>([]);
   const [demoFluency] = useState<FluencyRecord[]>([]);
+  const [demoTimedTests, setDemoTimedTests] = useState<FluencyTimedTest[]>([]);
 
   const [areaMode, setAreaMode] = useState<UserAreaMode>('estudante');
   const [view, setView] = useState<AppView>('mapa');
@@ -277,6 +291,7 @@ export function App() {
         setReadingEntries([]);
         setSurveys([]);
         setFluencyRecords([]);
+        setFluencyTimedTests([]);
         setVoiceClips({});
         setAuthorizedTeachers([]);
         setSelectedStudentId(null);
@@ -520,11 +535,13 @@ export function App() {
       const unsubReading = subscribeReadingEntries('ownerId', user.uid, setReadingEntries);
       const unsubSurveys = subscribeDiagnosticSurveys('ownerId', user.uid, setSurveys);
       const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
+      const unsubTimed = subscribeFluencyTimedTests('ownerId', user.uid, setFluencyTimedTests);
       return () => {
         unsubLogs();
         unsubReading();
         unsubSurveys();
         unsubFluency();
+        unsubTimed();
       };
     }
 
@@ -563,6 +580,17 @@ export function App() {
         );
       };
 
+      let timedByParent: FluencyTimedTest[] = [];
+      let timedByEmail: FluencyTimedTest[] = [];
+      const emitTimed = () => {
+        const map = new Map<string, FluencyTimedTest>();
+        timedByEmail.forEach((item) => map.set(item.id, item));
+        timedByParent.forEach((item) => map.set(item.id, item));
+        setFluencyTimedTests(
+          Array.from(map.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        );
+      };
+
       const unsubLogsParent = subscribeAttemptLogs('parentUid', user.uid, (items) => {
         logsByParent = items;
         emitLogs();
@@ -588,6 +616,14 @@ export function App() {
         fluencyByEmail = items;
         emitFluency();
       });
+      const unsubTimedParent = subscribeFluencyTimedTests('parentUid', user.uid, (items) => {
+        timedByParent = items;
+        emitTimed();
+      });
+      const unsubTimedEmail = subscribeFluencyTimedTests('familyEmail', userEmail, (items) => {
+        timedByEmail = items;
+        emitTimed();
+      });
       return () => {
         unsubLogsParent();
         unsubLogsEmail();
@@ -596,6 +632,8 @@ export function App() {
         unsubSurveys();
         unsubFluencyParent();
         unsubFluencyEmail();
+        unsubTimedParent();
+        unsubTimedEmail();
       };
     }
 
@@ -603,11 +641,13 @@ export function App() {
     const unsubLogs = subscribeAttemptLogs('parentUid', user.uid, setAttemptLogs);
     const unsubReading = subscribeReadingEntries('parentUid', user.uid, setReadingEntries);
     const unsubFluency = subscribeFluencyRecords('parentUid', user.uid, setFluencyRecords);
+    const unsubTimed = subscribeFluencyTimedTests('parentUid', user.uid, setFluencyTimedTests);
     setSurveys([]);
     return () => {
       unsubLogs();
       unsubReading();
       unsubFluency();
+      unsubTimed();
     };
   }, [user, accountRole, linkedTeacherIdForScope]);
 
@@ -659,6 +699,7 @@ export function App() {
   const effectiveReading = user ? readingEntries : demoReading;
   const effectiveSurveys = user ? surveys : demoSurveys;
   const effectiveFluency = user ? fluencyRecords : demoFluency;
+  const effectiveTimedTests = user ? fluencyTimedTests : demoTimedTests;
 
   const todayReadingEntry = useMemo(
     () =>
@@ -1049,7 +1090,114 @@ export function App() {
       await deleteFluencyRecordInCloud(recordId);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Erro ao excluir gravação.');
+      throw err;
     }
+  };
+
+  const handleSaveTimedFluencyTest = async (result: {
+    bankId: string;
+    bankName: string;
+    category: ReadingBankCategory;
+    letterStyle: LetterStyle;
+    durationSeconds: number;
+    wordsCorrect: number;
+    wordsWithDifficulty: number;
+    ppm: number;
+    accuracyPercent: number;
+    difficultWords: string[];
+  }) => {
+    const rewardStars = result.ppm >= 60 ? 2 : 1;
+    if (!user) {
+      const demoTest: FluencyTimedTest = {
+        id: `demo_timed_${Date.now()}`,
+        ownerId: 'demo',
+        parentUid: '',
+        familyEmail: '',
+        studentId: demoStudent.id,
+        studentName: demoStudent.name,
+        ...result,
+        goalMet: result.ppm >= 60,
+        createdAt: new Date().toISOString(),
+      };
+      setDemoTimedTests((prev) => [demoTest, ...prev]);
+      setDemoStudent((prev) => ({
+        ...prev,
+        stars: prev.stars + rewardStars,
+        totalStarsEarned: prev.totalStarsEarned + rewardStars,
+      }));
+      return;
+    }
+
+    const ctx = await ensureSignedInAndStudent();
+    if (!ctx) {
+      throw new Error('Entre com sua conta para salvar o resultado do Teste de Fluência.');
+    }
+    await createFluencyTimedTestInCloud(ctx.ownerId, {
+      parentUid: ctx.parentUid,
+      familyEmail: ctx.familyEmail,
+      studentId: ctx.studentId,
+      studentName: ctx.studentName,
+      ...result,
+    });
+    await updateStudentInCloud(ctx.studentId, {
+      stars: activeStudent.stars + rewardStars,
+      totalStarsEarned: activeStudent.totalStarsEarned + rewardStars,
+    });
+  };
+
+  const handleDeleteTimedFluencyTest = async (testId: string) => {
+    if (!user) {
+      setDemoTimedTests((prev) => prev.filter((t) => t.id !== testId));
+      return;
+    }
+    try {
+      await deleteFluencyTimedTestInCloud(testId);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao excluir teste de fluência.');
+    }
+  };
+
+  const handleCreateReadingBank = async (input: {
+    name: string;
+    category: ReadingBankCategory;
+    bnccCodes: string[];
+    items: ReadingBankItem[];
+    active: boolean;
+  }) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem criar bancos de palavras.');
+    }
+    await createReadingBankInCloud(user.uid, input);
+  };
+
+  const handleUpdateReadingBank = async (
+    bankId: string,
+    input: {
+      name: string;
+      category: ReadingBankCategory;
+      bnccCodes: string[];
+      items: ReadingBankItem[];
+      active: boolean;
+    }
+  ) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem editar bancos de palavras.');
+    }
+    await updateReadingBankInCloud(bankId, input);
+  };
+
+  const handleToggleReadingBankActive = async (bankId: string, active: boolean) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem alterar o status dos bancos.');
+    }
+    await toggleReadingBankActiveInCloud(bankId, active);
+  };
+
+  const handleDeleteReadingBank = async (bankId: string) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem excluir bancos.');
+    }
+    await deleteReadingBankInCloud(bankId);
   };
 
   const handleSaveSurvey = async (input: {
@@ -1233,6 +1381,15 @@ export function App() {
     { id: 'mapa', label: 'Mapa', icon: Compass },
     { id: 'fonico', label: 'Sons', icon: AudioLines },
     { id: 'caderno', label: 'Caderno', icon: BookOpen },
+    { id: 'fluencia', label: '60 PPM', icon: Timer },
+    { id: 'familia', label: 'Pais', icon: Heart },
+  ];
+
+  const desktopStudentNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
+    { id: 'mapa', label: 'Mapa', icon: Compass },
+    { id: 'fonico', label: 'Sons', icon: AudioLines },
+    { id: 'caderno', label: 'Caderno', icon: BookOpen },
+    { id: 'fluencia', label: 'Fluência 60 PPM', icon: Timer },
     { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
     { id: 'familia', label: 'Pais', icon: Heart },
   ];
@@ -1245,6 +1402,8 @@ export function App() {
 
   const activeNavItems =
     isTeacherAccount && areaMode === 'educador' ? educatorNavItems : studentNavItems;
+  const activeDesktopNavItems =
+    isTeacherAccount && areaMode === 'educador' ? educatorNavItems : desktopStudentNavItems;
 
   return (
     <div className={rootClasses}>
@@ -1350,7 +1509,7 @@ export function App() {
 
           {/* Desktop Navigation scoped strictly to current role */}
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Navegação principal">
-            {activeNavItems.map((item) => {
+            {activeDesktopNavItems.map((item) => {
               const Icon = item.icon;
               const active = view === item.id || (view === 'missao' && item.id === 'mapa');
               return (
@@ -1747,6 +1906,7 @@ export function App() {
                 }}
                 onOpenPhonics={() => setView('fonico')}
                 onOpenCaderno={() => setView('caderno')}
+                onOpenTimedFluency={() => setView('fluencia')}
                 onOpenMercadinho={() => setView('mercadinho')}
               />
             )}
@@ -1789,12 +1949,31 @@ export function App() {
                 allEntries={effectiveReading}
                 fluencyRecords={effectiveFluency}
                 voiceClips={voiceClips}
+                currentUserUid={user?.uid}
                 letterStyle={letterStyle}
                 showReadingGuides={showReadingGuides}
                 onChangeLetterStyle={handleChangeLetterStyle}
                 onToggleReadingGuides={handleToggleReadingGuides}
                 onToggleWord={handleToggleReadingWord}
                 onSaveFluencyRecording={handleSaveFluencyRecording}
+                onDeleteFluencyRecording={handleDeleteFluency}
+                onOpenTimedFluency={() => setView('fluencia')}
+              />
+            )}
+
+            {view === 'fluencia' && (
+              <TimedFluencyTest
+                student={activeStudent}
+                readingBanks={readingBanks}
+                voiceClips={voiceClips}
+                timedTests={effectiveTimedTests}
+                currentUserUid={user?.uid}
+                letterStyle={letterStyle}
+                showReadingGuides={showReadingGuides}
+                onChangeLetterStyle={handleChangeLetterStyle}
+                onToggleReadingGuides={handleToggleReadingGuides}
+                onSaveTimedTest={handleSaveTimedFluencyTest}
+                onDeleteTimedTest={handleDeleteTimedFluencyTest}
               />
             )}
 
@@ -1833,8 +2012,16 @@ export function App() {
             isSignedIn={Boolean(user)}
             isAdmin={isAdminAccount}
             teacherName={user?.displayName || 'Professora Kátia Valeria Rocha'}
+            currentUserUid={user?.uid}
             bnccSkillsCount={bnccSkills.length}
             readingBanksCount={readingBanks.length}
+            bnccSkills={bnccSkills}
+            readingBanks={readingBanks}
+            fluencyTimedTests={effectiveTimedTests}
+            letterStyle={letterStyle}
+            showReadingGuides={showReadingGuides}
+            onChangeLetterStyle={handleChangeLetterStyle}
+            onToggleReadingGuides={handleToggleReadingGuides}
             students={cloudStudents}
             activeStudent={activeStudent}
             attemptLogs={effectiveLogs}
@@ -1853,6 +2040,12 @@ export function App() {
             onSaveSurvey={handleSaveSurvey}
             onReviewFluency={handleReviewFluency}
             onDeleteFluency={handleDeleteFluency}
+            onSaveTimedFluencyTest={handleSaveTimedFluencyTest}
+            onDeleteTimedFluencyTest={handleDeleteTimedFluencyTest}
+            onCreateReadingBank={handleCreateReadingBank}
+            onUpdateReadingBank={handleUpdateReadingBank}
+            onToggleReadingBankActive={handleToggleReadingBankActive}
+            onDeleteReadingBank={handleDeleteReadingBank}
             onSaveVoiceClip={handleSaveVoiceClip}
             onDeleteVoiceClip={handleDeleteVoiceClip}
             onOpenPrintables={(preset) => {

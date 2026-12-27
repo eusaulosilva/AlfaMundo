@@ -223,6 +223,46 @@
         "mimeType", "audioDataUrl", "fluencyLevel", "wordsCorrect", "teacherFeedback",
         "createdAt", "updatedAt"
       ]
+    },
+    "FluencyTimedTest": {
+      "title": "FluencyTimedTest",
+      "description": "Resultado do Teste de Fluência Leitora Cronometrado de 60 segundos (meta 60 PPM, BNCC EF12LP01/EF01LP01/EF01LP12/EF01LP16).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
+        "studentId": { "type": "string", "maxLength": 80 },
+        "studentName": { "type": "string", "maxLength": 60 },
+        "bankId": { "type": "string", "maxLength": 80 },
+        "bankName": { "type": "string", "maxLength": 100 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "silabas_simples",
+            "monossilabas",
+            "dissilabas",
+            "trissilabas",
+            "polissilabas",
+            "frases_curtas",
+            "pequenos_textos"
+          ]
+        },
+        "letterStyle": { "type": "string", "enum": ["bastao", "imprensa", "cursiva"] },
+        "durationSeconds": { "type": "integer" },
+        "wordsCorrect": { "type": "integer" },
+        "wordsWithDifficulty": { "type": "integer" },
+        "ppm": { "type": "integer" },
+        "accuracyPercent": { "type": "integer" },
+        "goalMet": { "type": "boolean" },
+        "difficultWords": { "type": "array" },
+        "createdAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "parentUid", "familyEmail", "studentId", "studentName", "bankId", "bankName",
+        "category", "letterStyle", "durationSeconds", "wordsCorrect", "wordsWithDifficulty",
+        "ppm", "accuracyPercent", "goalMet", "difficultWords", "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -265,6 +305,10 @@
     "/fluencyRecords/{recordId}": {
       "schema": "FluencyRecord",
       "description": "Gravações de leitura em voz alta e avaliação de fluência."
+    },
+    "/fluencyTimedTests/{testId}": {
+      "schema": "FluencyTimedTest",
+      "description": "Resultados dos testes cronometrados de fluência leitora (meta 60 PPM)."
     }
   }
 }

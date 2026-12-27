@@ -286,11 +286,33 @@ export interface ReadingNotebookDay {
   words: ReadingWord[];
 }
 
+export interface FluencyTimedTest {
+  id: string;
+  ownerId: string;
+  parentUid: string;
+  familyEmail: string;
+  studentId: string;
+  studentName: string;
+  bankId: string;
+  bankName: string;
+  category: ReadingBankCategory;
+  letterStyle: 'bastao' | 'imprensa' | 'cursiva';
+  durationSeconds: number;
+  wordsCorrect: number;
+  wordsWithDifficulty: number;
+  ppm: number;
+  accuracyPercent: number;
+  goalMet: boolean;
+  difficultWords: string[];
+  createdAt: string;
+}
+
 export type AppView =
   | 'mapa'
   | 'fonico'
   | 'missao'
   | 'caderno'
+  | 'fluencia'
   | 'mercadinho'
   | 'familia'
   | 'professor'
