@@ -1,9 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
@@ -85,6 +90,27 @@ export function getStandaloneUrl(): string {
   return url.toString();
 }
 
+function mapFirebaseAuthError(code: string): string {
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Este e-mail já possui conta cadastrada. Clique em "Já tenho conta" para entrar.';
+    case 'auth/invalid-email':
+      return 'Informe um endereço de e-mail válido.';
+    case 'auth/weak-password':
+      return 'A senha deve ter pelo menos 6 caracteres.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'E-mail ou senha incorretos. Verifique os dados ou recupere sua senha.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+    case 'auth/operation-not-allowed':
+      return 'O acesso por e-mail e senha está sendo ativado. Tente novamente em instantes ou entre com Google.';
+    default:
+      return 'Não foi possível concluir o acesso agora. Tente novamente em alguns segundos.';
+  }
+}
+
 export async function signInWithGoogle(): Promise<SignInResult> {
   const standaloneUrl = new URL(window.location.href);
   if (standaloneUrl.hostname === '127.0.0.1') {
@@ -117,6 +143,98 @@ export async function signInWithGoogle(): Promise<SignInResult> {
         code === 'auth/unauthorized-domain'
           ? 'Este endereço ainda está sincronizando o acesso seguro. Tente novamente em alguns segundos ou abra em uma nova aba.'
           : 'Não foi possível concluir o login na janela pop-up. Você pode abrir o AlfaMundo em uma nova aba do navegador para entrar.',
+    };
+  }
+}
+
+export async function signUpWithEmailPassword(input: {
+  email: string;
+  password: string;
+  displayName: string;
+}): Promise<SignInResult> {
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      input.email.trim().toLowerCase(),
+      input.password
+    );
+    const cleanName = input.displayName.trim().slice(0, 80);
+    if (cleanName) {
+      await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+    }
+    await sendEmailVerification(cred.user).catch(() => {});
+    return { user: cred.user, needsStandaloneBrowser: false };
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code)
+        : '';
+    return {
+      user: null,
+      needsStandaloneBrowser: false,
+      errorMessage: mapFirebaseAuthError(code),
+    };
+  }
+}
+
+export async function signInWithEmailPassword(input: {
+  email: string;
+  password: string;
+}): Promise<SignInResult> {
+  try {
+    const cred = await signInWithEmailAndPassword(
+      auth,
+      input.email.trim().toLowerCase(),
+      input.password
+    );
+    return { user: cred.user, needsStandaloneBrowser: false };
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code)
+        : '';
+    return {
+      user: null,
+      needsStandaloneBrowser: false,
+      errorMessage: mapFirebaseAuthError(code),
+    };
+  }
+}
+
+export async function sendPasswordReset(email: string): Promise<{ ok: boolean; message: string }> {
+  const clean = email.trim().toLowerCase();
+  if (!clean) {
+    return { ok: false, message: 'Digite seu e-mail para receber o link de redefinição.' };
+  }
+  try {
+    await sendPasswordResetEmail(auth, clean);
+    return {
+      ok: true,
+      message: `Enviamos um link de redefinição de senha para ${clean}. Verifique sua caixa de entrada.`,
+    };
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code)
+        : '';
+    return { ok: false, message: mapFirebaseAuthError(code) };
+  }
+}
+
+export async function resendVerificationEmail(): Promise<{ ok: boolean; message: string }> {
+  if (!auth.currentUser) {
+    return { ok: false, message: 'Entre na sua conta primeiro.' };
+  }
+  try {
+    await sendEmailVerification(auth.currentUser);
+    return {
+      ok: true,
+      message: `Link de confirmação reenviado para ${auth.currentUser.email}.`,
+    };
+  } catch {
+    return {
+      ok: false,
+      message: 'Aguarde um instante antes de solicitar um novo e-mail de confirmação.',
     };
   }
 }

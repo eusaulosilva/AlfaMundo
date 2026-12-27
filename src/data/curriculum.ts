@@ -1548,9 +1548,12 @@ export function createDemoStudent(): StudentProfile {
   return {
     id: 'demo-explorador',
     ownerId: 'demo',
+    parentUid: '',
+    createdByRole: 'parent',
     familyEmail: '',
     name: 'Explorador(a)',
     turma: '1º Ano — Piloto',
+    turno: 'Manhã',
     phase: 'silabico',
     stars: 8,
     totalStarsEarned: 8,

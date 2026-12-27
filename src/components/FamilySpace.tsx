@@ -1,13 +1,19 @@
+import { useState } from 'react';
 import {
   AudioLines,
   Award,
   BookOpen,
+  CalendarClock,
+  CheckCircle2,
   Compass,
+  FlaskConical,
   Heart,
+  MailCheck,
   MessageCircleHeart,
   Play,
   Sparkles,
   Star,
+  UserCheck,
 } from 'lucide-react';
 import { MARKET_ITEMS, PHASE_LABELS, TERRITORIES } from '../data/curriculum';
 import {
@@ -15,6 +21,12 @@ import {
   getFamilyTipsForPhase,
   HYPOTHESIS_LABELS,
 } from '../data/pedagogy';
+import {
+  isBillingSimulatorEnabled,
+  MONTHLY_PLAN_PRICE_LABEL,
+  type DevSubscriptionOverride,
+  type SubscriptionEvaluation,
+} from '../lib/subscription';
 import type {
   AttemptLog,
   DiagnosticSurvey,
@@ -25,10 +37,16 @@ import type {
 
 interface FamilySpaceProps {
   student: StudentProfile;
+  parentEmail?: string | null;
+  emailVerified?: boolean;
+  subscription?: SubscriptionEvaluation;
+  isSignedIn?: boolean;
   attemptLogs: AttemptLog[];
   readingEntries: ReadingEntry[];
   surveys: DiagnosticSurvey[];
   fluencyRecords: FluencyRecord[];
+  onSimulateSubscription?: (mode: DevSubscriptionOverride) => void;
+  onResendVerification?: () => Promise<{ ok: boolean; message: string }>;
   onOpenMapa: () => void;
   onOpenPhonics: () => void;
   onOpenCaderno: () => void;
@@ -37,15 +55,24 @@ interface FamilySpaceProps {
 
 export function FamilySpace({
   student,
+  parentEmail,
+  emailVerified = true,
+  subscription,
+  isSignedIn = false,
   attemptLogs,
   readingEntries,
   surveys,
   fluencyRecords,
+  onSimulateSubscription,
+  onResendVerification,
   onOpenMapa,
   onOpenPhonics,
   onOpenCaderno,
   onOpenMercadinho,
 }: FamilySpaceProps) {
+  const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
+  const [sendingVerify, setSendingVerify] = useState(false);
+
   const avatar = MARKET_ITEMS.find((i) => i.id === student.avatarId) || MARKET_ITEMS[0];
   const stickers = MARKET_ITEMS.filter(
     (i) => i.category !== 'avatar' && student.ownedItems.includes(i.id)
@@ -77,6 +104,21 @@ export function FamilySpace({
               Acompanhe a jornada de leitura em casa com carinho, ouça as leituras gravadas e veja
               os recadinhos da Professora Kátia. Cinco minutos por dia fazem toda a diferença!
             </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-bold text-slate-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 shadow-2xs">
+                <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                Aluno(a): {student.name}
+              </span>
+              <span className="rounded-full bg-white px-3 py-1 shadow-2xs">
+                Turma: {student.turma}
+                {student.turno ? ` • ${student.turno}` : ''}
+              </span>
+              {parentEmail && (
+                <span className="rounded-full bg-white px-3 py-1 text-slate-600 shadow-2xs">
+                  Conta: {parentEmail}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="grid shrink-0 grid-cols-3 gap-2.5 rounded-2xl border border-white bg-white/90 p-3.5 text-center shadow-xs">
@@ -96,6 +138,111 @@ export function FamilySpace({
             </div>
           </div>
         </div>
+
+        {/* Email verification reminder for Email/Password accounts wanting classroom sync */}
+        {isSignedIn && !emailVerified && onResendVerification && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-bold text-sky-950">
+            <div className="flex items-center gap-2">
+              <MailCheck className="h-4 w-4 shrink-0 text-sky-600" />
+              <span>
+                Confirme seu e-mail para sincronizar automaticamente com a turma da Professora Kátia
+                (você já pode usar todas as atividades normalmente!).
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {verifyFeedback && <span className="text-[11px] text-emerald-700">{verifyFeedback}</span>}
+              <button
+                type="button"
+                disabled={sendingVerify}
+                onClick={async () => {
+                  setSendingVerify(true);
+                  try {
+                    const res = await onResendVerification();
+                    setVerifyFeedback(res.message);
+                  } finally {
+                    setSendingVerify(false);
+                  }
+                }}
+                className="rounded-xl bg-sky-600 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-sky-700 disabled:opacity-60"
+              >
+                {sendingVerify ? 'Enviando...' : 'Reenviar confirmação'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Friendly 7-Day Trial & Subscription Status Card (Parents only) */}
+        {isSignedIn && subscription && !subscription.isBypassedByRole && (
+          <div className="mt-4 rounded-2xl border border-amber-200 bg-white/95 p-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                    subscription.effectiveStatus === 'active'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-amber-100 text-amber-700'
+                  }`}
+                >
+                  {subscription.effectiveStatus === 'active' ? (
+                    <CheckCircle2 className="h-5 w-5" />
+                  ) : (
+                    <CalendarClock className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900">
+                    {subscription.effectiveStatus === 'active'
+                      ? 'Plano Família Mensal Ativo'
+                      : `Teste grátis de 7 dias — faltam ${subscription.trialDaysRemaining} ${
+                          subscription.trialDaysRemaining === 1 ? 'dia' : 'dias'
+                        }`}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    {subscription.effectiveStatus === 'active'
+                      ? `Acesso completo liberado (${MONTHLY_PLAN_PRICE_LABEL}). Obrigado por apoiar a alfabetização de ${student.name}!`
+                      : `Aproveite todas as atividades de alfabetização gratuitamente. Depois do teste, o Plano Família custa ${MONTHLY_PLAN_PRICE_LABEL}.`}
+                  </p>
+                </div>
+              </div>
+
+              {subscription.isSimulated && (
+                <span className="rounded-full bg-indigo-100 px-2.5 py-1 text-[10px] font-extrabold text-indigo-800">
+                  Simulação: {subscription.simulatedMode}
+                </span>
+              )}
+            </div>
+
+            {isBillingSimulatorEnabled() && onSimulateSubscription && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-indigo-800">
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  Testar assinatura:
+                </span>
+                {(
+                  [
+                    { id: 'trialing', label: 'Trial (5 dias)' },
+                    { id: 'active', label: 'Ativa' },
+                    { id: 'expired', label: 'Expirada (Paywall)' },
+                    { id: 'real', label: 'Real' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onSimulateSubscription(opt.id)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                      subscription.simulatedMode === opt.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Quick Child/Family Action Buttons */}
         <div className="mt-5 flex flex-wrap gap-2.5">

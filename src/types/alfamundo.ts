@@ -38,6 +38,51 @@ export type SaebDescriptorCode =
 
 export type UserAreaMode = 'estudante' | 'educador';
 
+export type SubscriptionStatus = 'trialing' | 'active' | 'expired' | 'canceled';
+
+export type SchoolShift = '' | 'Manhã' | 'Tarde' | 'Integral';
+
+export type StudentCreatorRole = 'teacher' | 'parent';
+
+export type ReadingBankCategory =
+  | 'silabas_simples'
+  | 'monossilabas'
+  | 'dissilabas'
+  | 'trissilabas'
+  | 'polissilabas'
+  | 'frases_curtas'
+  | 'pequenos_textos';
+
+export interface BnccSkill {
+  code: string;
+  axis: string;
+  knowledgeObject: string;
+  description: string;
+  bimesters: BimesterNumber[];
+  order: number;
+}
+
+export interface ReadingBankItem {
+  id: string;
+  text: string;
+  syllables?: string;
+  genre?: string;
+  promptKey: string;
+}
+
+export interface ReadingBank {
+  id: string;
+  ownerId: string;
+  isSystemSeed: boolean;
+  name: string;
+  category: ReadingBankCategory;
+  bnccCodes: string[];
+  items: ReadingBankItem[];
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserAccountProfile {
   uid: string;
   email: string;
@@ -45,6 +90,11 @@ export interface UserAccountProfile {
   accountRole: AccountRole;
   linkedStudentId: string;
   linkedTeacherId: string;
+  trialStartedAt: string;
+  trialEndsAt: string;
+  subscriptionStatus: SubscriptionStatus;
+  subscriptionPlan: string;
+  childOnboardingDone: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -76,9 +126,12 @@ export interface WorldStars {
 export interface StudentProfile {
   id: string;
   ownerId: string;
+  parentUid: string;
+  createdByRole: StudentCreatorRole;
   familyEmail: string;
   name: string;
   turma: string;
+  turno: SchoolShift;
   phase: LiteracyPhase;
   stars: number;
   totalStarsEarned: number;
@@ -95,6 +148,7 @@ export interface StudentProfile {
 export interface AttemptLog {
   id: string;
   ownerId: string;
+  parentUid: string;
   familyEmail: string;
   studentId: string;
   studentName: string;
@@ -111,6 +165,7 @@ export interface AttemptLog {
 export interface ReadingEntry {
   id: string;
   ownerId: string;
+  parentUid: string;
   familyEmail: string;
   studentId: string;
   dateKey: string;
@@ -154,6 +209,7 @@ export interface DiagnosticSurvey {
 export interface FluencyRecord {
   id: string;
   ownerId: string;
+  parentUid: string;
   familyEmail: string;
   studentId: string;
   studentName: string;

@@ -51,6 +51,7 @@ import type {
   FluencyRecord,
   LiteracyPhase,
   ReadingEntry,
+  SchoolShift,
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
@@ -59,6 +60,8 @@ interface TeacherDashboardProps {
   isSignedIn: boolean;
   isAdmin: boolean;
   teacherName: string;
+  bnccSkillsCount?: number;
+  readingBanksCount?: number;
   students: StudentProfile[];
   activeStudent: StudentProfile;
   attemptLogs: AttemptLog[];
@@ -71,6 +74,7 @@ interface TeacherDashboardProps {
   onCreateStudent: (input: {
     name: string;
     turma: string;
+    turno: SchoolShift;
     phase: LiteracyPhase;
     familyEmail: string;
   }) => Promise<void>;
@@ -124,6 +128,8 @@ export function TeacherDashboard({
   isSignedIn,
   isAdmin,
   teacherName,
+  bnccSkillsCount = 17,
+  readingBanksCount = 7,
   students,
   activeStudent,
   attemptLogs,
@@ -151,6 +157,7 @@ export function TeacherDashboard({
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
   const [newName, setNewName] = useState('');
   const [newTurma, setNewTurma] = useState('1º Ano A');
+  const [newTurno, setNewTurno] = useState<SchoolShift>('Manhã');
   const [newPhase, setNewPhase] = useState<LiteracyPhase>('silabico');
   const [newFamilyEmail, setNewFamilyEmail] = useState('');
   const [creating, setCreating] = useState(false);
@@ -247,6 +254,7 @@ export function TeacherDashboard({
       await onCreateStudent({
         name: newName.trim(),
         turma: newTurma.trim(),
+        turno: newTurno,
         phase: newPhase,
         familyEmail: newFamilyEmail.trim(),
       });
@@ -458,7 +466,7 @@ export function TeacherDashboard({
         </div>
 
         {/* Executive KPI Summary Strip */}
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3.5">
             <p className="text-[11px] font-bold text-slate-500">Estudantes na Turma</p>
             <p className="font-display text-2xl font-bold text-slate-900">{roster.length}</p>
@@ -474,6 +482,12 @@ export function TeacherDashboard({
           <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3.5">
             <p className="text-[11px] font-bold text-rose-800">Leituras p/ Ouvir</p>
             <p className="font-display text-2xl font-bold text-rose-900">{pendingFluencyCount}</p>
+          </div>
+          <div className="col-span-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:col-span-1">
+            <p className="text-[11px] font-bold text-amber-900">Base BNCC 1º Ano</p>
+            <p className="font-display text-lg font-bold text-amber-950">
+              {bnccSkillsCount} hab. • {readingBanksCount} bancos
+            </p>
           </div>
         </div>
 
@@ -525,7 +539,7 @@ export function TeacherDashboard({
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Nome da criança (ex.: Maria Clara)"
+                  placeholder="Nome completo da criança (ex.: Maria Clara Silva)"
                   maxLength={60}
                   required
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold focus:border-amber-500 focus:outline-none"
@@ -540,22 +554,33 @@ export function TeacherDashboard({
                     className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                   />
                   <select
-                    value={newPhase}
-                    onChange={(e) => setNewPhase(e.target.value as LiteracyPhase)}
+                    value={newTurno}
+                    onChange={(e) => setNewTurno(e.target.value as SchoolShift)}
+                    aria-label="Turno escolar"
                     className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                   >
-                    {Object.entries(PHASE_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
+                    <option value="Manhã">Turno: Manhã</option>
+                    <option value="Tarde">Turno: Tarde</option>
+                    <option value="Integral">Turno: Integral</option>
+                    <option value="">Sem turno</option>
                   </select>
                 </div>
+                <select
+                  value={newPhase}
+                  onChange={(e) => setNewPhase(e.target.value as LiteracyPhase)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                >
+                  {Object.entries(PHASE_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      Fase: {v}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="email"
                   value={newFamilyEmail}
                   onChange={(e) => setNewFamilyEmail(e.target.value)}
-                  placeholder="E-mail Google do aluno/pais (opcional)"
+                  placeholder="E-mail do responsável (opcional)"
                   maxLength={254}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                 />
@@ -614,7 +639,9 @@ export function TeacherDashboard({
                       >
                         <p className="text-sm font-extrabold text-slate-900">{st.name}</p>
                         <p className="text-[11px] font-bold text-slate-500">
-                          {st.turma} • {PHASE_LABELS[st.phase]} • ⭐ {st.totalStarsEarned}
+                          {st.turma}
+                          {st.turno ? ` (${st.turno})` : ''} • {PHASE_LABELS[st.phase]} • ⭐{' '}
+                          {st.totalStarsEarned}
                         </p>
                         {st.familyEmail && (
                           <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">

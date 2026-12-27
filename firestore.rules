@@ -1,19 +1,14 @@
 rules_version = '2';
 
-// Assumed Data Model & Strict Role Separation (Teacher vs Student/Parents):
-// - /authorizedTeachers/{teacherEmail}: emails authorized by bootstrapped school coordinator/admin to access Educator role.
-// - /userProfiles/{uid}: accountRole ('teacher' | 'student'), linkedStudentId, linkedTeacherId (verified via get() against students/{linkedStudentId}).
-// - /students/{studentId}: teacher-owned student profile with optional familyEmail for home-school sync.
-// - /attemptLogs/{logId}: immutable mission logs writable by teacher or verified linked familyEmail.
-// - /readingEntries/{entryId}: daily 10-word notebook entries (ID bound to ownerId_studentId_dateKey) writable by teacher or verified linked familyEmail.
-// - /sondagens/{sondagemId}: bimestral diagnostic surveys (ID bound to ownerId_studentId_b<bimester>) writable ONLY by authorized teacher, read-only for linked familyEmail.
-// - /fluencyRecords/{recordId}: student voice reading recordings created with pending status by teacher or linked familyEmail; reviewed/updated ONLY by authorized teacher.
-// - /voiceClips/{clipId}: teacher phonics voice clips (ID bound to ownerId_promptKey) writable ONLY by authorized teacher; readable by owner and linked students via userProfiles.linkedTeacherId.
-//
-// Access Matrix:
-// - Bootstrapped admin: saulo.oliveira209939@gmail.com (email_verified == true).
-// - Authorized teachers: admin or verified email present in /authorizedTeachers/{email}.
-// - Students/Parents: cannot self-promote to 'teacher', cannot view classmates, cannot edit sondagens/voiceClips/fluency evaluations.
+// Assumed Data Model & Strict Role Separation (Etapa 1 — Hardened):
+// - /bnccSkills/{skillCode}: pre-seeded 1st-grade BNCC Portuguese Language skills catalog (17 official codes; read by authenticated users; write restricted strictly to bootstrapped admin).
+// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (7 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 30 items).
+// - /authorizedTeachers/{teacherEmail}: emails authorized by bootstrapped coordinator/admin for Educator access.
+// - /userProfiles/{uid}: accountRole ('teacher' | 'student'), server-validated Timestamp trialStartedAt (== request.time) & trialEndsAt (request.time + 7d ± 10m), immutable subscriptionStatus/subscriptionPlan, childOnboardingDone, linkedStudentId, linkedTeacherId.
+//   Teacher-to-student downgrade revokes docente_isento entitlement (requires subscriptionStatus == 'expired' && subscriptionPlan == 'mensal_familia').
+// - /students/{studentId}: teacher classroom profiles (createdByRole == 'teacher', parentUid == '') OR parent home profiles (createdByRole == 'parent', parentUid == auth.uid).
+//   Unverified Email/Password parents store familyEmail == '' (access own child via parentUid == auth.uid); cross-user familyEmail ALWAYS requires email_verified == true.
+// - Legacy pre-Etapa-1 documents support safe one-time initialization of missing Etapa 1 fields (parentUid == '', createdByRole == 'teacher', turno == '') without breaking existing records.
 // - All other paths denied by default.
 
 service cloud.firestore {
@@ -52,18 +47,60 @@ service cloud.firestore {
       return isAuthorizedTeacher() && isDocOwner();
     }
 
+    function isParentHomeOwner() {
+      return isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && resource.data.get('parentUid', '') == request.auth.uid;
+    }
+
     function isLinkedFamilyDoc() {
       return isVerifiedEmail()
         && resource.data.get('familyEmail', '') != ''
         && resource.data.get('familyEmail', '') == verifiedEmail();
     }
 
-    function isHomeProfileOwner() {
-      return isDocOwner() && isLinkedFamilyDoc();
-    }
-
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isFieldUnchangedOrLegacyInit(field, expectedVal) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([field])
+        || (!(field in resource.data) && request.resource.data[field] == expectedVal);
+    }
+
+    function isValidTrialWindow(startTs, endTs) {
+      return startTs is timestamp
+        && endTs is timestamp
+        && startTs == request.time
+        && endTs <= request.time + duration.value(7, 'd') + duration.value(24, 'h')
+        && endTs >= request.time + duration.value(7, 'd') - duration.value(24, 'h');
+    }
+
+    function hasActiveEntitlement() {
+      return isAuthorizedTeacher()
+        || (
+          isAuthenticated()
+          && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+          && (
+            (
+              get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('subscriptionStatus', '') == 'active'
+              && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('subscriptionPlan', '') == 'mensal_familia'
+            )
+            || (
+              get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('subscriptionStatus', '') == 'trialing'
+              && ('trialStartedAt' in get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data)
+              && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.trialStartedAt is timestamp
+              && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.trialStartedAt + duration.value(7, 'd') > request.time
+            )
+          )
+        );
+    }
+
+    function isReservedSeedBankId(bankId) {
+      return bankId in [
+        'seed_silabas_simples', 'seed_monossilabas', 'seed_dissilabas',
+        'seed_trissilabas', 'seed_polissilabas', 'seed_frases_curtas', 'seed_pequenos_textos'
+      ];
     }
 
     function isValidEmail(val) {
@@ -117,6 +154,50 @@ service cloud.firestore {
         && isValidTopicItem(list, 9);
     }
 
+    function isValidBankItem(list, idx) {
+      return list.size() <= idx
+        || (
+          list[idx] is map
+          && list[idx].keys().hasAll(['id', 'text', 'promptKey'])
+          && list[idx].keys().hasOnly(['id', 'text', 'syllables', 'genre', 'promptKey'])
+          && list[idx].id is string && list[idx].id.size() >= 1 && list[idx].id.size() <= 60 && list[idx].id.matches('^[a-zA-Z0-9_-]+$')
+          && list[idx].text is string && list[idx].text.size() >= 1 && list[idx].text.size() <= 300
+          && list[idx].promptKey is string && list[idx].promptKey.size() >= 1 && list[idx].promptKey.size() <= 60 && list[idx].promptKey.matches('^[a-zA-Z0-9_-]+$')
+          && (!('syllables' in list[idx]) || (list[idx].syllables is string && list[idx].syllables.size() <= 80))
+          && (!('genre' in list[idx]) || (list[idx].genre is string && list[idx].genre.size() <= 40))
+        );
+    }
+
+    function isValidBankItemsBatchA(list) {
+      return isValidBankItem(list, 0) && isValidBankItem(list, 1) && isValidBankItem(list, 2)
+        && isValidBankItem(list, 3) && isValidBankItem(list, 4) && isValidBankItem(list, 5)
+        && isValidBankItem(list, 6) && isValidBankItem(list, 7) && isValidBankItem(list, 8)
+        && isValidBankItem(list, 9);
+    }
+
+    function isValidBankItemsBatchB(list) {
+      return isValidBankItem(list, 10) && isValidBankItem(list, 11) && isValidBankItem(list, 12)
+        && isValidBankItem(list, 13) && isValidBankItem(list, 14) && isValidBankItem(list, 15)
+        && isValidBankItem(list, 16) && isValidBankItem(list, 17) && isValidBankItem(list, 18)
+        && isValidBankItem(list, 19);
+    }
+
+    function isValidBankItemsBatchC(list) {
+      return isValidBankItem(list, 20) && isValidBankItem(list, 21) && isValidBankItem(list, 22)
+        && isValidBankItem(list, 23) && isValidBankItem(list, 24) && isValidBankItem(list, 25)
+        && isValidBankItem(list, 26) && isValidBankItem(list, 27) && isValidBankItem(list, 28)
+        && isValidBankItem(list, 29);
+    }
+
+    function isValidReadingBankItems(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 30
+        && isValidBankItemsBatchA(list)
+        && isValidBankItemsBatchB(list)
+        && isValidBankItemsBatchC(list);
+    }
+
     function isValidWorldStars(ws) {
       return ws is map
         && ws.keys().hasAll(['floresta', 'ilha', 'reino', 'trem', 'vila', 'castelo'])
@@ -160,15 +241,17 @@ service cloud.firestore {
         );
     }
 
-    function canAccessStudentForWrite(studentId, targetOwnerId, targetFamilyEmail) {
+    function canAccessStudentForWrite(studentId, targetOwnerId, targetParentUid, targetFamilyEmail) {
       return isAuthenticated()
         && isValidStudentId(studentId)
         && (
-          (isAuthorizedTeacher() && targetOwnerId == request.auth.uid)
-          || (isVerifiedEmail() && targetFamilyEmail != '' && targetFamilyEmail == verifiedEmail())
+          (isAuthorizedTeacher() && targetOwnerId == request.auth.uid && targetParentUid == '')
+          || (targetOwnerId == request.auth.uid && targetParentUid == request.auth.uid)
+          || (isVerifiedEmail() && targetFamilyEmail != '' && targetFamilyEmail == verifiedEmail() && targetParentUid == '')
         )
         && exists(/databases/$(database)/documents/students/$(studentId))
         && get(/databases/$(database)/documents/students/$(studentId)).data.ownerId == targetOwnerId
+        && get(/databases/$(database)/documents/students/$(studentId)).data.get('parentUid', '') == targetParentUid
         && get(/databases/$(database)/documents/students/$(studentId)).data.get('familyEmail', '') == targetFamilyEmail;
     }
 
@@ -200,7 +283,7 @@ service cloud.firestore {
         );
     }
 
-    function isLiveLinkedStudentForVoiceClips() {
+    function isLiveLinkedStudentForTeacherOwner() {
       return isVerifiedEmail()
         && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
         && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.accountRole == 'student'
@@ -211,6 +294,55 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/students/$(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedStudentId)).data.ownerId == get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedTeacherId
         && get(/databases/$(database)/documents/students/$(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedStudentId)).data.get('familyEmail', '') == verifiedEmail()
         && isTeacherUidAuthorized(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedTeacherId);
+    }
+
+    function isOfficialBnccCode(code) {
+      return code is string && code in [
+        'EF01LP01', 'EF01LP02', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06',
+        'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12',
+        'EF01LP13', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'
+      ];
+    }
+
+    function isValidBnccSkill(data) {
+      return data.keys().hasAll(['code', 'axis', 'knowledgeObject', 'description', 'bimesters', 'order'])
+        && data.keys().hasOnly(['code', 'axis', 'knowledgeObject', 'description', 'bimesters', 'order'])
+        && isOfficialBnccCode(data.code)
+        && data.axis is string && data.axis.size() >= 3 && data.axis.size() <= 120
+        && data.knowledgeObject is string && data.knowledgeObject.size() >= 3 && data.knowledgeObject.size() <= 160
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 500
+        && data.bimesters is list && data.bimesters.size() >= 1 && data.bimesters.size() <= 4
+        && data.bimesters.hasOnly([1, 2, 3, 4])
+        && data.order is int && data.order >= 1 && data.order <= 50;
+    }
+
+    function isValidReadingBank(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'isSystemSeed', 'name', 'category',
+          'bnccCodes', 'items', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'isSystemSeed', 'name', 'category',
+          'bnccCodes', 'items', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 80 && data.id.matches('^[a-zA-Z0-9_-]+$')
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.isSystemSeed is bool
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.category is string && data.category in [
+          'silabas_simples', 'monossilabas', 'dissilabas', 'trissilabas',
+          'polissilabas', 'frases_curtas', 'pequenos_textos'
+        ]
+        && data.bnccCodes is list && data.bnccCodes.size() >= 1 && data.bnccCodes.size() <= 17
+        && data.bnccCodes.hasOnly([
+          'EF01LP01', 'EF01LP02', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06',
+          'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12',
+          'EF01LP13', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'
+        ])
+        && isValidReadingBankItems(data.items)
+        && data.active is bool
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
     }
 
     function isValidAuthorizedTeacher(data) {
@@ -226,11 +358,15 @@ service cloud.firestore {
     function isValidUserAccountProfile(data) {
       return data.keys().hasAll([
           'uid', 'email', 'displayName', 'accountRole',
-          'linkedStudentId', 'linkedTeacherId', 'createdAt', 'updatedAt'
+          'linkedStudentId', 'linkedTeacherId',
+          'trialStartedAt', 'trialEndsAt', 'subscriptionStatus', 'subscriptionPlan',
+          'childOnboardingDone', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'uid', 'email', 'displayName', 'accountRole',
-          'linkedStudentId', 'linkedTeacherId', 'createdAt', 'updatedAt'
+          'linkedStudentId', 'linkedTeacherId',
+          'trialStartedAt', 'trialEndsAt', 'subscriptionStatus', 'subscriptionPlan',
+          'childOnboardingDone', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && isValidOptionalEmail(data.email)
@@ -238,6 +374,11 @@ service cloud.firestore {
         && data.accountRole is string && data.accountRole in ['teacher', 'student']
         && data.linkedStudentId is string && data.linkedStudentId.size() <= 80
         && data.linkedTeacherId is string && data.linkedTeacherId.size() <= 128
+        && data.trialStartedAt is timestamp
+        && data.trialEndsAt is timestamp
+        && data.subscriptionStatus is string && data.subscriptionStatus in ['trialing', 'active', 'expired', 'canceled']
+        && data.subscriptionPlan is string && data.subscriptionPlan in ['mensal_familia', 'docente_isento']
+        && data.childOnboardingDone is bool
         && isValidIsoString(data.createdAt)
         && isValidIsoString(data.updatedAt);
     }
@@ -256,19 +397,22 @@ service cloud.firestore {
 
     function isValidStudent(data) {
       return data.keys().hasAll([
-          'ownerId', 'familyEmail', 'name', 'turma', 'phase', 'stars', 'totalStarsEarned',
-          'avatarId', 'ownedItems', 'badges', 'worldStars', 'difficultyLevel',
-          'inclusiveSettings', 'createdAt', 'updatedAt'
+          'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
+          'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
+          'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'familyEmail', 'name', 'turma', 'phase', 'stars', 'totalStarsEarned',
-          'avatarId', 'ownedItems', 'badges', 'worldStars', 'difficultyLevel',
-          'inclusiveSettings', 'createdAt', 'updatedAt'
+          'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
+          'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
+          'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.parentUid is string && data.parentUid.size() <= 128
+        && data.createdByRole is string && data.createdByRole in ['teacher', 'parent']
         && isValidOptionalEmail(data.familyEmail)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
+        && data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']
         && data.phase is string && data.phase in ['pre_silabico', 'silabico', 'silabico_alfabetico', 'alfabetico']
         && data.stars is int && data.stars >= 0 && data.stars <= 100000
         && data.totalStarsEarned is int && data.totalStarsEarned >= 0 && data.totalStarsEarned <= 100000
@@ -282,6 +426,7 @@ service cloud.firestore {
           'avatar_coruja', 'avatar_sapo', 'avatar_raposa', 'avatar_astronauta', 'avatar_dragao',
           'adesivo_arcoiris', 'adesivo_foguete', 'adesivo_coroa', 'adesivo_borboleta', 'tema_estelar'
         ])
+        && data.avatarId in data.ownedItems
         && data.badges is list && data.badges.size() <= 6
         && data.badges.toSet().size() == data.badges.size()
         && data.badges.hasOnly(['floresta', 'ilha', 'reino', 'trem', 'vila', 'castelo'])
@@ -294,16 +439,17 @@ service cloud.firestore {
 
     function isValidAttemptLog(data) {
       return data.keys().hasAll([
-          'ownerId', 'familyEmail', 'studentId', 'studentName', 'territory', 'bnccCode',
-          'score', 'totalQuestions', 'starsEarned', 'difficulty',
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName', 'territory',
+          'bnccCode', 'score', 'totalQuestions', 'starsEarned', 'difficulty',
           'missedTopics', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'familyEmail', 'studentId', 'studentName', 'territory', 'bnccCode',
-          'score', 'totalQuestions', 'starsEarned', 'difficulty',
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName', 'territory',
+          'bnccCode', 'score', 'totalQuestions', 'starsEarned', 'difficulty',
           'missedTopics', 'createdAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.parentUid is string && data.parentUid.size() <= 128
         && isValidOptionalEmail(data.familyEmail)
         && isValidStudentId(data.studentId)
         && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60
@@ -320,14 +466,15 @@ service cloud.firestore {
 
     function isValidReadingEntry(data) {
       return data.keys().hasAll([
-          'ownerId', 'familyEmail', 'studentId', 'dateKey', 'completedWords',
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'dateKey', 'completedWords',
           'completedCount', 'starsAwarded', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'familyEmail', 'studentId', 'dateKey', 'completedWords',
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'dateKey', 'completedWords',
           'completedCount', 'starsAwarded', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.parentUid is string && data.parentUid.size() <= 128
         && isValidOptionalEmail(data.familyEmail)
         && isValidStudentId(data.studentId)
         && data.dateKey is string && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -392,16 +539,17 @@ service cloud.firestore {
 
     function isValidFluencyRecord(data) {
       return data.keys().hasAll([
-          'ownerId', 'familyEmail', 'studentId', 'studentName', 'notebookTitle', 'promptText',
-          'mimeType', 'audioDataUrl', 'fluencyLevel', 'wordsCorrect', 'teacherFeedback',
-          'createdAt', 'updatedAt'
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName', 'notebookTitle',
+          'promptText', 'mimeType', 'audioDataUrl', 'fluencyLevel', 'wordsCorrect',
+          'teacherFeedback', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'familyEmail', 'studentId', 'studentName', 'notebookTitle', 'promptText',
-          'mimeType', 'audioDataUrl', 'fluencyLevel', 'wordsCorrect', 'teacherFeedback',
-          'createdAt', 'updatedAt'
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName', 'notebookTitle',
+          'promptText', 'mimeType', 'audioDataUrl', 'fluencyLevel', 'wordsCorrect',
+          'teacherFeedback', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.parentUid is string && data.parentUid.size() <= 128
         && isValidOptionalEmail(data.familyEmail)
         && isValidStudentId(data.studentId)
         && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60
@@ -417,6 +565,50 @@ service cloud.firestore {
         && data.teacherFeedback is string && data.teacherFeedback.size() <= 300
         && isValidIsoString(data.createdAt)
         && isValidIsoString(data.updatedAt);
+    }
+
+    match /bnccSkills/{skillCode} {
+      allow get, list: if isAuthenticated();
+      allow create, update: if isAdmin()
+        && isValidBnccSkill(request.resource.data)
+        && skillCode == request.resource.data.code;
+      allow delete: if isAdmin();
+    }
+
+    match /readingBanks/{bankId} {
+      allow get, list: if (isAuthenticated() && resource.data.ownerId == 'system')
+        || isAuthorizedTeacherOwner()
+        || isLiveLinkedStudentForTeacherOwner();
+      allow create: if (
+          isAdmin()
+          && request.resource.data.ownerId == 'system'
+          && request.resource.data.isSystemSeed == true
+          && bankId == request.resource.data.id
+          && isReservedSeedBankId(bankId)
+          && isValidReadingBank(request.resource.data)
+        ) || (
+          isAuthorizedTeacher()
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.isSystemSeed == false
+          && bankId == request.resource.data.id
+          && !isReservedSeedBankId(bankId)
+          && !bankId.matches('^seed_.*')
+          && isValidReadingBank(request.resource.data)
+        );
+      allow update: if (
+          isAdmin()
+          && resource.data.ownerId == 'system'
+          && resource.data.isSystemSeed == true
+          && areImmutableFieldsUnchanged(['id', 'ownerId', 'isSystemSeed', 'createdAt'])
+          && isValidReadingBank(request.resource.data)
+        ) || (
+          isAuthorizedTeacherOwner()
+          && resource.data.isSystemSeed == false
+          && areImmutableFieldsUnchanged(['id', 'ownerId', 'isSystemSeed', 'createdAt'])
+          && isValidReadingBank(request.resource.data)
+        );
+      allow delete: if isAdmin()
+        || (isAuthorizedTeacherOwner() && resource.data.isSystemSeed == false);
     }
 
     match /authorizedTeachers/{teacherEmail} {
@@ -444,100 +636,216 @@ service cloud.firestore {
           || (!isVerifiedEmail() && request.resource.data.email == '')
         )
         && isValidUserAccountProfile(request.resource.data)
+        && isValidTrialWindow(request.resource.data.trialStartedAt, request.resource.data.trialEndsAt)
         && request.resource.data.linkedStudentId == ''
         && request.resource.data.linkedTeacherId == ''
         && (
-          request.resource.data.accountRole == 'student'
-          || (request.resource.data.accountRole == 'teacher' && isAuthorizedTeacher())
+          (request.resource.data.accountRole == 'student'
+            && request.resource.data.subscriptionStatus == 'trialing'
+            && request.resource.data.subscriptionPlan == 'mensal_familia')
+          || (request.resource.data.accountRole == 'teacher'
+            && isAuthorizedTeacher()
+            && request.resource.data.subscriptionStatus == 'active'
+            && request.resource.data.subscriptionPlan == 'docente_isento'
+            && request.resource.data.childOnboardingDone == true)
         );
       allow update: if isAuthenticated()
         && request.auth.uid == uid
-        && areImmutableFieldsUnchanged(['uid', 'email', 'createdAt'])
+        && areImmutableFieldsUnchanged(['uid', 'createdAt'])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
+          || (
+            resource.data.get('email', '') == ''
+            && isVerifiedEmail()
+            && request.resource.data.email == verifiedEmail()
+          )
+        )
         && isValidUserAccountProfile(request.resource.data)
         && (
           request.resource.data.accountRole == 'student'
           || (request.resource.data.accountRole == 'teacher' && isAuthorizedTeacher())
+        )
+        && (
+          // Case 1: Same role — subscription & trial timestamps strictly immutable
+          (
+            request.resource.data.accountRole == resource.data.accountRole
+            && areImmutableFieldsUnchanged(['trialStartedAt', 'trialEndsAt', 'subscriptionStatus', 'subscriptionPlan'])
+          )
+          // Case 2: Teacher -> Student downgrade MUST revoke docente_isento entitlement
+          || (
+            resource.data.accountRole == 'teacher'
+            && request.resource.data.accountRole == 'student'
+            && request.resource.data.subscriptionStatus == 'expired'
+            && request.resource.data.subscriptionPlan == 'mensal_familia'
+            && (
+              areImmutableFieldsUnchanged(['trialStartedAt', 'trialEndsAt'])
+              || (
+                !('trialStartedAt' in resource.data)
+                && !('trialEndsAt' in resource.data)
+                && !('subscriptionStatus' in resource.data)
+                && !('subscriptionPlan' in resource.data)
+                && isValidTrialWindow(request.resource.data.trialStartedAt, request.resource.data.trialEndsAt)
+              )
+            )
+          )
+          // Case 3: Student -> Authorized Teacher upgrade grants docente_isento (requires verified email)
+          || (
+            resource.data.accountRole == 'student'
+            && request.resource.data.accountRole == 'teacher'
+            && isAuthorizedTeacher()
+            && isValidEmail(request.resource.data.email)
+            && request.resource.data.email == verifiedEmail()
+            && request.resource.data.subscriptionStatus == 'active'
+            && request.resource.data.subscriptionPlan == 'docente_isento'
+            && request.resource.data.childOnboardingDone == true
+            && (
+              areImmutableFieldsUnchanged(['trialStartedAt', 'trialEndsAt'])
+              || (
+                !('trialStartedAt' in resource.data)
+                && !('trialEndsAt' in resource.data)
+                && !('subscriptionStatus' in resource.data)
+                && !('subscriptionPlan' in resource.data)
+                && isValidTrialWindow(request.resource.data.trialStartedAt, request.resource.data.trialEndsAt)
+              )
+            )
+          )
+          // Case 4: One-time legacy pre-Etapa-1 backfill when ALL 4 subscription fields are absent
+          || (
+            request.resource.data.accountRole == resource.data.accountRole
+            && !('trialStartedAt' in resource.data)
+            && !('trialEndsAt' in resource.data)
+            && !('subscriptionStatus' in resource.data)
+            && !('subscriptionPlan' in resource.data)
+            && isValidTrialWindow(request.resource.data.trialStartedAt, request.resource.data.trialEndsAt)
+            && (
+              (request.resource.data.accountRole == 'student'
+                && request.resource.data.subscriptionStatus == 'trialing'
+                && request.resource.data.subscriptionPlan == 'mensal_familia')
+              || (request.resource.data.accountRole == 'teacher'
+                && isAuthorizedTeacher()
+                && request.resource.data.subscriptionStatus == 'active'
+                && request.resource.data.subscriptionPlan == 'docente_isento')
+            )
+          )
         )
         && isValidLinkedTeacherBinding(request.resource.data);
       allow delete: if false;
     }
 
     match /students/{studentId} {
-      allow get: if isAuthorizedTeacherOwner() || isLinkedFamilyDoc();
+      allow get: if isAuthorizedTeacherOwner() || isParentHomeOwner() || isLinkedFamilyDoc();
       allow list: if isAuthorizedTeacherOwner()
+        || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
       allow create: if isAuthenticated()
+        && hasActiveEntitlement()
         && isValidStudentId(studentId)
         && request.resource.data.ownerId == request.auth.uid
         && isValidStudent(request.resource.data)
         && (
-          isAuthorizedTeacher()
-          || (isVerifiedEmail() && request.resource.data.familyEmail == verifiedEmail())
+          (isAuthorizedTeacher()
+            && request.resource.data.createdByRole == 'teacher'
+            && request.resource.data.parentUid == '')
+          || (request.resource.data.createdByRole == 'parent'
+            && request.resource.data.parentUid == request.auth.uid
+            && (
+              (isVerifiedEmail() && request.resource.data.familyEmail == verifiedEmail())
+              || (!isVerifiedEmail() && request.resource.data.familyEmail == '')
+            ))
         );
-      allow update: if (
-          isAuthorizedTeacherOwner()
-          && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
-          && isValidStudent(request.resource.data)
-        ) || (
-          isDocOwner()
-          && !isAuthorizedTeacher()
-          && isLinkedFamilyDoc()
-          && areImmutableFieldsUnchanged(['ownerId', 'familyEmail', 'createdAt'])
-          && isValidStudent(request.resource.data)
-        ) || (
-          isLinkedFamilyDoc()
-          && areImmutableFieldsUnchanged(['ownerId', 'familyEmail', 'name', 'turma', 'phase', 'createdAt'])
-          && isValidStudent(request.resource.data)
+      allow update: if hasActiveEntitlement()
+        && (
+          (
+            isAuthorizedTeacherOwner()
+            && resource.data.get('createdByRole', 'teacher') == 'teacher'
+            && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+            && isFieldUnchangedOrLegacyInit('parentUid', '')
+            && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
+            && isValidStudent(request.resource.data)
+          ) || (
+            isParentHomeOwner()
+            && resource.data.get('createdByRole', 'parent') == 'parent'
+            && areImmutableFieldsUnchanged(['ownerId', 'parentUid', 'createdByRole', 'createdAt'])
+            && (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['familyEmail'])
+              || (
+                resource.data.get('familyEmail', '') == ''
+                && isVerifiedEmail()
+                && request.resource.data.familyEmail == verifiedEmail()
+              )
+            )
+            && isValidStudent(request.resource.data)
+          ) || (
+            isLinkedFamilyDoc()
+            && areImmutableFieldsUnchanged(['ownerId', 'familyEmail', 'name', 'turma', 'phase', 'createdAt'])
+            && isFieldUnchangedOrLegacyInit('parentUid', '')
+            && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
+            && isFieldUnchangedOrLegacyInit('turno', '')
+            && isValidStudent(request.resource.data)
+          )
         );
-      allow delete: if isAuthorizedTeacherOwner() || isHomeProfileOwner();
+      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
 
     match /attemptLogs/{logId} {
       allow get: if isAuthorizedTeacherOwner()
+        || isParentHomeOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
+        || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
       allow create: if isAuthenticated()
+        && hasActiveEntitlement()
         && isValidAttemptLog(request.resource.data)
         && canAccessStudentForWrite(
           request.resource.data.studentId,
           request.resource.data.ownerId,
+          request.resource.data.parentUid,
           request.resource.data.familyEmail
         )
         && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name;
       allow update: if isAuthorizedTeacherOwner()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail'])
+        && hasActiveEntitlement()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail', 'parentUid'])
+        && isFieldUnchangedOrLegacyInit('parentUid', '')
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidAttemptLog(request.resource.data);
-      allow delete: if isAuthorizedTeacherOwner() || isHomeProfileOwner();
+      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
 
     match /readingEntries/{entryId} {
       allow get: if isAuthorizedTeacherOwner()
+        || isParentHomeOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
+        || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
       allow create: if isAuthenticated()
+        && hasActiveEntitlement()
         && isValidReadingEntry(request.resource.data)
         && entryId == request.resource.data.ownerId + '_' + request.resource.data.studentId + '_' + request.resource.data.dateKey
         && canAccessStudentForWrite(
           request.resource.data.studentId,
           request.resource.data.ownerId,
+          request.resource.data.parentUid,
           request.resource.data.familyEmail
         );
       allow update: if isAuthenticated()
+        && hasActiveEntitlement()
         && areImmutableFieldsUnchanged(['ownerId', 'studentId', 'dateKey'])
+        && isFieldUnchangedOrLegacyInit('parentUid', '')
         && isValidReadingEntry(request.resource.data)
         && canAccessStudentForWrite(
           resource.data.studentId,
           resource.data.ownerId,
+          request.resource.data.parentUid,
           request.resource.data.familyEmail
         );
-      allow delete: if isAuthorizedTeacherOwner() || isHomeProfileOwner();
+      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
 
     match /voiceClips/{clipId} {
-      allow get, list: if isAuthorizedTeacherOwner() || isLiveLinkedStudentForVoiceClips();
+      allow get, list: if isAuthorizedTeacherOwner() || isLiveLinkedStudentForTeacherOwner();
       allow create: if isAuthorizedTeacher()
         && request.resource.data.ownerId == request.auth.uid
         && isValidVoiceClip(request.resource.data)
@@ -562,16 +870,23 @@ service cloud.firestore {
       allow update: if isAuthorizedTeacherOwner()
         && areImmutableFieldsUnchanged(['ownerId', 'studentId', 'bimester'])
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
+        && (
+          request.resource.data.studentName == resource.data.studentName
+          || request.resource.data.studentName == get(/databases/$(database)/documents/students/$(resource.data.studentId)).data.name
+        )
         && isValidDiagnosticSurvey(request.resource.data);
       allow delete: if isAuthorizedTeacherOwner();
     }
 
     match /fluencyRecords/{recordId} {
       allow get: if isAuthorizedTeacherOwner()
+        || isParentHomeOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
+        || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
       allow create: if isAuthenticated()
+        && hasActiveEntitlement()
         && isValidFluencyRecord(request.resource.data)
         && request.resource.data.fluencyLevel == 'pendente'
         && request.resource.data.wordsCorrect == 0
@@ -579,17 +894,20 @@ service cloud.firestore {
         && canAccessStudentForWrite(
           request.resource.data.studentId,
           request.resource.data.ownerId,
+          request.resource.data.parentUid,
           request.resource.data.familyEmail
         )
         && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name;
       allow update: if isAuthorizedTeacherOwner()
+        && hasActiveEntitlement()
         && areImmutableFieldsUnchanged([
           'ownerId', 'studentId', 'studentName', 'notebookTitle',
           'promptText', 'mimeType', 'audioDataUrl', 'createdAt'
         ])
+        && isFieldUnchangedOrLegacyInit('parentUid', '')
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidFluencyRecord(request.resource.data);
-      allow delete: if isAuthorizedTeacherOwner() || isHomeProfileOwner();
+      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
 
     match /{document=**} {

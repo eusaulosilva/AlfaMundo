@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Accessibility,
   AudioLines,
   BookOpen,
+  CalendarClock,
   Compass,
   Download,
   ExternalLink,
@@ -17,30 +18,44 @@ import {
   Star,
   Volume2,
 } from 'lucide-react';
+import { ChildOnboardingModal } from './components/ChildOnboardingModal';
 import { FamilySpace } from './components/FamilySpace';
 import { LetterMarket } from './components/LetterMarket';
-import { LoginPortal } from './components/LoginPortal';
+import {
+  LoginPortal,
+  type EmailLoginPayload,
+  type EmailSignupPayload,
+} from './components/LoginPortal';
 import { MissionPlayer } from './components/MissionPlayer';
+import { PaywallScreen } from './components/PaywallScreen';
 import { PhonicsBoard } from './components/PhonicsBoard';
 import { PrintableStudio, type SheetKind } from './components/PrintableStudio';
 import { ReadingNotebook } from './components/ReadingNotebook';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { WorldMap } from './components/WorldMap';
+import { BNCC_SKILLS_1ANO_SEED } from './data/bnccCatalog';
 import { createDemoStudent, MARKET_ITEMS } from './data/curriculum';
+import { READING_BANKS_SEED } from './data/readingBanksSeed';
 import {
   auth,
   getStandaloneUrl,
+  resendVerificationEmail,
+  sendPasswordReset,
+  signInWithEmailPassword,
   signInWithGoogle,
   signOutUser,
+  signUpWithEmailPassword,
 } from './lib/firebase';
 import {
   addAuthorizedTeacherInCloud,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  completeChildOnboardingInCloud,
   createFluencyRecordInCloud,
   createStudentInCloud,
   deleteFluencyRecordInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
+  ensureSystemSeedsInCloud,
   ensureUserAccountProfile,
   linkStudentAccountToTeacher,
   normalizeEmail,
@@ -52,9 +67,11 @@ import {
   saveVoiceClipInCloud,
   subscribeAttemptLogs,
   subscribeAuthorizedTeachers,
+  subscribeBnccSkills,
   subscribeDiagnosticSurveys,
   subscribeFamilyStudents,
   subscribeFluencyRecords,
+  subscribeReadingBanks,
   subscribeReadingEntries,
   subscribeTeacherStudents,
   subscribeVoiceClips,
@@ -68,12 +85,19 @@ import {
   speakAsTeacher,
   type PortugueseVoiceOption,
 } from './lib/speech';
+import {
+  evaluateSubscriptionAccess,
+  getDevSubscriptionOverride,
+  setDevSubscriptionOverride,
+  type DevSubscriptionOverride,
+} from './lib/subscription';
 import type {
   AccountRole,
   AppView,
   AttemptLog,
   AuthorizedTeacher,
   BimesterNumber,
+  BnccSkill,
   DiagnosticHypothesis,
   DiagnosticSurvey,
   FluencyLevel,
@@ -81,7 +105,9 @@ import type {
   InclusiveSettings,
   LiteracyPhase,
   MarketItem,
+  ReadingBank,
   ReadingEntry,
+  SchoolShift,
   StudentProfile,
   TerritoryId,
   UserAccountProfile,
@@ -133,7 +159,20 @@ export function App() {
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
   const [authorizedTeachers, setAuthorizedTeachers] = useState<AuthorizedTeacher[]>([]);
+  const [bnccSkills, setBnccSkills] = useState<BnccSkill[]>(BNCC_SKILLS_1ANO_SEED);
+  const [readingBanks, setReadingBanks] = useState<ReadingBank[]>(READING_BANKS_SEED);
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [savingOnboarding, setSavingOnboarding] = useState(false);
+  const [devSubOverride, setDevSubOverride] = useState<DevSubscriptionOverride>(() =>
+    getDevSubscriptionOverride()
+  );
+
+  // Holds child details filled during Email/Password registration so onboarding completes immediately
+  const pendingEmailChildRef = useRef<{
+    childFullName: string;
+    turma: string;
+    turno: SchoolShift;
+  } | null>(null);
 
   const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => createDemoStudent());
   const [demoLogs, setDemoLogs] = useState<AttemptLog[]>([]);
@@ -159,6 +198,16 @@ export function App() {
   const isTeacherAccount = accountProfile?.accountRole === 'teacher';
   const isAdminAccount = normalizeEmail(user?.email) === BOOTSTRAPPED_ADMIN_EMAIL;
 
+  const subscriptionEval = useMemo(
+    () => evaluateSubscriptionAccess(accountProfile, devSubOverride),
+    [accountProfile, devSubOverride]
+  );
+
+  const handleSimulateSubscription = (mode: DevSubscriptionOverride) => {
+    setDevSubscriptionOverride(mode);
+    setDevSubOverride(mode);
+  };
+
   useEffect(() => {
     const syncVoices = () => setPtVoices(getAvailablePortugueseVoices());
     syncVoices();
@@ -180,7 +229,7 @@ export function App() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
-  // Auth listener: resolves strictly separated AccountRole (teacher vs student)
+  // Auth listener: resolves strictly separated AccountRole (teacher vs student) + 7-day trial
   useEffect(() => {
     let cancelled = false;
     const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
@@ -205,21 +254,54 @@ export function App() {
 
       try {
         const desiredRole = getStoredDesiredRole();
+        const pendingChild = pendingEmailChildRef.current;
         const { profile, teacherDenied } = await ensureUserAccountProfile({
           uid: nextUser.uid,
           email: nextUser.email || '',
           emailVerified: nextUser.emailVerified,
           displayName: nextUser.displayName || 'Usuário AlfaMundo',
           desiredRole,
+          initialOnboardingDone: Boolean(pendingChild),
         });
 
         if (cancelled) return;
+
+        // If parent signed up via Email/Password with child info already filled in, create child profile immediately
+        if (pendingChild && profile.accountRole === 'student') {
+          pendingEmailChildRef.current = null;
+          try {
+            const createdId = await createStudentInCloud(nextUser.uid, {
+              name: pendingChild.childFullName,
+              turma: pendingChild.turma,
+              turno: pendingChild.turno,
+              phase: 'silabico',
+              createdByRole: 'parent',
+              parentUid: nextUser.uid,
+              familyEmail: nextUser.emailVerified ? normalizeEmail(nextUser.email) : '',
+            });
+            setSelectedStudentId(createdId);
+          } catch (childErr) {
+            setErrorBanner(
+              childErr instanceof Error
+                ? childErr.message
+                : 'Conta criada, mas não foi possível salvar o perfil da criança.'
+            );
+          }
+        }
+
         setAccountProfile(profile);
 
         if (profile.accountRole === 'teacher') {
           setAreaMode('educador');
           setView('professor');
           setAuthNotice(null);
+          // Populate global BNCC catalog & 7 reading banks idempotently when bootstrapped admin signs in
+          if (
+            nextUser.emailVerified &&
+            normalizeEmail(nextUser.email) === BOOTSTRAPPED_ADMIN_EMAIL
+          ) {
+            void ensureSystemSeedsInCloud();
+          }
         } else {
           setAreaMode('estudante');
           setView((prev) => (prev === 'professor' || prev === 'impressas' ? 'mapa' : prev));
@@ -273,18 +355,23 @@ export function App() {
         });
       });
 
-      if (normalizeEmail(user.email) === BOOTSTRAPPED_ADMIN_EMAIL) {
+      if (normalizeEmail(user.email) === BOOTSTRAPPED_ADMIN_EMAIL && user.emailVerified) {
         unsubTeachers = subscribeAuthorizedTeachers(setAuthorizedTeachers);
       }
     } else {
-      unsubStudents = subscribeFamilyStudents(user.uid, user.email || '', (list) => {
-        setCloudStudents(list);
-        setStudentsLoaded(true);
-        setSelectedStudentId((prev) => {
-          if (prev && list.some((s) => s.id === prev)) return prev;
-          return list[0]?.id ?? null;
-        });
-      });
+      unsubStudents = subscribeFamilyStudents(
+        user.uid,
+        user.email || '',
+        Boolean(user.emailVerified),
+        (list) => {
+          setCloudStudents(list);
+          setStudentsLoaded(true);
+          setSelectedStudentId((prev) => {
+            if (prev && list.some((s) => s.id === prev)) return prev;
+            return list[0]?.id ?? null;
+          });
+        }
+      );
     }
 
     return () => {
@@ -292,6 +379,45 @@ export function App() {
       unsubTeachers?.();
     };
   }, [user, accountRole]);
+
+  // Subscribe to BNCC catalog & Reading Banks when signed in
+  useEffect(() => {
+    if (!user || !accountProfile) {
+      setBnccSkills(BNCC_SKILLS_1ANO_SEED);
+      setReadingBanks(READING_BANKS_SEED);
+      return undefined;
+    }
+    const unsubBncc = subscribeBnccSkills(setBnccSkills);
+    const teacherOwnerForBanks =
+      accountProfile.accountRole === 'teacher'
+        ? user.uid
+        : accountProfile.linkedTeacherId || null;
+    const unsubBanks = subscribeReadingBanks(teacherOwnerForBanks, setReadingBanks);
+    return () => {
+      unsubBncc();
+      unsubBanks();
+    };
+  }, [user, accountProfile?.accountRole, accountProfile?.linkedTeacherId]);
+
+  // Auto-mark onboarding done if a parent already has a linked/existing student record
+  useEffect(() => {
+    if (
+      !user ||
+      !accountProfile ||
+      accountProfile.accountRole !== 'student' ||
+      !studentsLoaded ||
+      accountProfile.childOnboardingDone
+    ) {
+      return;
+    }
+    if (cloudStudents.length > 0) {
+      void completeChildOnboardingInCloud(user.uid)
+        .then(() => {
+          setAccountProfile((prev) => (prev ? { ...prev, childOnboardingDone: true } : prev));
+        })
+        .catch(() => {});
+    }
+  }, [user, accountProfile, studentsLoaded, cloudStudents.length]);
 
   const [blockedVoiceTeacherIds, setBlockedVoiceTeacherIds] = useState<string[]>([]);
 
@@ -305,9 +431,11 @@ export function App() {
     if (!user || !accountProfile || accountProfile.accountRole !== 'student' || !studentsLoaded) {
       return;
     }
-    const teacherLinked = cloudStudents.find(
-      (s) => s.ownerId !== user.uid && !blockedVoiceTeacherIds.includes(s.ownerId)
-    );
+    const teacherLinked = user.emailVerified
+      ? cloudStudents.find(
+          (s) => s.ownerId !== user.uid && !blockedVoiceTeacherIds.includes(s.ownerId)
+        )
+      : undefined;
     const desiredStudentId = teacherLinked ? teacherLinked.id : '';
     const desiredTeacherId = teacherLinked ? teacherLinked.ownerId : '';
 
@@ -347,29 +475,108 @@ export function App() {
   }, [user, accountProfile, cloudStudents, studentsLoaded, blockedVoiceTeacherIds]);
 
   // Scoped data collections (attemptLogs, readingEntries, sondagens, fluencyRecords)
+  const linkedTeacherIdForScope = accountProfile?.linkedTeacherId || '';
   useEffect(() => {
     if (!user || !accountRole) return undefined;
 
     const isTeacher = accountRole === 'teacher';
     const userEmail = normalizeEmail(user.email);
 
-    const filterField: 'ownerId' | 'familyEmail' = isTeacher ? 'ownerId' : 'familyEmail';
-    const filterValue = isTeacher ? user.uid : userEmail;
+    if (isTeacher) {
+      const unsubLogs = subscribeAttemptLogs('ownerId', user.uid, setAttemptLogs);
+      const unsubReading = subscribeReadingEntries('ownerId', user.uid, setReadingEntries);
+      const unsubSurveys = subscribeDiagnosticSurveys('ownerId', user.uid, setSurveys);
+      const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
+      return () => {
+        unsubLogs();
+        unsubReading();
+        unsubSurveys();
+        unsubFluency();
+      };
+    }
 
-    if (!filterValue) return undefined;
+    // Verified parent linked to a teacher merges parentUid (home records, including pre-verification) + familyEmail (school-linked records)
+    if (user.emailVerified && userEmail && linkedTeacherIdForScope) {
+      let logsByParent: AttemptLog[] = [];
+      let logsByEmail: AttemptLog[] = [];
+      const emitLogs = () => {
+        const map = new Map<string, AttemptLog>();
+        logsByEmail.forEach((item) => map.set(item.id, item));
+        logsByParent.forEach((item) => map.set(item.id, item));
+        setAttemptLogs(
+          Array.from(map.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        );
+      };
 
-    const unsubLogs = subscribeAttemptLogs(filterField, filterValue, setAttemptLogs);
-    const unsubReading = subscribeReadingEntries(filterField, filterValue, setReadingEntries);
-    const unsubSurveys = subscribeDiagnosticSurveys(filterField, filterValue, setSurveys);
-    const unsubFluency = subscribeFluencyRecords(filterField, filterValue, setFluencyRecords);
+      let readingByParent: ReadingEntry[] = [];
+      let readingByEmail: ReadingEntry[] = [];
+      const emitReading = () => {
+        const map = new Map<string, ReadingEntry>();
+        readingByEmail.forEach((item) => map.set(item.id, item));
+        readingByParent.forEach((item) => map.set(item.id, item));
+        setReadingEntries(
+          Array.from(map.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+        );
+      };
 
+      let fluencyByParent: FluencyRecord[] = [];
+      let fluencyByEmail: FluencyRecord[] = [];
+      const emitFluency = () => {
+        const map = new Map<string, FluencyRecord>();
+        fluencyByEmail.forEach((item) => map.set(item.id, item));
+        fluencyByParent.forEach((item) => map.set(item.id, item));
+        setFluencyRecords(
+          Array.from(map.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        );
+      };
+
+      const unsubLogsParent = subscribeAttemptLogs('parentUid', user.uid, (items) => {
+        logsByParent = items;
+        emitLogs();
+      });
+      const unsubLogsEmail = subscribeAttemptLogs('familyEmail', userEmail, (items) => {
+        logsByEmail = items;
+        emitLogs();
+      });
+      const unsubReadingParent = subscribeReadingEntries('parentUid', user.uid, (items) => {
+        readingByParent = items;
+        emitReading();
+      });
+      const unsubReadingEmail = subscribeReadingEntries('familyEmail', userEmail, (items) => {
+        readingByEmail = items;
+        emitReading();
+      });
+      const unsubSurveys = subscribeDiagnosticSurveys('familyEmail', userEmail, setSurveys);
+      const unsubFluencyParent = subscribeFluencyRecords('parentUid', user.uid, (items) => {
+        fluencyByParent = items;
+        emitFluency();
+      });
+      const unsubFluencyEmail = subscribeFluencyRecords('familyEmail', userEmail, (items) => {
+        fluencyByEmail = items;
+        emitFluency();
+      });
+      return () => {
+        unsubLogsParent();
+        unsubLogsEmail();
+        unsubReadingParent();
+        unsubReadingEmail();
+        unsubSurveys();
+        unsubFluencyParent();
+        unsubFluencyEmail();
+      };
+    }
+
+    // Parent home-only account (Google OR unverified Email/Password) queries strictly by parentUid
+    const unsubLogs = subscribeAttemptLogs('parentUid', user.uid, setAttemptLogs);
+    const unsubReading = subscribeReadingEntries('parentUid', user.uid, setReadingEntries);
+    const unsubFluency = subscribeFluencyRecords('parentUid', user.uid, setFluencyRecords);
+    setSurveys([]);
     return () => {
       unsubLogs();
       unsubReading();
-      unsubSurveys();
       unsubFluency();
     };
-  }, [user, accountRole]);
+  }, [user, accountRole, linkedTeacherIdForScope]);
 
   // Voice clips subscription: for students, attach ONLY after studentsLoaded and link reconciliation match
   useEffect(() => {
@@ -382,7 +589,7 @@ export function App() {
       return subscribeVoiceClips(user.uid, setVoiceClips);
     }
 
-    if (!studentsLoaded) {
+    if (!studentsLoaded || !user.emailVerified) {
       return undefined;
     }
 
@@ -428,7 +635,16 @@ export function App() {
     [effectiveReading, activeStudent.id, todayKey]
   );
 
-  const handlePortalLogin = async (role: AccountRole) => {
+  const needsChildOnboarding = Boolean(
+    user &&
+      accountProfile &&
+      accountProfile.accountRole === 'student' &&
+      studentsLoaded &&
+      !accountProfile.childOnboardingDone &&
+      cloudStudents.length === 0
+  );
+
+  const handlePortalGoogleLogin = async (role: AccountRole) => {
     setLoginBusyRole(role);
     setPortalNotice(null);
     setAuthNotice(null);
@@ -455,6 +671,97 @@ export function App() {
     }
   };
 
+  const handleParentEmailSignUp = async (payload: EmailSignupPayload) => {
+    setLoginBusyRole('student');
+    setPortalNotice(null);
+    setAuthNotice(null);
+    try {
+      try {
+        window.localStorage.setItem(LAST_LOGIN_ROLE_KEY, 'student');
+      } catch {
+        // Ignore
+      }
+      pendingEmailChildRef.current = {
+        childFullName: payload.childFullName,
+        turma: payload.turma,
+        turno: payload.turno,
+      };
+      const res = await signUpWithEmailPassword({
+        email: payload.email,
+        password: payload.password,
+        displayName: payload.parentName,
+      });
+      if (!res.user) {
+        pendingEmailChildRef.current = null;
+        if (res.errorMessage) {
+          setPortalNotice(res.errorMessage);
+        }
+        return;
+      }
+      setShowLoginPortal(false);
+      setAuthNotice({
+        message: `Conta criada com 7 dias grátis para ${payload.childFullName}! Enviamos um e-mail de confirmação para ${payload.email}.`,
+        showStandaloneLink: false,
+      });
+    } finally {
+      setLoginBusyRole(null);
+    }
+  };
+
+  const handleParentEmailSignIn = async (payload: EmailLoginPayload) => {
+    setLoginBusyRole('student');
+    setPortalNotice(null);
+    setAuthNotice(null);
+    try {
+      try {
+        window.localStorage.setItem(LAST_LOGIN_ROLE_KEY, 'student');
+      } catch {
+        // Ignore
+      }
+      const res = await signInWithEmailPassword(payload);
+      if (!res.user) {
+        if (res.errorMessage) {
+          setPortalNotice(res.errorMessage);
+        }
+        return;
+      }
+      setShowLoginPortal(false);
+    } finally {
+      setLoginBusyRole(null);
+    }
+  };
+
+  const handleResetPassword = async (email: string) => {
+    const res = await sendPasswordReset(email);
+    setPortalNotice(res.message);
+  };
+
+  const handleCompleteChildOnboarding = async (input: {
+    childFullName: string;
+    turma: string;
+    turno: SchoolShift;
+  }) => {
+    if (!auth.currentUser) return;
+    setSavingOnboarding(true);
+    try {
+      const createdId = await createStudentInCloud(auth.currentUser.uid, {
+        name: input.childFullName,
+        turma: input.turma,
+        turno: input.turno,
+        phase: 'silabico',
+        createdByRole: 'parent',
+        parentUid: auth.currentUser.uid,
+        familyEmail: auth.currentUser.emailVerified ? normalizeEmail(auth.currentUser.email) : '',
+        seedFrom: demoStudent,
+      });
+      await completeChildOnboardingInCloud(auth.currentUser.uid);
+      setSelectedStudentId(createdId);
+      setAccountProfile((prev) => (prev ? { ...prev, childOnboardingDone: true } : prev));
+    } finally {
+      setSavingOnboarding(false);
+    }
+  };
+
   const switchAreaMode = (nextMode: UserAreaMode) => {
     if (nextMode === 'educador' && !isTeacherAccount) {
       setPortalNotice(
@@ -476,28 +783,15 @@ export function App() {
   const ensureSignedInAndStudent = async (): Promise<{
     uid: string;
     ownerId: string;
+    parentUid: string;
     familyEmail: string;
     studentId: string;
     studentName: string;
   } | null> => {
-    let currentUser = auth.currentUser;
+    const currentUser = auth.currentUser;
     if (!currentUser) {
-      try {
-        window.localStorage.setItem(LAST_LOGIN_ROLE_KEY, 'student');
-      } catch {
-        // Ignore
-      }
-      const res = await signInWithGoogle();
-      if (!res.user) {
-        if (res.errorMessage) {
-          setAuthNotice({
-            message: res.errorMessage,
-            showStandaloneLink: res.needsStandaloneBrowser,
-          });
-        }
-        return null;
-      }
-      currentUser = res.user;
+      setShowLoginPortal(true);
+      return null;
     }
 
     if (cloudStudents.length > 0) {
@@ -506,6 +800,7 @@ export function App() {
       return {
         uid: currentUser.uid,
         ownerId: target.ownerId,
+        parentUid: target.parentUid || '',
         familyEmail: target.familyEmail || '',
         studentId: target.id,
         studentName: target.name,
@@ -518,19 +813,25 @@ export function App() {
     )
       .trim()
       .slice(0, 60);
-    const userEmail = normalizeEmail(currentUser.email);
+    const verifiedFamilyEmail = currentUser.emailVerified ? normalizeEmail(currentUser.email) : '';
+    const createdByRole = isTeacherAccount ? 'teacher' : 'parent';
+    const parentUid = isTeacherAccount ? '' : currentUser.uid;
     const newId = await createStudentInCloud(currentUser.uid, {
       name: resolvedName,
       turma: demoStudent.turma,
+      turno: demoStudent.turno,
       phase: demoStudent.phase,
-      familyEmail: isTeacherAccount ? '' : userEmail,
+      createdByRole,
+      parentUid,
+      familyEmail: isTeacherAccount ? '' : verifiedFamilyEmail,
       seedFrom: demoStudent,
     });
     setSelectedStudentId(newId);
     return {
       uid: currentUser.uid,
       ownerId: currentUser.uid,
-      familyEmail: isTeacherAccount ? '' : userEmail,
+      parentUid,
+      familyEmail: isTeacherAccount ? '' : verifiedFamilyEmail,
       studentId: newId,
       studentName: resolvedName,
     };
@@ -594,6 +895,7 @@ export function App() {
         {
           id: `demo-log-${Date.now()}`,
           ownerId: 'demo',
+          parentUid: '',
           familyEmail: '',
           studentId: activeStudent.id,
           studentName: activeStudent.name,
@@ -627,6 +929,7 @@ export function App() {
           difficultyLevel: nextDifficulty,
         }),
         recordAttemptLogInCloud(ctx.ownerId, {
+          parentUid: ctx.parentUid,
           familyEmail: ctx.familyEmail,
           studentId: ctx.studentId,
           studentName: ctx.studentName,
@@ -656,6 +959,7 @@ export function App() {
       const prevStars = todayReadingEntry?.starsAwarded || 0;
       const nextAwarded = earnedNewStar ? prevStars + 1 : prevStars;
       await saveReadingEntryInCloud(ctx.ownerId, {
+        parentUid: ctx.parentUid,
         familyEmail: ctx.familyEmail,
         studentId: ctx.studentId,
         dateKey: todayKey,
@@ -681,9 +985,10 @@ export function App() {
   }) => {
     const ctx = await ensureSignedInAndStudent();
     if (!ctx) {
-      throw new Error('Entre com Google (Estudante/Pais) para enviar sua leitura gravada à Professora Kátia.');
+      throw new Error('Entre com a conta de Estudante/Pais para enviar sua leitura gravada à Professora Kátia.');
     }
     await createFluencyRecordInCloud(ctx.ownerId, {
+      parentUid: ctx.parentUid,
       familyEmail: ctx.familyEmail,
       studentId: ctx.studentId,
       studentName: ctx.studentName,
@@ -778,6 +1083,7 @@ export function App() {
   const handleCreateStudent = async (input: {
     name: string;
     turma: string;
+    turno: SchoolShift;
     phase: LiteracyPhase;
     familyEmail: string;
   }) => {
@@ -787,7 +1093,11 @@ export function App() {
     }
 
     try {
-      const newId = await createStudentInCloud(auth.currentUser.uid, input);
+      const newId = await createStudentInCloud(auth.currentUser.uid, {
+        ...input,
+        createdByRole: 'teacher',
+        parentUid: '',
+      });
       setSelectedStudentId(newId);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Erro ao cadastrar estudante.');
@@ -819,8 +1129,9 @@ export function App() {
     if (!auth.currentUser) return;
     const target = cloudStudents.find((s) => s.id === studentId);
     const ownerId = target?.ownerId || auth.currentUser.uid;
+    const createdByRole = target?.createdByRole || (isTeacherAccount ? 'teacher' : 'parent');
     try {
-      await deleteStudentInCloud(ownerId, studentId);
+      await deleteStudentInCloud(ownerId, studentId, createdByRole);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Erro ao remover estudante.');
     }
@@ -906,11 +1217,27 @@ export function App() {
         <LoginPortal
           busyRole={loginBusyRole}
           notice={portalNotice}
-          onSelectLogin={handlePortalLogin}
+          onSelectGoogleLogin={handlePortalGoogleLogin}
+          onParentEmailSignUp={handleParentEmailSignUp}
+          onParentEmailSignIn={handleParentEmailSignIn}
+          onResetPassword={handleResetPassword}
           onClose={() => {
             setShowLoginPortal(false);
             setPortalNotice(null);
           }}
+        />
+      )}
+
+      {/* Mandatory Child Identification Onboarding Modal for first-time Parent logins */}
+      {needsChildOnboarding && user && (
+        <ChildOnboardingModal
+          parentEmail={user.email || ''}
+          initialChildName={demoStudent.name}
+          initialTurma={demoStudent.turma}
+          initialTurno={demoStudent.turno}
+          saving={savingOnboarding}
+          onComplete={handleCompleteChildOnboarding}
+          onSignOut={signOutUser}
         />
       )}
 
@@ -1197,14 +1524,14 @@ export function App() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => void handlePortalLogin('student')}
+                onClick={() => setShowLoginPortal(true)}
                 className="rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
               >
                 🎒 Login Estudante / Pais
               </button>
               <button
                 type="button"
-                onClick={() => void handlePortalLogin('teacher')}
+                onClick={() => void handlePortalGoogleLogin('teacher')}
                 className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800"
               >
                 👩‍🏫 Login Professor(a)
@@ -1283,78 +1610,123 @@ export function App() {
           </div>
         )}
 
-        {view === 'mapa' && (
-          <WorldMap
-            student={activeStudent}
-            voiceClips={voiceClips}
-            selectedBimester={selectedBimester}
-            onSelectBimester={setSelectedBimester}
-            onStartMission={(territory) => {
-              setActiveTerritory(territory);
-              setView('missao');
-            }}
-            onOpenPhonics={() => setView('fonico')}
-            onOpenCaderno={() => setView('caderno')}
-            onOpenMercadinho={() => setView('mercadinho')}
-          />
+        {/* Friendly 7-day trial countdown strip for authenticated Parent accounts */}
+        {user && !isTeacherAccount && subscriptionEval.hasAccess && subscriptionEval.effectiveStatus === 'trialing' && (
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-amber-50 px-4 py-2.5 text-xs font-bold text-slate-800 shadow-2xs">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 shrink-0 text-emerald-700" />
+              <span>
+                Teste grátis de 7 dias:{' '}
+                <strong>
+                  {subscriptionEval.trialDaysRemaining === 1
+                    ? 'falta 1 dia'
+                    : `faltam ${subscriptionEval.trialDaysRemaining} dias`}
+                </strong>{' '}
+                para {activeStudent.name} aproveitar tudo gratuitamente!
+                {subscriptionEval.isSimulated && ' (modo simulação)'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setView('familia')}
+              className="rounded-xl bg-white px-3 py-1 text-[11px] font-extrabold text-emerald-800 shadow-2xs hover:bg-emerald-100"
+            >
+              Ver plano & testes
+            </button>
+          </div>
         )}
 
-        {view === 'fonico' && (
-          <PhonicsBoard
+        {/* Paywall gate ONLY for expired/canceled Parent accounts (Teachers/Admins are NEVER blocked) */}
+        {user && accountProfile && !isTeacherAccount && !subscriptionEval.hasAccess ? (
+          <PaywallScreen
+            profile={accountProfile}
             student={activeStudent}
-            voiceClips={voiceClips}
-            onPracticeTerritory={(territory, bimester) => {
-              setSelectedBimester(bimester);
-              setActiveTerritory(territory);
-              setView('missao');
-            }}
+            simulatedMode={devSubOverride}
+            onSimulateState={handleSimulateSubscription}
+            onSignOut={signOutUser}
           />
-        )}
+        ) : (
+          <>
+            {view === 'mapa' && (
+              <WorldMap
+                student={activeStudent}
+                voiceClips={voiceClips}
+                selectedBimester={selectedBimester}
+                onSelectBimester={setSelectedBimester}
+                onStartMission={(territory) => {
+                  setActiveTerritory(territory);
+                  setView('missao');
+                }}
+                onOpenPhonics={() => setView('fonico')}
+                onOpenCaderno={() => setView('caderno')}
+                onOpenMercadinho={() => setView('mercadinho')}
+              />
+            )}
 
-        {view === 'missao' && (
-          <MissionPlayer
-            territory={activeTerritory}
-            bimesterFilter={selectedBimester}
-            student={activeStudent}
-            recentLogs={effectiveLogs.filter((l) => l.studentId === activeStudent.id)}
-            voiceClips={voiceClips}
-            onCompleteMission={handleCompleteMission}
-            onExit={() => setView('mapa')}
-          />
-        )}
+            {view === 'fonico' && (
+              <PhonicsBoard
+                student={activeStudent}
+                voiceClips={voiceClips}
+                onPracticeTerritory={(territory, bimester) => {
+                  setSelectedBimester(bimester);
+                  setActiveTerritory(territory);
+                  setView('missao');
+                }}
+              />
+            )}
 
-        {view === 'caderno' && (
-          <ReadingNotebook
-            student={activeStudent}
-            todayKey={todayKey}
-            todayEntry={todayReadingEntry}
-            allEntries={effectiveReading}
-            fluencyRecords={effectiveFluency}
-            voiceClips={voiceClips}
-            onToggleWord={handleToggleReadingWord}
-            onSaveFluencyRecording={handleSaveFluencyRecording}
-          />
-        )}
+            {view === 'missao' && (
+              <MissionPlayer
+                territory={activeTerritory}
+                bimesterFilter={selectedBimester}
+                student={activeStudent}
+                recentLogs={effectiveLogs.filter((l) => l.studentId === activeStudent.id)}
+                voiceClips={voiceClips}
+                onCompleteMission={handleCompleteMission}
+                onExit={() => setView('mapa')}
+              />
+            )}
 
-        {view === 'mercadinho' && (
-          <LetterMarket
-            student={activeStudent}
-            onBuyOrEquip={handleBuyOrEquipMarket}
-          />
-        )}
+            {view === 'caderno' && (
+              <ReadingNotebook
+                student={activeStudent}
+                todayKey={todayKey}
+                todayEntry={todayReadingEntry}
+                allEntries={effectiveReading}
+                fluencyRecords={effectiveFluency}
+                voiceClips={voiceClips}
+                onToggleWord={handleToggleReadingWord}
+                onSaveFluencyRecording={handleSaveFluencyRecording}
+              />
+            )}
 
-        {view === 'familia' && (
-          <FamilySpace
-            student={activeStudent}
-            attemptLogs={effectiveLogs}
-            readingEntries={effectiveReading}
-            surveys={effectiveSurveys}
-            fluencyRecords={effectiveFluency}
-            onOpenMapa={() => setView('mapa')}
-            onOpenPhonics={() => setView('fonico')}
-            onOpenCaderno={() => setView('caderno')}
-            onOpenMercadinho={() => setView('mercadinho')}
-          />
+            {view === 'mercadinho' && (
+              <LetterMarket
+                student={activeStudent}
+                onBuyOrEquip={handleBuyOrEquipMarket}
+              />
+            )}
+
+            {view === 'familia' && (
+              <FamilySpace
+                student={activeStudent}
+                parentEmail={user?.email}
+                emailVerified={Boolean(user?.emailVerified)}
+                subscription={subscriptionEval}
+                isSignedIn={Boolean(user)}
+                attemptLogs={effectiveLogs}
+                readingEntries={effectiveReading}
+                surveys={effectiveSurveys}
+                fluencyRecords={effectiveFluency}
+                onSimulateSubscription={handleSimulateSubscription}
+                onResendVerification={resendVerificationEmail}
+                onOpenMapa={() => setView('mapa')}
+                onOpenPhonics={() => setView('fonico')}
+                onOpenCaderno={() => setView('caderno')}
+                onOpenMercadinho={() => setView('mercadinho')}
+              />
+            )}
+          </>
         )}
 
         {/* STRICT GUARD: Educator Dashboard and Print Studio render ONLY for verified Teacher accounts */}
@@ -1363,6 +1735,8 @@ export function App() {
             isSignedIn={Boolean(user)}
             isAdmin={isAdminAccount}
             teacherName={user?.displayName || 'Professora Kátia Valeria Rocha'}
+            bnccSkillsCount={bnccSkills.length}
+            readingBanksCount={readingBanks.length}
             students={cloudStudents}
             activeStudent={activeStudent}
             attemptLogs={effectiveLogs}

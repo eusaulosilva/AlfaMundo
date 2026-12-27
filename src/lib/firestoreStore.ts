@@ -7,25 +7,34 @@ import {
   getDocs,
   onSnapshot,
   query,
+  serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { BNCC_SKILLS_1ANO_SEED } from '../data/bnccCatalog';
+import { READING_BANKS_SEED } from '../data/readingBanksSeed';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { MONTHLY_PLAN_CODE, TRIAL_DURATION_DAYS } from './subscription';
 import type {
   AccountRole,
   AttemptLog,
   AuthorizedTeacher,
   BimesterNumber,
+  BnccSkill,
   DiagnosticHypothesis,
   DiagnosticSurvey,
   FluencyLevel,
   FluencyRecord,
   InclusiveSettings,
   LiteracyPhase,
+  ReadingBank,
   ReadingEntry,
+  SchoolShift,
+  StudentCreatorRole,
   StudentProfile,
   TerritoryId,
   UserAccountProfile,
@@ -36,6 +45,23 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'saulo.oliveira209939@gmail.com';
 
 export function normalizeEmail(email: string | null | undefined): string {
   return (email || '').trim().toLowerCase().slice(0, 254);
+}
+
+function toIsoString(val: unknown, fallbackIso: string): string {
+  if (val instanceof Timestamp) {
+    return val.toDate().toISOString();
+  }
+  if (typeof val === 'object' && val !== null && 'toDate' in val && typeof (val as { toDate?: unknown }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof val === 'string' && val.length >= 20) {
+    return val;
+  }
+  return fallbackIso;
+}
+
+function makeSevenDayTrialEndTimestamp(): Timestamp {
+  return Timestamp.fromMillis(Date.now() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000);
 }
 
 export async function checkIsTeacherAuthorized(email: string | null | undefined): Promise<boolean> {
@@ -50,15 +76,57 @@ export async function checkIsTeacherAuthorized(email: string | null | undefined)
   }
 }
 
+function hydrateProfileDefaults(raw: Record<string, unknown>, fallbackNow: string): UserAccountProfile {
+  const role: AccountRole = raw.accountRole === 'teacher' ? 'teacher' : 'student';
+  const createdIso = toIsoString(raw.createdAt, fallbackNow);
+  const trialStartIso = toIsoString(raw.trialStartedAt, createdIso);
+  const parsedStart = Date.parse(trialStartIso);
+  const trialEndIso = Number.isFinite(parsedStart)
+    ? new Date(parsedStart + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    : toIsoString(raw.trialEndsAt, fallbackNow);
+  const status = raw.subscriptionStatus;
+  const validStatus =
+    status === 'trialing' || status === 'active' || status === 'expired' || status === 'canceled'
+      ? status
+      : role === 'teacher'
+        ? 'active'
+        : 'trialing';
+
+  return {
+    uid: typeof raw.uid === 'string' ? raw.uid : '',
+    email: typeof raw.email === 'string' ? normalizeEmail(raw.email) : '',
+    displayName: typeof raw.displayName === 'string' && raw.displayName ? raw.displayName : 'Usuário AlfaMundo',
+    accountRole: role,
+    linkedStudentId: typeof raw.linkedStudentId === 'string' ? raw.linkedStudentId : '',
+    linkedTeacherId: typeof raw.linkedTeacherId === 'string' ? raw.linkedTeacherId : '',
+    trialStartedAt: trialStartIso,
+    trialEndsAt: trialEndIso,
+    subscriptionStatus: validStatus,
+    subscriptionPlan:
+      typeof raw.subscriptionPlan === 'string' && raw.subscriptionPlan
+        ? raw.subscriptionPlan
+        : role === 'teacher'
+          ? 'docente_isento'
+          : MONTHLY_PLAN_CODE,
+    childOnboardingDone:
+      typeof raw.childOnboardingDone === 'boolean'
+        ? raw.childOnboardingDone
+        : role === 'teacher',
+    createdAt: createdIso,
+    updatedAt: toIsoString(raw.updatedAt, fallbackNow),
+  };
+}
+
 export async function ensureUserAccountProfile(input: {
   uid: string;
   email: string;
   emailVerified?: boolean;
   displayName: string;
   desiredRole: AccountRole;
+  initialOnboardingDone?: boolean;
 }): Promise<{ profile: UserAccountProfile; teacherDenied: boolean }> {
-  const isVerified = input.emailVerified !== false;
-  const normalizedEmail = isVerified ? normalizeEmail(input.email) : '';
+  const isVerified = input.emailVerified === true;
+  const verifiedNormalizedEmail = isVerified ? normalizeEmail(input.email) : '';
   const ref = doc(db, 'userProfiles', input.uid);
   const now = new Date().toISOString();
 
@@ -69,31 +137,57 @@ export async function ensureUserAccountProfile(input: {
     handleFirestoreError(err, OperationType.GET, `userProfiles/${input.uid}`);
   }
 
-  const canBeTeacher = isVerified && (await checkIsTeacherAuthorized(normalizedEmail));
+  const canBeTeacher = isVerified && (await checkIsTeacherAuthorized(verifiedNormalizedEmail));
   const requestedTeacher = input.desiredRole === 'teacher';
   const teacherDenied = requestedTeacher && !canBeTeacher;
 
   if (existingSnap.exists()) {
-    const existing = existingSnap.data() as UserAccountProfile;
+    const rawExisting = existingSnap.data() as Record<string, unknown>;
+    const existing = hydrateProfileDefaults(rawExisting, now);
+    const needsLegacyBackfill =
+      !('trialStartedAt' in rawExisting) &&
+      !('trialEndsAt' in rawExisting) &&
+      !('subscriptionStatus' in rawExisting) &&
+      !('subscriptionPlan' in rawExisting);
 
-    // Downgrade previously authorized teacher profile if authorization was revoked
+    const needsEmailBackfill =
+      (rawExisting.email === '' || !('email' in rawExisting)) &&
+      isVerified &&
+      verifiedNormalizedEmail !== '';
+
+    // Downgrade previously authorized teacher profile if authorization was revoked (also revokes docente_isento entitlement)
     if (existing.accountRole === 'teacher' && !canBeTeacher) {
+      const trialEndTs = makeSevenDayTrialEndTimestamp();
+      const downgradeWrite: Record<string, unknown> = {
+        accountRole: 'student',
+        linkedStudentId: '',
+        linkedTeacherId: '',
+        subscriptionStatus: 'expired',
+        subscriptionPlan: MONTHLY_PLAN_CODE,
+        updatedAt: now,
+      };
+      if (needsEmailBackfill) {
+        downgradeWrite.email = verifiedNormalizedEmail;
+      }
+      if (needsLegacyBackfill) {
+        downgradeWrite.trialStartedAt = serverTimestamp();
+        downgradeWrite.trialEndsAt = trialEndTs;
+        downgradeWrite.childOnboardingDone = existing.childOnboardingDone;
+      }
       try {
-        await updateDoc(ref, {
-          accountRole: 'student',
-          linkedStudentId: '',
-          linkedTeacherId: '',
-          updatedAt: now,
-        });
+        await updateDoc(ref, downgradeWrite);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `userProfiles/${input.uid}`);
       }
       return {
         profile: {
           ...existing,
+          email: needsEmailBackfill ? verifiedNormalizedEmail : existing.email,
           accountRole: 'student',
           linkedStudentId: '',
           linkedTeacherId: '',
+          subscriptionStatus: 'expired',
+          subscriptionPlan: MONTHLY_PLAN_CODE,
           updatedAt: now,
         },
         teacherDenied,
@@ -102,50 +196,137 @@ export async function ensureUserAccountProfile(input: {
 
     // Upgrade existing student profile to teacher ONLY if authorized and requesting teacher login
     if (requestedTeacher && canBeTeacher && existing.accountRole !== 'teacher') {
+      const trialEndTs = makeSevenDayTrialEndTimestamp();
+      const upgradeWrite: Record<string, unknown> = {
+        accountRole: 'teacher',
+        linkedStudentId: '',
+        linkedTeacherId: '',
+        subscriptionStatus: 'active',
+        subscriptionPlan: 'docente_isento',
+        childOnboardingDone: true,
+        updatedAt: now,
+      };
+      if (needsEmailBackfill) {
+        upgradeWrite.email = verifiedNormalizedEmail;
+      }
+      if (needsLegacyBackfill) {
+        upgradeWrite.trialStartedAt = serverTimestamp();
+        upgradeWrite.trialEndsAt = trialEndTs;
+      }
       try {
-        await updateDoc(ref, {
-          accountRole: 'teacher',
-          linkedStudentId: '',
-          linkedTeacherId: '',
-          updatedAt: now,
-        });
+        await updateDoc(ref, upgradeWrite);
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `userProfiles/${input.uid}`);
       }
       return {
         profile: {
           ...existing,
+          email: needsEmailBackfill ? verifiedNormalizedEmail : existing.email,
           accountRole: 'teacher',
           linkedStudentId: '',
           linkedTeacherId: '',
+          subscriptionStatus: 'active',
+          subscriptionPlan: 'docente_isento',
+          childOnboardingDone: true,
           updatedAt: now,
         },
         teacherDenied: false,
       };
     }
 
+    if (needsLegacyBackfill || needsEmailBackfill) {
+      const trialEndTs = makeSevenDayTrialEndTimestamp();
+      const backfillStatus = existing.accountRole === 'teacher' && canBeTeacher ? 'active' : 'trialing';
+      const backfillPlan =
+        existing.accountRole === 'teacher' && canBeTeacher ? 'docente_isento' : MONTHLY_PLAN_CODE;
+      const patch: Record<string, unknown> = {
+        updatedAt: now,
+      };
+      if (needsEmailBackfill) {
+        patch.email = verifiedNormalizedEmail;
+      }
+      if (needsLegacyBackfill) {
+        patch.trialStartedAt = serverTimestamp();
+        patch.trialEndsAt = trialEndTs;
+        patch.subscriptionStatus = backfillStatus;
+        patch.subscriptionPlan = backfillPlan;
+        patch.childOnboardingDone = existing.childOnboardingDone;
+      }
+      try {
+        await updateDoc(ref, patch);
+        return {
+          profile: {
+            ...existing,
+            email: needsEmailBackfill ? verifiedNormalizedEmail : existing.email,
+            trialStartedAt: needsLegacyBackfill ? now : existing.trialStartedAt,
+            trialEndsAt: needsLegacyBackfill ? trialEndTs.toDate().toISOString() : existing.trialEndsAt,
+            subscriptionStatus: needsLegacyBackfill ? backfillStatus : existing.subscriptionStatus,
+            subscriptionPlan: needsLegacyBackfill ? backfillPlan : existing.subscriptionPlan,
+            updatedAt: now,
+          },
+          teacherDenied,
+        };
+      } catch {
+        // Non-blocking fallback for legacy documents
+      }
+    }
+
     return { profile: existing, teacherDenied };
   }
 
   const resolvedRole: AccountRole = requestedTeacher && canBeTeacher ? 'teacher' : 'student';
-  const profile: UserAccountProfile = {
+  const trialEndTs = makeSevenDayTrialEndTimestamp();
+  const writePayload = {
     uid: input.uid,
-    email: normalizedEmail,
+    email: verifiedNormalizedEmail,
     displayName: input.displayName.trim().slice(0, 80) || 'Usuário AlfaMundo',
     accountRole: resolvedRole,
     linkedStudentId: '',
     linkedTeacherId: '',
+    trialStartedAt: serverTimestamp(),
+    trialEndsAt: trialEndTs,
+    subscriptionStatus: resolvedRole === 'teacher' ? 'active' : 'trialing',
+    subscriptionPlan: resolvedRole === 'teacher' ? 'docente_isento' : MONTHLY_PLAN_CODE,
+    childOnboardingDone:
+      resolvedRole === 'teacher' ? true : Boolean(input.initialOnboardingDone),
     createdAt: now,
     updatedAt: now,
   };
 
   try {
-    await setDoc(ref, profile);
+    await setDoc(ref, writePayload);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `userProfiles/${input.uid}`);
   }
 
+  const profile: UserAccountProfile = {
+    uid: input.uid,
+    email: verifiedNormalizedEmail,
+    displayName: writePayload.displayName,
+    accountRole: resolvedRole,
+    linkedStudentId: '',
+    linkedTeacherId: '',
+    trialStartedAt: now,
+    trialEndsAt: trialEndTs.toDate().toISOString(),
+    subscriptionStatus: resolvedRole === 'teacher' ? 'active' : 'trialing',
+    subscriptionPlan: writePayload.subscriptionPlan,
+    childOnboardingDone: writePayload.childOnboardingDone,
+    createdAt: now,
+    updatedAt: now,
+  };
+
   return { profile, teacherDenied };
+}
+
+export async function completeChildOnboardingInCloud(uid: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'userProfiles', uid), {
+      childOnboardingDone: true,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `userProfiles/${uid}`);
+  }
 }
 
 export async function linkStudentAccountToTeacher(
@@ -163,6 +344,133 @@ export async function linkStudentAccountToTeacher(
     handleFirestoreError(err, OperationType.UPDATE, `userProfiles/${uid}`);
   }
 }
+
+// ============================================================================
+// Seeds Idempotentes: Catálogo BNCC 1º Ano & Bancos de Leitura (7 categorias)
+// ============================================================================
+
+export async function ensureSystemSeedsInCloud(): Promise<{
+  bnccSeeded: number;
+  banksSeeded: number;
+}> {
+  let bnccSeeded = 0;
+  let banksSeeded = 0;
+
+  try {
+    const existingBncc = await getDocs(collection(db, 'bnccSkills'));
+    const existingCodes = new Set(existingBncc.docs.map((d) => d.id));
+    const missingSkills = BNCC_SKILLS_1ANO_SEED.filter((s) => !existingCodes.has(s.code));
+
+    if (missingSkills.length > 0) {
+      const batch = writeBatch(db);
+      missingSkills.forEach((skill) => {
+        batch.set(doc(db, 'bnccSkills', skill.code), skill);
+      });
+      await batch.commit();
+      bnccSeeded = missingSkills.length;
+    }
+  } catch {
+    // Fallback local permanece ativo mesmo se o seed não rodar
+  }
+
+  try {
+    const existingBanks = await getDocs(
+      query(collection(db, 'readingBanks'), where('ownerId', '==', 'system'))
+    );
+    const existingBankIds = new Set(existingBanks.docs.map((d) => d.id));
+    const missingBanks = READING_BANKS_SEED.filter((b) => !existingBankIds.has(b.id));
+
+    if (missingBanks.length > 0) {
+      const batch = writeBatch(db);
+      missingBanks.forEach((bank) => {
+        batch.set(doc(db, 'readingBanks', bank.id), bank);
+      });
+      await batch.commit();
+      banksSeeded = missingBanks.length;
+    }
+  } catch {
+    // Fallback local permanece ativo mesmo se o seed não rodar
+  }
+
+  return { bnccSeeded, banksSeeded };
+}
+
+export function subscribeBnccSkills(onData: (skills: BnccSkill[]) => void): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'bnccSkills'),
+    (snap) => {
+      if (snap.empty) {
+        onData(BNCC_SKILLS_1ANO_SEED);
+        return;
+      }
+      const items = snap.docs.map((d) => d.data() as BnccSkill);
+      items.sort((a, b) => a.order - b.order);
+      onData(items);
+    },
+    () => {
+      onData(BNCC_SKILLS_1ANO_SEED);
+    }
+  );
+}
+
+export function subscribeReadingBanks(
+  teacherOwnerId: string | null,
+  onData: (banks: ReadingBank[]) => void
+): Unsubscribe {
+  let systemBanks: ReadingBank[] = READING_BANKS_SEED;
+  let teacherBanks: ReadingBank[] = [];
+
+  const emitMerged = () => {
+    const map = new Map<string, ReadingBank>();
+    systemBanks.forEach((b) => map.set(b.id, b));
+    teacherBanks.forEach((b) => map.set(b.id, b));
+    const merged = Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, 'pt-BR')
+    );
+    onData(merged);
+  };
+
+  const unsubSystem = onSnapshot(
+    query(collection(db, 'readingBanks'), where('ownerId', '==', 'system')),
+    (snap) => {
+      systemBanks = snap.empty
+        ? READING_BANKS_SEED
+        : snap.docs.map((d) => ({ ...(d.data() as Omit<ReadingBank, 'id'>), id: d.id }));
+      emitMerged();
+    },
+    () => {
+      systemBanks = READING_BANKS_SEED;
+      emitMerged();
+    }
+  );
+
+  let unsubTeacher: Unsubscribe | null = null;
+  if (teacherOwnerId) {
+    unsubTeacher = onSnapshot(
+      query(collection(db, 'readingBanks'), where('ownerId', '==', teacherOwnerId)),
+      (snap) => {
+        teacherBanks = snap.docs.map((d) => ({
+          ...(d.data() as Omit<ReadingBank, 'id'>),
+          id: d.id,
+        }));
+        emitMerged();
+      },
+      () => {
+        teacherBanks = [];
+        emitMerged();
+      }
+    );
+  }
+
+  return () => {
+    unsubSystem();
+    unsubTeacher?.();
+  };
+}
+
+// ============================================================================
+// Equipe Docente Autorizada
+// ============================================================================
 
 export function subscribeAuthorizedTeachers(
   onData: (teachers: AuthorizedTeacher[]) => void
@@ -221,6 +529,21 @@ export async function removeAuthorizedTeacherInCloud(email: string): Promise<voi
   }
 }
 
+// ============================================================================
+// Estudantes & Registros Pedagógicos
+// ============================================================================
+
+function hydrateStudent(id: string, raw: Partial<StudentProfile>, fallbackEmail = ''): StudentProfile {
+  return {
+    ...(raw as Omit<StudentProfile, 'id'>),
+    id,
+    parentUid: raw.parentUid || '',
+    createdByRole: raw.createdByRole || (raw.parentUid ? 'parent' : 'teacher'),
+    familyEmail: raw.familyEmail || fallbackEmail,
+    turno: raw.turno || '',
+  };
+}
+
 // Teacher-scoped subscriptions (by ownerId)
 export function subscribeTeacherStudents(
   ownerId: string,
@@ -230,14 +553,9 @@ export function subscribeTeacherStudents(
   return onSnapshot(
     q,
     (snap) => {
-      const items: StudentProfile[] = snap.docs.map((d) => {
-        const data = d.data() as Omit<StudentProfile, 'id'>;
-        return {
-          ...data,
-          id: d.id,
-          familyEmail: data.familyEmail || '',
-        };
-      });
+      const items: StudentProfile[] = snap.docs.map((d) =>
+        hydrateStudent(d.id, d.data() as Partial<StudentProfile>)
+      );
       items.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
       onData(items);
     },
@@ -245,44 +563,68 @@ export function subscribeTeacherStudents(
   );
 }
 
-// Student/Family-scoped subscriptions (strictly by familyEmail — covers both teacher-linked & home profiles)
+// Student/Family-scoped subscriptions:
+// - Always listens to parent's own home profiles via where('parentUid', '==', userUid) (works immediately for Email/Password AND Google!)
+// - When emailVerified is true, ALSO listens to teacher-linked classroom records via where('familyEmail', '==', normalized)
 export function subscribeFamilyStudents(
   userUid: string,
   familyEmail: string,
+  emailVerified: boolean,
   onData: (students: StudentProfile[]) => void
 ): Unsubscribe {
   const normalized = normalizeEmail(familyEmail);
-  if (!normalized) {
-    onData([]);
-    return () => {};
-  }
+  let byParentUid: StudentProfile[] = [];
+  let byFamilyEmail: StudentProfile[] = [];
 
-  return onSnapshot(
-    query(collection(db, 'students'), where('familyEmail', '==', normalized)),
+  const emitMerged = () => {
+    const map = new Map<string, StudentProfile>();
+    // Prioritize teacher-linked school profiles first
+    byFamilyEmail.forEach((s) => map.set(s.id, s));
+    byParentUid.forEach((s) => {
+      if (!map.has(s.id)) map.set(s.id, s);
+    });
+    const merged = Array.from(map.values()).sort((a, b) => {
+      const aLinked = a.ownerId !== userUid ? 0 : 1;
+      const bLinked = b.ownerId !== userUid ? 0 : 1;
+      if (aLinked !== bLinked) return aLinked - bLinked;
+      return a.name.localeCompare(b.name, 'pt-BR');
+    });
+    onData(merged);
+  };
+
+  const unsubParent = onSnapshot(
+    query(collection(db, 'students'), where('parentUid', '==', userUid)),
     (snap) => {
-      const items: StudentProfile[] = snap.docs.map((d) => {
-        const data = d.data() as Omit<StudentProfile, 'id'>;
-        return {
-          ...data,
-          id: d.id,
-          familyEmail: data.familyEmail || normalized,
-        };
-      });
-      // Prioritize teacher-linked school profiles ahead of self-owned home profiles
-      items.sort((a, b) => {
-        const aLinked = a.ownerId !== userUid ? 0 : 1;
-        const bLinked = b.ownerId !== userUid ? 0 : 1;
-        if (aLinked !== bLinked) return aLinked - bLinked;
-        return a.name.localeCompare(b.name, 'pt-BR');
-      });
-      onData(items);
+      byParentUid = snap.docs.map((d) =>
+        hydrateStudent(d.id, d.data() as Partial<StudentProfile>, '')
+      );
+      emitMerged();
     },
     (err) => handleFirestoreError(err, OperationType.LIST, 'students')
   );
+
+  let unsubEmail: Unsubscribe | null = null;
+  if (emailVerified && normalized) {
+    unsubEmail = onSnapshot(
+      query(collection(db, 'students'), where('familyEmail', '==', normalized)),
+      (snap) => {
+        byFamilyEmail = snap.docs.map((d) =>
+          hydrateStudent(d.id, d.data() as Partial<StudentProfile>, normalized)
+        );
+        emitMerged();
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'students')
+    );
+  }
+
+  return () => {
+    unsubParent();
+    unsubEmail?.();
+  };
 }
 
 export function subscribeAttemptLogs(
-  filterField: 'ownerId' | 'familyEmail',
+  filterField: 'ownerId' | 'parentUid' | 'familyEmail',
   filterValue: string,
   onData: (logs: AttemptLog[]) => void
 ): Unsubscribe {
@@ -291,10 +633,11 @@ export function subscribeAttemptLogs(
     q,
     (snap) => {
       const items: AttemptLog[] = snap.docs.map((d) => {
-        const data = d.data() as Omit<AttemptLog, 'id'>;
+        const data = d.data() as Partial<AttemptLog>;
         return {
-          ...data,
+          ...(data as Omit<AttemptLog, 'id'>),
           id: d.id,
+          parentUid: data.parentUid || '',
           familyEmail: data.familyEmail || '',
         };
       });
@@ -306,7 +649,7 @@ export function subscribeAttemptLogs(
 }
 
 export function subscribeReadingEntries(
-  filterField: 'ownerId' | 'familyEmail',
+  filterField: 'ownerId' | 'parentUid' | 'familyEmail',
   filterValue: string,
   onData: (entries: ReadingEntry[]) => void
 ): Unsubscribe {
@@ -315,10 +658,11 @@ export function subscribeReadingEntries(
     q,
     (snap) => {
       const items: ReadingEntry[] = snap.docs.map((d) => {
-        const data = d.data() as Omit<ReadingEntry, 'id'>;
+        const data = d.data() as Partial<ReadingEntry>;
         return {
-          ...data,
+          ...(data as Omit<ReadingEntry, 'id'>),
           id: d.id,
+          parentUid: data.parentUid || '',
           familyEmail: data.familyEmail || '',
         };
       });
@@ -380,7 +724,7 @@ export function subscribeDiagnosticSurveys(
 }
 
 export function subscribeFluencyRecords(
-  filterField: 'ownerId' | 'familyEmail',
+  filterField: 'ownerId' | 'parentUid' | 'familyEmail',
   filterValue: string,
   onData: (records: FluencyRecord[]) => void
 ): Unsubscribe {
@@ -389,10 +733,11 @@ export function subscribeFluencyRecords(
     q,
     (snap) => {
       const items: FluencyRecord[] = snap.docs.map((d) => {
-        const data = d.data() as Omit<FluencyRecord, 'id'>;
+        const data = d.data() as Partial<FluencyRecord>;
         return {
-          ...data,
+          ...(data as Omit<FluencyRecord, 'id'>),
           id: d.id,
+          parentUid: data.parentUid || '',
           familyEmail: data.familyEmail || '',
         };
       });
@@ -408,7 +753,10 @@ export async function createStudentInCloud(
   input: {
     name: string;
     turma: string;
+    turno?: SchoolShift;
     phase: LiteracyPhase;
+    createdByRole: StudentCreatorRole;
+    parentUid?: string;
     familyEmail?: string;
     inclusiveSettings?: InclusiveSettings;
     seedFrom?: StudentProfile;
@@ -423,9 +771,12 @@ export async function createStudentInCloud(
     : 5;
   const payload = {
     ownerId,
+    parentUid: input.createdByRole === 'parent' ? input.parentUid || ownerId : '',
+    createdByRole: input.createdByRole,
     familyEmail: normalizeEmail(input.familyEmail),
     name: input.name.trim().slice(0, 60),
     turma: input.turma.trim().slice(0, 40) || '1º Ano A',
+    turno: (input.turno || '') as SchoolShift,
     phase: input.phase,
     stars,
     totalStarsEarned,
@@ -462,14 +813,22 @@ export async function createStudentInCloud(
 
 export async function updateStudentInCloud(
   studentId: string,
-  updates: Partial<Omit<StudentProfile, 'id' | 'ownerId' | 'createdAt'>>
+  updates: Partial<Omit<StudentProfile, 'id' | 'ownerId' | 'parentUid' | 'createdByRole' | 'createdAt'>>
 ): Promise<void> {
-  const cleanUpdates = { ...updates };
+  const ref = doc(db, 'students', studentId);
+  const cleanUpdates: Record<string, unknown> = { ...updates };
   if (typeof cleanUpdates.familyEmail === 'string') {
     cleanUpdates.familyEmail = normalizeEmail(cleanUpdates.familyEmail);
   }
   try {
-    await updateDoc(doc(db, 'students', studentId), {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const existing = snap.data() as Record<string, unknown>;
+      if (!('parentUid' in existing)) cleanUpdates.parentUid = '';
+      if (!('createdByRole' in existing)) cleanUpdates.createdByRole = 'teacher';
+      if (!('turno' in existing)) cleanUpdates.turno = '';
+    }
+    await updateDoc(ref, {
       ...cleanUpdates,
       updatedAt: new Date().toISOString(),
     });
@@ -490,11 +849,11 @@ export async function updateStudentFamilyEmailInCloud(
   await updateStudentInCloud(studentId, { familyEmail: normalized });
 
   // 2. Cascade familyEmail sync across all teacher-owned child records for this student
-  const childCollections: Array<{ name: string; includeUpdatedAt: boolean }> = [
-    { name: 'attemptLogs', includeUpdatedAt: false },
-    { name: 'readingEntries', includeUpdatedAt: true },
-    { name: 'sondagens', includeUpdatedAt: true },
-    { name: 'fluencyRecords', includeUpdatedAt: true },
+  const childCollections: Array<{ name: string; includeUpdatedAt: boolean; hasParentUid: boolean }> = [
+    { name: 'attemptLogs', includeUpdatedAt: false, hasParentUid: true },
+    { name: 'readingEntries', includeUpdatedAt: true, hasParentUid: true },
+    { name: 'sondagens', includeUpdatedAt: true, hasParentUid: false },
+    { name: 'fluencyRecords', includeUpdatedAt: true, hasParentUid: true },
   ];
 
   const pendingRefs: Array<{ ref: ReturnType<typeof doc>; payload: Record<string, string> }> = [];
@@ -504,13 +863,17 @@ export async function updateStudentFamilyEmailInCloud(
         query(collection(db, col.name), where('ownerId', '==', ownerId))
       );
       snap.docs.forEach((d) => {
-        const data = d.data();
+        const data = d.data() as Record<string, unknown>;
         if (data.studentId === studentId && (data.familyEmail || '') !== normalized) {
+          const payload: Record<string, string> = col.includeUpdatedAt
+            ? { familyEmail: normalized, updatedAt: now }
+            : { familyEmail: normalized };
+          if (col.hasParentUid && !('parentUid' in data)) {
+            payload.parentUid = '';
+          }
           pendingRefs.push({
             ref: d.ref,
-            payload: col.includeUpdatedAt
-              ? { familyEmail: normalized, updatedAt: now }
-              : { familyEmail: normalized },
+            payload,
           });
         }
       });
@@ -532,14 +895,22 @@ export async function updateStudentFamilyEmailInCloud(
   }
 }
 
-export async function deleteStudentInCloud(ownerId: string, studentId: string): Promise<void> {
-  const childCollections = ['attemptLogs', 'readingEntries', 'sondagens', 'fluencyRecords'] as const;
+export async function deleteStudentInCloud(
+  ownerId: string,
+  studentId: string,
+  createdByRole: StudentCreatorRole = 'teacher'
+): Promise<void> {
+  const childCollections =
+    createdByRole === 'teacher'
+      ? (['attemptLogs', 'readingEntries', 'sondagens', 'fluencyRecords'] as const)
+      : (['attemptLogs', 'readingEntries', 'fluencyRecords'] as const);
+  const queryField = createdByRole === 'teacher' ? 'ownerId' : 'parentUid';
   const pendingDeletes: ReturnType<typeof doc>[] = [];
 
   for (const colName of childCollections) {
     try {
       const snap = await getDocs(
-        query(collection(db, colName), where('ownerId', '==', ownerId))
+        query(collection(db, colName), where(queryField, '==', ownerId))
       );
       snap.docs.forEach((d) => {
         if (d.data().studentId === studentId) {
@@ -571,6 +942,7 @@ export async function deleteStudentInCloud(ownerId: string, studentId: string): 
 export async function recordAttemptLogInCloud(
   ownerId: string,
   input: {
+    parentUid: string;
     familyEmail: string;
     studentId: string;
     studentName: string;
@@ -585,6 +957,7 @@ export async function recordAttemptLogInCloud(
 ): Promise<void> {
   const payload = {
     ownerId,
+    parentUid: input.parentUid,
     familyEmail: normalizeEmail(input.familyEmail),
     studentId: input.studentId.slice(0, 80),
     studentName: input.studentName.slice(0, 60),
@@ -608,6 +981,7 @@ export async function recordAttemptLogInCloud(
 export async function saveReadingEntryInCloud(
   ownerId: string,
   input: {
+    parentUid: string;
     familyEmail: string;
     studentId: string;
     dateKey: string;
@@ -619,6 +993,7 @@ export async function saveReadingEntryInCloud(
   const words = Array.from(new Set(input.completedWords)).slice(0, 10);
   const payload = {
     ownerId,
+    parentUid: input.parentUid,
     familyEmail: normalizeEmail(input.familyEmail),
     studentId: input.studentId.slice(0, 80),
     dateKey: input.dateKey,
@@ -724,6 +1099,7 @@ export async function saveDiagnosticSurveyInCloud(
 export async function createFluencyRecordInCloud(
   ownerId: string,
   input: {
+    parentUid: string;
     familyEmail: string;
     studentId: string;
     studentName: string;
@@ -739,6 +1115,7 @@ export async function createFluencyRecordInCloud(
   const now = new Date().toISOString();
   const payload = {
     ownerId,
+    parentUid: input.parentUid,
     familyEmail: normalizeEmail(input.familyEmail),
     studentId: input.studentId.slice(0, 80),
     studentName: input.studentName.trim().slice(0, 60),
@@ -768,13 +1145,19 @@ export async function reviewFluencyRecordInCloud(
     teacherFeedback: string;
   }
 ): Promise<void> {
+  const ref = doc(db, 'fluencyRecords', recordId);
   try {
-    await updateDoc(doc(db, 'fluencyRecords', recordId), {
+    const snap = await getDoc(ref);
+    const payload: Record<string, unknown> = {
       fluencyLevel: input.fluencyLevel,
       wordsCorrect: Math.max(0, Math.min(10, Math.floor(input.wordsCorrect))),
       teacherFeedback: input.teacherFeedback.trim().slice(0, 300),
       updatedAt: new Date().toISOString(),
-    });
+    };
+    if (snap.exists() && !('parentUid' in (snap.data() as Record<string, unknown>))) {
+      payload.parentUid = '';
+    }
+    await updateDoc(ref, payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `fluencyRecords/${recordId}`);
   }
