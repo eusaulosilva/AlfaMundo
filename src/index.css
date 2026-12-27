@@ -96,6 +96,17 @@
   padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
 }
 
+.app-shell-root {
+  min-height: 100dvh;
+  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .app-shell-root {
+    padding-bottom: 2.5rem;
+  }
+}
+
 @keyframes floatSlow {
   0%,
   100% {

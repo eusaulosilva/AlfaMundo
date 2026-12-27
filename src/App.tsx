@@ -2,20 +2,31 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Accessibility,
+  ArrowLeft,
   AudioLines,
+  BarChart3,
+  BookMarked,
   BookOpen,
   CalendarClock,
+  CalendarRange,
   ClipboardCheck,
   Compass,
-  Download,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
   GraduationCap,
+  Headphones,
   Heart,
+  Loader2,
+  LockOpen,
   LogIn,
   LogOut,
+  Mic,
+  MoreHorizontal,
   Printer,
+  School,
   ShoppingBag,
+  Square,
   Star,
   Timer,
   Volume2,
@@ -30,13 +41,23 @@ import {
   type EmailSignupPayload,
 } from './components/LoginPortal';
 import { MissionPlayer } from './components/MissionPlayer';
+import { MobileMoreDrawer, type MobileDrawerItem } from './components/MobileMoreDrawer';
+import { ParentalGateModal } from './components/ParentalGateModal';
 import { PaywallScreen } from './components/PaywallScreen';
 import { PhonicsBoard } from './components/PhonicsBoard';
+import type { PlanAttachmentUploadPayload } from './components/PlanAttachmentsManager';
 import { PrintableStudio, type SheetKind } from './components/PrintableStudio';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { ReadingNotebook } from './components/ReadingNotebook';
-import { TeacherDashboard } from './components/TeacherDashboard';
+import { TeacherDashboard, type TeacherTabId } from './components/TeacherDashboard';
 import { TimedFluencyTest } from './components/TimedFluencyTest';
 import { WorldMap } from './components/WorldMap';
+import {
+  fluencyCategoryToBimester,
+  getEffectiveReleaseForTurma,
+  isActivityReleasedForStudent,
+  type TeacherReleaseSettingsDoc,
+} from './data/activityCatalog';
 import { BNCC_SKILLS_1ANO_SEED } from './data/bnccCatalog';
 import { createDemoStudent, MARKET_ITEMS } from './data/curriculum';
 import { READING_BANKS_SEED } from './data/readingBanksSeed';
@@ -58,24 +79,29 @@ import {
   createFluencyRecordInCloud,
   createFluencyTimedTestInCloud,
   createPedagogicalPlanInCloud,
+  createPlanAttachmentInCloud,
   createReadingBankInCloud,
   createStudentInCloud,
   deleteDiagnosticSessionInCloud,
   deleteFluencyRecordInCloud,
   deleteFluencyTimedTestInCloud,
   deletePedagogicalPlanInCloud,
+  deletePlanAttachmentInCloud,
   deleteReadingBankInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
   ensureSystemSeedsInCloud,
   ensureUserAccountProfile,
   linkStudentAccountToTeacher,
+  loadPlanAttachmentChunksFromCloud,
   normalizeEmail,
   recordAttemptLogInCloud,
   removeAuthorizedTeacherInCloud,
+  replacePlanAttachmentFileInCloud,
   reviewFluencyRecordInCloud,
   saveDiagnosticSurveyInCloud,
   saveReadingEntryInCloud,
+  saveTeacherReleaseSettingsInCloud,
   saveVoiceClipInCloud,
   subscribeAttemptLogs,
   subscribeAuthorizedTeachers,
@@ -86,12 +112,17 @@ import {
   subscribeFluencyRecords,
   subscribeFluencyTimedTests,
   subscribePedagogicalPlans,
+  subscribePlanAttachments,
   subscribeReadingBanks,
   subscribeReadingEntries,
+  subscribeSharedParentAttachments,
+  subscribeSharedParentPlans,
+  subscribeTeacherReleaseSettings,
   subscribeTeacherStudents,
   subscribeVoiceClips,
   toggleReadingBankActiveInCloud,
   updatePedagogicalPlanInCloud,
+  updatePlanAttachmentSharingInCloud,
   updateReadingBankInCloud,
   updateStudentFamilyEmailInCloud,
   updateStudentInCloud,
@@ -112,6 +143,8 @@ import {
   getSelectedVoiceURI,
   setSelectedVoiceURI,
   speakAsTeacher,
+  stopSpeaking,
+  useSpeechState,
   type NeuralTtsStatus,
   type PortugueseVoiceOption,
 } from './lib/speech';
@@ -138,22 +171,20 @@ import type {
   LiteracyPhase,
   MarketItem,
   PedagogicalPlan,
+  PedagogicalPlanAttachment,
   ReadingBank,
   ReadingBankCategory,
   ReadingBankItem,
   ReadingEntry,
   SchoolShift,
+  SharedParentAttachment,
+  SharedParentPlan,
   StudentProfile,
   TerritoryId,
   UserAccountProfile,
   UserAreaMode,
   VoiceClip,
 } from './types/alfamundo';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 
 const LAST_LOGIN_ROLE_KEY = 'alfamundo_last_login_role';
 
@@ -193,6 +224,10 @@ export function App() {
   const [surveys, setSurveys] = useState<DiagnosticSurvey[]>([]);
   const [diagnosticSessions, setDiagnosticSessions] = useState<DiagnosticSession[]>([]);
   const [pedagogicalPlans, setPedagogicalPlans] = useState<PedagogicalPlan[]>([]);
+  const [planAttachments, setPlanAttachments] = useState<PedagogicalPlanAttachment[]>([]);
+  const [sharedParentPlans, setSharedParentPlans] = useState<SharedParentPlan[]>([]);
+  const [sharedParentAttachments, setSharedParentAttachments] = useState<SharedParentAttachment[]>([]);
+  const [releaseDoc, setReleaseDoc] = useState<TeacherReleaseSettingsDoc | null>(null);
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [fluencyTimedTests, setFluencyTimedTests] = useState<FluencyTimedTest[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
@@ -222,11 +257,17 @@ export function App() {
 
   const [areaMode, setAreaMode] = useState<UserAreaMode>('estudante');
   const [view, setView] = useState<AppView>('mapa');
+  const [teacherTab, setTeacherTab] = useState<TeacherTabId>('turma');
+  const [familyTab, setFamilyTab] = useState<'resumo' | 'acompanhamento'>('resumo');
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [parentalGatePending, setParentalGatePending] = useState<{
+    actionLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [printPreset, setPrintPreset] = useState<SheetKind>('boletim');
   const [activeTerritory, setActiveTerritory] = useState<TerritoryId>('ilha');
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [ptVoices, setPtVoices] = useState<PortugueseVoiceOption[]>(() =>
     getAvailablePortugueseVoices()
   );
@@ -242,6 +283,7 @@ export function App() {
     neuralAvailable: false,
     provider: 'browser_fallback',
   });
+  const speechState = useSpeechState();
 
   const handleChangeLetterStyle = (next: LetterStyle) => {
     setLetterStyleState(next);
@@ -283,15 +325,6 @@ export function App() {
     return undefined;
   }, []);
 
-  useEffect(() => {
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
-
   // Auth listener: resolves strictly separated AccountRole (teacher vs student) + 7-day trial
   useEffect(() => {
     let cancelled = false;
@@ -308,6 +341,10 @@ export function App() {
         setSurveys([]);
         setDiagnosticSessions([]);
         setPedagogicalPlans([]);
+        setPlanAttachments([]);
+        setSharedParentPlans([]);
+        setSharedParentAttachments([]);
+        setReleaseDoc(null);
         setFluencyRecords([]);
         setFluencyTimedTests([]);
         setVoiceClips({});
@@ -554,6 +591,8 @@ export function App() {
       const unsubSurveys = subscribeDiagnosticSurveys('ownerId', user.uid, setSurveys);
       const unsubDiagnostics = subscribeDiagnosticSessions('ownerId', user.uid, setDiagnosticSessions);
       const unsubPlans = subscribePedagogicalPlans(user.uid, setPedagogicalPlans);
+      const unsubAttachments = subscribePlanAttachments(user.uid, setPlanAttachments);
+      const unsubReleases = subscribeTeacherReleaseSettings(user.uid, setReleaseDoc);
       const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
       const unsubTimed = subscribeFluencyTimedTests('ownerId', user.uid, setFluencyTimedTests);
       return () => {
@@ -562,11 +601,14 @@ export function App() {
         unsubSurveys();
         unsubDiagnostics();
         unsubPlans();
+        unsubAttachments();
+        unsubReleases();
         unsubFluency();
         unsubTimed();
       };
     }
     setPedagogicalPlans([]);
+    setPlanAttachments([]);
 
     // Verified parent linked to a teacher merges parentUid (home records, including pre-verification) + familyEmail (school-linked records)
     if (user.emailVerified && userEmail && linkedTeacherIdForScope) {
@@ -697,18 +739,26 @@ export function App() {
     };
   }, [user, accountRole, linkedTeacherIdForScope]);
 
-  // Voice clips subscription: for students, attach ONLY after studentsLoaded and link reconciliation match
+  // Teacher-linked resources (voiceClips, sharedParentPlans, sharedParentAttachments, bimesterReleases):
+  // attach ONLY after studentsLoaded and link reconciliation match
   useEffect(() => {
     if (!user || !accountProfile) {
       setVoiceClips({});
+      setSharedParentPlans([]);
+      setSharedParentAttachments([]);
       return undefined;
     }
 
     if (accountProfile.accountRole === 'teacher') {
+      setSharedParentPlans([]);
+      setSharedParentAttachments([]);
       return subscribeVoiceClips(user.uid, setVoiceClips);
     }
 
     if (!studentsLoaded || !user.emailVerified) {
+      setSharedParentPlans([]);
+      setSharedParentAttachments([]);
+      setReleaseDoc(null);
       return undefined;
     }
 
@@ -722,11 +772,14 @@ export function App() {
 
     if (!isLinkReconciled || !teacherLinked) {
       setVoiceClips({});
+      setSharedParentPlans([]);
+      setSharedParentAttachments([]);
+      setReleaseDoc(null);
       return undefined;
     }
 
     const targetTeacherId = teacherLinked.ownerId;
-    return subscribeVoiceClips(targetTeacherId, setVoiceClips, () => {
+    const unsubVoice = subscribeVoiceClips(targetTeacherId, setVoiceClips, () => {
       setVoiceClips({});
       setBlockedVoiceTeacherIds((prev) =>
         prev.includes(targetTeacherId) ? prev : [...prev, targetTeacherId]
@@ -739,7 +792,43 @@ export function App() {
         })
         .catch(() => {});
     });
+    const unsubSharedPlans = subscribeSharedParentPlans(targetTeacherId, setSharedParentPlans);
+    const unsubSharedAtts = subscribeSharedParentAttachments(
+      targetTeacherId,
+      setSharedParentAttachments
+    );
+    const unsubReleases = subscribeTeacherReleaseSettings(targetTeacherId, setReleaseDoc);
+    return () => {
+      unsubVoice();
+      unsubSharedPlans();
+      unsubSharedAtts();
+      unsubReleases();
+    };
   }, [user, accountProfile, cloudStudents, studentsLoaded, blockedVoiceTeacherIds]);
+
+  const isClassroomLinkedStudent = Boolean(
+    user &&
+      !isTeacherAccount &&
+      accountProfile?.linkedTeacherId &&
+      activeStudent.ownerId !== user.uid
+  );
+  const effectiveReleaseConfig = useMemo(
+    () => getEffectiveReleaseForTurma(releaseDoc, activeStudent.turma),
+    [releaseDoc, activeStudent.turma]
+  );
+  const checkActivityReleased = (activityKey: string) =>
+    isActivityReleasedForStudent({
+      enforced: isClassroomLinkedStudent,
+      releaseDoc,
+      studentTurma: activeStudent.turma,
+      activityKey,
+    });
+  const studentReadingBanks = useMemo(() => {
+    if (!isClassroomLinkedStudent) return readingBanks;
+    return readingBanks.filter((bank) =>
+      checkActivityReleased(`fluency:${fluencyCategoryToBimester(bank.category)}`)
+    );
+  }, [readingBanks, isClassroomLinkedStudent, releaseDoc, activeStudent.turma]);
 
   const effectiveLogs = user ? attemptLogs : demoLogs;
   const effectiveReading = user ? readingEntries : demoReading;
@@ -1041,28 +1130,26 @@ export function App() {
     try {
       const ctx = await ensureSignedInAndStudent();
       if (!ctx) return;
-      await Promise.all([
-        updateStudentInCloud(ctx.studentId, {
-          stars: activeStudent.stars + result.starsEarned,
-          totalStarsEarned: activeStudent.totalStarsEarned + result.starsEarned,
-          badges: nextBadges,
-          worldStars: nextWorldStars,
-          difficultyLevel: nextDifficulty,
-        }),
-        recordAttemptLogInCloud(ctx.ownerId, {
-          parentUid: ctx.parentUid,
-          familyEmail: ctx.familyEmail,
-          studentId: ctx.studentId,
-          studentName: ctx.studentName,
-          territory: result.territory,
-          bnccCode: result.bnccCode,
-          score: result.score,
-          totalQuestions: result.totalQuestions,
-          starsEarned: result.starsEarned,
-          difficulty: activeStudent.difficultyLevel,
-          missedTopics: result.missedTopics,
-        }),
-      ]);
+      await recordAttemptLogInCloud(ctx.ownerId, {
+        parentUid: ctx.parentUid,
+        familyEmail: ctx.familyEmail,
+        studentId: ctx.studentId,
+        studentName: ctx.studentName,
+        territory: result.territory,
+        bnccCode: result.bnccCode,
+        score: result.score,
+        totalQuestions: result.totalQuestions,
+        starsEarned: result.starsEarned,
+        difficulty: activeStudent.difficultyLevel,
+        missedTopics: result.missedTopics,
+      });
+      await updateStudentInCloud(ctx.studentId, {
+        stars: activeStudent.stars + result.starsEarned,
+        totalStarsEarned: activeStudent.totalStarsEarned + result.starsEarned,
+        badges: nextBadges,
+        worldStars: nextWorldStars,
+        difficultyLevel: nextDifficulty,
+      });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Erro ao salvar progresso da missão.');
     }
@@ -1258,7 +1345,7 @@ export function App() {
     if (!user || !isTeacherAccount) {
       throw new Error('Apenas contas docentes autorizadas podem editar planejamentos.');
     }
-    await updatePedagogicalPlanInCloud(planId, input);
+    await updatePedagogicalPlanInCloud(user.uid, planId, input);
   };
 
   const handleDeletePedagogicalPlan = async (planId: string) => {
@@ -1266,6 +1353,63 @@ export function App() {
       throw new Error('Apenas contas docentes autorizadas podem excluir planejamentos.');
     }
     await deletePedagogicalPlanInCloud(planId);
+  };
+
+  const handleUploadPlanAttachment = async (payload: PlanAttachmentUploadPayload) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem enviar documentos.');
+    }
+    await createPlanAttachmentInCloud(user.uid, payload);
+  };
+
+  const handleReplacePlanAttachmentFile = async (
+    attachment: PedagogicalPlanAttachment,
+    input: { fileName: string; mimeType: string; sizeBytes: number; chunks: string[] }
+  ) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem atualizar arquivos.');
+    }
+    await replacePlanAttachmentFileInCloud(user.uid, attachment, input);
+  };
+
+  const handleUpdatePlanAttachmentSharing = async (
+    attachment: PedagogicalPlanAttachment,
+    input: { visibleToParents: boolean; familyGuidance: string }
+  ) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem alterar compartilhamento.');
+    }
+    await updatePlanAttachmentSharingInCloud(user.uid, attachment, input);
+  };
+
+  const handleDeletePlanAttachment = async (attachment: PedagogicalPlanAttachment) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem excluir arquivos.');
+    }
+    await deletePlanAttachmentInCloud(attachment);
+  };
+
+  const handleLoadTeacherAttachmentChunks = (attachmentId: string, expectedChunks: number) =>
+    loadPlanAttachmentChunksFromCloud('pedagogicalPlanFileChunks', attachmentId, expectedChunks);
+
+  const handleLoadSharedAttachmentChunks = (attachmentId: string, expectedChunks: number) =>
+    loadPlanAttachmentChunksFromCloud('sharedParentFileChunks', attachmentId, expectedChunks);
+
+  const handleSaveReleaseDoc = async (nextDoc: TeacherReleaseSettingsDoc) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem liberar ou bloquear bimestres.');
+    }
+    await saveTeacherReleaseSettingsInCloud(nextDoc);
+  };
+
+  // Etapa 4: Parental Gate — guards leaving Child Area for Parent Area, settings, subscription, or logout.
+  // Never shown for teachers or when moving from Parent Area back to Child Area.
+  const requestAdultAction = (actionLabel: string, onConfirm: () => void) => {
+    if (isTeacherAccount || view === 'familia') {
+      onConfirm();
+      return;
+    }
+    setParentalGatePending({ actionLabel, onConfirm });
   };
 
   const handleSaveSurvey = async (input: {
@@ -1536,9 +1680,55 @@ export function App() {
   const avatar = MARKET_ITEMS.find((i) => i.id === activeStudent.avatarId) || MARKET_ITEMS[0];
 
   const isAdultPanelView = view === 'professor' || view === 'impressas' || view === 'familia';
+  const isChildSubScreen =
+    view === 'missao' ||
+    view === 'fonico' ||
+    view === 'caderno' ||
+    view === 'fluencia' ||
+    view === 'diagnostico' ||
+    view === 'mercadinho';
+  const isActiveChildActivity =
+    view === 'missao' || view === 'fluencia' || view === 'diagnostico';
+
+  const currentScreenTitle =
+    view === 'professor'
+      ? teacherTab === 'planejamento'
+        ? 'Planejamento BNCC'
+        : teacherTab === 'bimestres'
+          ? 'Liberação Bimestral'
+          : teacherTab === 'bancos'
+            ? 'Bancos de Palavras'
+            : teacherTab === 'fluencia'
+              ? 'Fluência & 60 PPM'
+              : teacherTab === 'sondagem'
+                ? 'Diagnóstico BNCC'
+                : teacherTab === 'saeb'
+                  ? 'Mapa SAEB/CNCA'
+                  : teacherTab === 'voz'
+                    ? 'Voz & Equipe'
+                    : 'Painel Docente'
+      : view === 'impressas'
+        ? 'Fichas A4'
+        : view === 'familia'
+          ? familyTab === 'acompanhamento'
+            ? 'Acompanhamento Escolar'
+            : 'Área dos Pais'
+          : view === 'fonico'
+            ? 'Quadro Fônico'
+            : view === 'caderno'
+              ? 'Caderno de Leitura'
+              : view === 'fluencia'
+                ? 'Fluência 60 PPM'
+                : view === 'diagnostico'
+                  ? 'Ditado Mágico'
+                  : view === 'mercadinho'
+                    ? 'Mercadinho'
+                    : view === 'missao'
+                      ? 'Missão em Andamento'
+                      : 'Trilha do 1º Ano';
 
   const rootClasses = [
-    'min-h-screen pb-24 lg:pb-10 transition-colors',
+    'app-shell-root transition-colors',
     isAdultPanelView ? 'bg-slate-50' : 'bg-[#FFFBF2]',
     activeStudent.inclusiveSettings.uppercaseOnly ? 'inclusive-uppercase' : '',
     activeStudent.inclusiveSettings.highContrast ? 'inclusive-contrast' : '',
@@ -1546,34 +1736,197 @@ export function App() {
     .filter(Boolean)
     .join(' ');
 
-  const studentNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
-    { id: 'mapa', label: 'Mapa', icon: Compass },
-    { id: 'fonico', label: 'Sons', icon: AudioLines },
-    { id: 'caderno', label: 'Caderno', icon: BookOpen },
-    { id: 'fluencia', label: '60 PPM', icon: Timer },
-    { id: 'familia', label: 'Pais', icon: Heart },
-  ];
+  const openParentView = (targetTab: 'resumo' | 'acompanhamento' = 'resumo') => {
+    requestAdultAction(
+      targetTab === 'acompanhamento' ? 'Acompanhamento Escolar' : 'Área dos Pais',
+      () => {
+        setFamilyTab(targetTab);
+        setView('familia');
+      }
+    );
+  };
 
-  const desktopStudentNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
-    { id: 'mapa', label: 'Mapa', icon: Compass },
-    { id: 'fonico', label: 'Sons', icon: AudioLines },
-    { id: 'caderno', label: 'Caderno', icon: BookOpen },
-    { id: 'fluencia', label: '60 PPM', icon: Timer },
-    { id: 'diagnostico', label: 'Ditado', icon: ClipboardCheck },
-    { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
-    { id: 'familia', label: 'Pais', icon: Heart },
-  ];
+  const openTeacherSection = (tabId: TeacherTabId) => {
+    setAreaMode('educador');
+    setTeacherTab(tabId);
+    setView('professor');
+  };
 
-  const educatorNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
-    { id: 'professor', label: 'Painel Docente', icon: GraduationCap },
-    { id: 'impressas', label: 'Fichas A4', icon: Printer },
-    { id: 'mapa', label: 'Visão Aluno', icon: Eye },
-  ];
+  const mobileDrawerItems: MobileDrawerItem[] =
+    isTeacherAccount && areaMode === 'educador'
+      ? [
+          {
+            id: 'turma',
+            label: 'Turma & Intervenções',
+            description: 'Alunos, fases e agrupamentos',
+            icon: BarChart3,
+            active: view === 'professor' && teacherTab === 'turma',
+            onSelect: () => openTeacherSection('turma'),
+          },
+          {
+            id: 'planejamento',
+            label: 'Planejamento BNCC',
+            description: 'Anual, bimestral, semanal e arquivos',
+            icon: CalendarRange,
+            badge: String(pedagogicalPlans.length + planAttachments.length),
+            active: view === 'professor' && teacherTab === 'planejamento',
+            onSelect: () => openTeacherSection('planejamento'),
+          },
+          {
+            id: 'bimestres',
+            label: 'Liberação Bimestral',
+            description: 'Liberar ou bloquear fases por turma',
+            icon: LockOpen,
+            active: view === 'professor' && teacherTab === 'bimestres',
+            onSelect: () => openTeacherSection('bimestres'),
+          },
+          {
+            id: 'bancos',
+            label: 'Bancos de Palavras',
+            description: 'Criar e gerenciar listas de leitura',
+            icon: BookMarked,
+            badge: String(readingBanks.length),
+            active: view === 'professor' && teacherTab === 'bancos',
+            onSelect: () => openTeacherSection('bancos'),
+          },
+          {
+            id: 'fluencia',
+            label: 'Fluência & 60 PPM',
+            description: 'Ouvir áudios e aplicar teste 60 PPM',
+            icon: Headphones,
+            active: view === 'professor' && teacherTab === 'fluencia',
+            onSelect: () => openTeacherSection('fluencia'),
+          },
+          {
+            id: 'sondagem',
+            label: 'Diagnóstico BNCC',
+            description: 'Validar ditados e evolução anual',
+            icon: ClipboardCheck,
+            active: view === 'professor' && teacherTab === 'sondagem',
+            onSelect: () => openTeacherSection('sondagem'),
+          },
+          {
+            id: 'saeb',
+            label: 'Mapa SAEB / CNCA',
+            description: 'Descritores H01–H11',
+            icon: FileSpreadsheet,
+            active: view === 'professor' && teacherTab === 'saeb',
+            onSelect: () => openTeacherSection('saeb'),
+          },
+          {
+            id: 'voz',
+            label: 'Estúdio de Voz & Equipe',
+            description: 'Gravar voz real e status TTS',
+            icon: Mic,
+            active: view === 'professor' && teacherTab === 'voz',
+            onSelect: () => openTeacherSection('voz'),
+          },
+          {
+            id: 'impressas',
+            label: 'Fichas Impressas A4',
+            description: 'Boletim e fichas para imprimir',
+            icon: Printer,
+            active: view === 'impressas',
+            onSelect: () => {
+              setAreaMode('educador');
+              setView('impressas');
+            },
+          },
+          {
+            id: 'aluno_preview',
+            label: 'Visualizar como Aluno',
+            description: 'Testar trilha e atividades',
+            icon: Eye,
+            onSelect: () => switchAreaMode('estudante'),
+          },
+        ]
+      : [
+          {
+            id: 'resumo',
+            label: 'Conquistas & Plano',
+            description: 'Estrelas, recados e teste de 7 dias',
+            icon: Heart,
+            active: view === 'familia' && familyTab === 'resumo',
+            onSelect: () => openParentView('resumo'),
+          },
+          {
+            id: 'acompanhamento',
+            label: 'Acompanhamento Escolar',
+            description: 'Planejamento compartilhado pela profª',
+            icon: School,
+            badge:
+              sharedParentPlans.length + sharedParentAttachments.length > 0
+                ? String(sharedParentPlans.length + sharedParentAttachments.length)
+                : undefined,
+            active: view === 'familia' && familyTab === 'acompanhamento',
+            onSelect: () => openParentView('acompanhamento'),
+          },
+          {
+            id: 'diagnostico_menu',
+            label: 'Ditado Mágico',
+            description: 'Sondagem ilustrada BNCC',
+            icon: ClipboardCheck,
+            active: view === 'diagnostico',
+            onSelect: () => setView('diagnostico'),
+          },
+          {
+            id: 'mercadinho_menu',
+            label: 'Mercadinho de Estrelas',
+            description: `${activeStudent.stars} ⭐ disponíveis`,
+            icon: ShoppingBag,
+            active: view === 'mercadinho',
+            onSelect: () => setView('mercadinho'),
+          },
+          {
+            id: 'inclusao_menu',
+            label: 'Voz & Acessibilidade',
+            description: 'Letra bastão, voz pausada e modo calmo',
+            icon: Accessibility,
+            active: showInclusiveBar,
+            onSelect: () =>
+              requestAdultAction('Configurações de Voz e Acessibilidade', () =>
+                setShowInclusiveBar((v) => !v)
+              ),
+          },
+        ];
 
-  const activeNavItems =
-    isTeacherAccount && areaMode === 'educador' ? educatorNavItems : studentNavItems;
-  const activeDesktopNavItems =
-    isTeacherAccount && areaMode === 'educador' ? educatorNavItems : desktopStudentNavItems;
+  // Etapa 3: Helper to render playful locked card when a linked classroom student hits a locked route
+  const renderLockedActivityCard = (activityLabel: string) => (
+    <section className="mx-auto max-w-xl rounded-[2rem] border-2 border-dashed border-amber-300 bg-white p-7 text-center shadow-sm">
+      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-amber-100 text-4xl shadow-inner">
+        🧰🔒
+      </div>
+      <h2 className="mt-4 font-display text-2xl font-bold uppercase text-amber-950">
+        A PROFESSORA AINDA VAI ABRIR ESTA FASE!
+      </h2>
+      <p className="mt-2 text-sm font-bold text-slate-600">
+        {activityLabel} ainda está fechadinha para a turma <strong>{activeStudent.turma}</strong>.
+        Assim que a professora liberar no painel, ela abre automaticamente aqui!
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => setView('mapa')}
+          className="btn-playful inline-flex items-center gap-2 rounded-2xl bg-amber-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-amber-600"
+        >
+          <Compass className="h-5 w-5" />
+          Voltar para o Mapa
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('fonico')}
+          className="btn-playful inline-flex items-center gap-2 rounded-2xl border-2 border-teal-300 bg-teal-50 px-5 py-3 text-sm font-extrabold text-teal-900 hover:bg-teal-100"
+        >
+          <AudioLines className="h-5 w-5" />
+          Quadro dos Sons
+        </button>
+      </div>
+    </section>
+  );
+
+  const hasAnyNotebookReleased = [1, 2, 3, 4].some((b) => checkActivityReleased(`notebook:${b}`));
+  const hasAnyFluencyReleased = [1, 2, 3, 4].some((b) => checkActivityReleased(`fluency:${b}`));
+  const hasAnyDiagnosticReleased = [1, 2, 3, 4].some((b) => checkActivityReleased(`diagnostic:${b}`));
 
   return (
     <div className={rootClasses}>
@@ -1593,6 +1946,27 @@ export function App() {
         />
       )}
 
+      {/* Etapa 4: Parental Gate Modal (Child Area -> Parent Area / Settings / Subscription / Logout) */}
+      {parentalGatePending && (
+        <ParentalGateModal
+          actionLabel={parentalGatePending.actionLabel}
+          onUnlock={() => {
+            const action = parentalGatePending.onConfirm;
+            setParentalGatePending(null);
+            action();
+          }}
+          onCancel={() => setParentalGatePending(null)}
+        />
+      )}
+
+      {/* Etapa 4: Mobile / Tablet "Mais" Bottom Sheet Drawer */}
+      <MobileMoreDrawer
+        open={mobileMoreOpen}
+        title={isTeacherAccount && areaMode === 'educador' ? 'Seções da Professora' : 'Mais Opções'}
+        items={mobileDrawerItems}
+        onClose={() => setMobileMoreOpen(false)}
+      />
+
       {/* Mandatory Child Identification Onboarding Modal for first-time Parent logins */}
       {needsChildOnboarding && user && (
         <ChildOnboardingModal
@@ -1606,7 +1980,7 @@ export function App() {
         />
       )}
 
-      {/* Top Header — Distinct playful shell for Child Area vs crisp structured shell for Parent/Teacher Panels */}
+      {/* Adaptive Sticky Header: Slim Web App Header (<1024px) + Full Site Top Navbar (>=1024px) */}
       <header
         className={`no-print sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
           isAdultPanelView
@@ -1614,9 +1988,20 @@ export function App() {
             : 'border-amber-200/90 bg-[#FFFBF2]/95'
         }`}
       >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-4">
-          {/* Brand + Authenticated Role Badge or Teacher Preview Switcher */}
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+          {/* Left: Mobile Back Button (on sub-screens) + Brand / Current Screen Title */}
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            {(isChildSubScreen || view === 'impressas') && (
+              <button
+                type="button"
+                onClick={() => setView(view === 'impressas' ? 'professor' : 'mapa')}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-white text-slate-700 shadow-2xs active:scale-95 lg:hidden"
+                aria-label="Voltar"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -1626,12 +2011,13 @@ export function App() {
                   setView('mapa');
                 }
               }}
-              className="flex shrink-0 items-center gap-2 text-left"
+              className="flex min-w-0 items-center gap-2 text-left"
             >
-              <img src="/icon.svg" alt="AlfaMundo" className="h-9 w-9 rounded-xl shadow-xs" />
-              <div>
-                <h1 className="font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">
-                  AlfaMundo
+              <img src="/icon.svg" alt="AlfaMundo" className="h-9 w-9 shrink-0 rounded-xl shadow-xs" />
+              <div className="min-w-0">
+                <h1 className="truncate font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">
+                  <span className="lg:hidden">{currentScreenTitle}</span>
+                  <span className="hidden lg:inline">AlfaMundo</span>
                 </h1>
                 <p className="hidden text-[10px] font-bold text-amber-800 sm:block">
                   {isAdultPanelView
@@ -1643,80 +2029,187 @@ export function App() {
               </div>
             </button>
 
-            {/* STRICT ROLE SEPARATION: Only authorized Teacher accounts can switch between Educator Panel and Classroom Student Preview */}
-            {isTeacherAccount ? (
-              <div className="inline-flex shrink-0 rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs">
+            {/* STRICT ROLE SEPARATION: Only authorized Teacher accounts can switch between Educator Panel and Student Preview */}
+            {isTeacherAccount && (
+              <div className="hidden shrink-0 rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs sm:inline-flex">
                 <button
                   type="button"
                   onClick={() => switchAreaMode('educador')}
-                  className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 ${
+                  className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition ${
                     areaMode === 'educador'
                       ? 'bg-slate-900 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  👩‍🏫 <span className="hidden xs:inline sm:inline">Educador</span>
+                  👩‍🏫 Educador
                 </button>
                 <button
                   type="button"
                   onClick={() => switchAreaMode('estudante')}
-                  className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 ${
+                  className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition ${
                     areaMode === 'estudante'
                       ? 'bg-amber-500 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  👁️ <span className="sm:inline">Aluno</span>
+                  👁️ Aluno
                 </button>
               </div>
-            ) : user ? (
-              <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 sm:inline-flex">
-                {isAdultPanelView ? '👨‍👩‍👧 Painel dos Pais' : '🎒 Área da Criança'}
-                {accountProfile?.linkedTeacherId ? ' • Turma Conectada' : ''}
-              </span>
-            ) : null}
+            )}
           </div>
 
-          {/* Desktop Navigation scoped strictly to current role */}
+          {/* DESKTOP (>=1024px) Top Navigation Bar — Completely replaces Bottom Nav on Desktop */}
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Navegação principal">
-            {activeDesktopNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = view === item.id || (view === 'missao' && item.id === 'mapa');
-              return (
+            {isTeacherAccount && areaMode === 'educador' ? (
+              <>
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => {
-                    if (isTeacherAccount && item.id === 'mapa') {
-                      setAreaMode('estudante');
-                    }
-                    setView(item.id);
-                  }}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
-                    active
-                      ? isTeacherAccount && areaMode === 'educador'
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : item.id === 'familia'
-                          ? 'bg-slate-800 text-white shadow-xs'
-                          : 'bg-amber-500 text-white shadow-xs'
-                      : 'text-slate-700 hover:bg-amber-100/70'
+                  onClick={() => openTeacherSection('turma')}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                    view === 'professor' && teacherTab === 'turma'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
+                  <GraduationCap className="h-4 w-4" />
+                  Turma
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => openTeacherSection('planejamento')}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                    view === 'professor' && teacherTab === 'planejamento'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <CalendarRange className="h-4 w-4" />
+                  Planejamento
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openTeacherSection('bimestres')}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                    view === 'professor' && teacherTab === 'bimestres'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <LockOpen className="h-4 w-4" />
+                  Bimestres
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAreaMode('educador');
+                    setView('impressas');
+                  }}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                    view === 'impressas'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Printer className="h-4 w-4" />
+                  Fichas A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchAreaMode('estudante')}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold text-amber-800 hover:bg-amber-100/70"
+                >
+                  <Eye className="h-4 w-4" />
+                  Visão Aluno
+                </button>
+              </>
+            ) : (
+              <>
+                {(
+                  [
+                    { id: 'mapa', label: 'Mapa', icon: Compass },
+                    { id: 'fonico', label: 'Sons', icon: AudioLines },
+                    { id: 'caderno', label: 'Caderno', icon: BookOpen },
+                    { id: 'fluencia', label: '60 PPM', icon: Timer },
+                    { id: 'diagnostico', label: 'Ditado', icon: ClipboardCheck },
+                    { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = view === item.id || (view === 'missao' && item.id === 'mapa');
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setView(item.id)}
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                        active
+                          ? 'bg-amber-500 text-white shadow-xs'
+                          : 'text-slate-700 hover:bg-amber-100/70'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {item.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => openParentView('resumo')}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                    view === 'familia' && familyTab === 'resumo'
+                      ? 'bg-slate-800 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Heart className="h-4 w-4" />
+                  Pais
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openParentView('acompanhamento')}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                    view === 'familia' && familyTab === 'acompanhamento'
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'text-indigo-800 hover:bg-indigo-50'
+                  }`}
+                >
+                  <School className="h-4 w-4" />
+                  Escolar
+                </button>
+              </>
+            )}
           </nav>
 
-          {/* Right actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Right actions: Reactive Speech Pill + Student Picker + Stars + Settings (Parental Gated) + Auth */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Etapa 5: Clear reactive audio feedback (Carregando / Falando / Parar) */}
+            {speechState.phase !== 'idle' && (
+              <button
+                type="button"
+                onClick={() => stopSpeaking()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-sky-600 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-sky-700"
+                title="Parar leitura em voz alta"
+              >
+                {speechState.phase === 'loading' ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span className="hidden sm:inline">Carregando voz...</span>
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-3 w-3 fill-white" />
+                    <span>Parar voz</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {user && cloudStudents.length > 1 && (
               <select
                 value={activeStudent.id}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
                 aria-label="Selecionar estudante"
-                className="hidden max-w-36 rounded-xl border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-800 sm:block"
+                className="hidden max-w-32 rounded-xl border border-amber-300 bg-white px-2 py-1.5 text-xs font-extrabold text-slate-800 xl:block"
               >
                 {cloudStudents.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -1734,8 +2227,12 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setShowInclusiveBar((v) => !v)}
-              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
+              onClick={() =>
+                requestAdultAction('Configurações de Voz e Acessibilidade', () =>
+                  setShowInclusiveBar((v) => !v)
+                )
+              }
+              className={`hidden min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition sm:inline-flex ${
                 showInclusiveBar
                   ? 'border-sky-500 bg-sky-500 text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -1750,7 +2247,11 @@ export function App() {
               (user ? (
                 <button
                   type="button"
-                  onClick={() => void signOutUser()}
+                  onClick={() =>
+                    requestAdultAction('Sair da Conta', () => {
+                      void signOutUser();
+                    })
+                  }
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
                   title={`Conectado como ${user.email || user.displayName}`}
                 >
@@ -1758,20 +2259,17 @@ export function App() {
                   <span className="hidden sm:inline">Sair</span>
                 </button>
               ) : (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortalNotice(null);
-                      setShowLoginPortal(true);
-                    }}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
-                  >
-                    <LogIn className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Entrar (Aluno / Profª)</span>
-                    <span className="sm:hidden">Entrar</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPortalNotice(null);
+                    setShowLoginPortal(true);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Entrar</span>
+                </button>
               ))}
           </div>
         </div>
@@ -1885,7 +2383,7 @@ export function App() {
                     type="button"
                     onClick={() =>
                       speakAsTeacher(
-                        'Olá! Vamos brincar com os sons das letras e sílabas sem pressa.',
+                        'BOLA, CASA, RÃ, MAÇÃ E SOL! Vamos brincar com os sons das letras sem pressa.',
                         { slow: activeStudent.inclusiveSettings.slowSpeech }
                       )
                     }
@@ -1900,16 +2398,16 @@ export function App() {
         )}
       </header>
 
-      {/* Main Content */}
+      {/* Main Content — Comfortable centered container on Desktop, edge-safe on Mobile/Tablet */}
       <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
         {/* Compact mobile student picker when multiple students exist */}
         {user && cloudStudents.length > 1 && (
-          <div className="no-print flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 sm:hidden">
+          <div className="no-print flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 xl:hidden">
             <span>👧 Estudante ativo:</span>
             <select
               value={activeStudent.id}
               onChange={(e) => setSelectedStudentId(e.target.value)}
-              aria-label="Selecionar estudante no celular"
+              aria-label="Selecionar estudante"
               className="max-w-44 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-slate-900"
             >
               {cloudStudents.map((st) => (
@@ -1945,24 +2443,6 @@ export function App() {
                 👩‍🏫 Login Professor(a)
               </button>
             </div>
-          </div>
-        )}
-
-        {installPrompt && (
-          <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
-            <span>Instale o AlfaMundo na tela inicial do celular ou tablet para abrir como aplicativo!</span>
-            <button
-              type="button"
-              onClick={async () => {
-                await installPrompt.prompt();
-                await installPrompt.userChoice;
-                setInstallPrompt(null);
-              }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-1.5 font-extrabold text-white hover:bg-amber-600"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Instalar App
-            </button>
           </div>
         )}
 
@@ -2041,7 +2521,7 @@ export function App() {
             </div>
             <button
               type="button"
-              onClick={() => setView('familia')}
+              onClick={() => openParentView('resumo')}
               className="rounded-xl bg-white px-3 py-1 text-[11px] font-extrabold text-emerald-800 shadow-2xs hover:bg-emerald-100"
             >
               Ver plano & testes
@@ -2067,10 +2547,14 @@ export function App() {
                 selectedBimester={selectedBimester}
                 letterStyle={letterStyle}
                 showReadingGuides={showReadingGuides}
+                releaseEnforced={isClassroomLinkedStudent}
+                lockedVisibility={effectiveReleaseConfig.lockedVisibility}
+                isActivityReleased={checkActivityReleased}
                 onChangeLetterStyle={handleChangeLetterStyle}
                 onToggleReadingGuides={handleToggleReadingGuides}
                 onSelectBimester={setSelectedBimester}
                 onStartMission={(territory) => {
+                  if (!checkActivityReleased(`territory:${territory}`)) return;
                   setActiveTerritory(territory);
                   setView('missao');
                 }}
@@ -2096,70 +2580,82 @@ export function App() {
               />
             )}
 
-            {view === 'missao' && (
-              <MissionPlayer
-                territory={activeTerritory}
-                bimesterFilter={selectedBimester}
-                student={activeStudent}
-                recentLogs={effectiveLogs.filter((l) => l.studentId === activeStudent.id)}
-                voiceClips={voiceClips}
-                letterStyle={letterStyle}
-                showReadingGuides={showReadingGuides}
-                onChangeLetterStyle={handleChangeLetterStyle}
-                onToggleReadingGuides={handleToggleReadingGuides}
-                onCompleteMission={handleCompleteMission}
-                onExit={() => setView('mapa')}
-              />
-            )}
+            {view === 'missao' &&
+              (checkActivityReleased(`territory:${activeTerritory}`) ? (
+                <MissionPlayer
+                  territory={activeTerritory}
+                  bimesterFilter={selectedBimester}
+                  student={activeStudent}
+                  recentLogs={effectiveLogs.filter((l) => l.studentId === activeStudent.id)}
+                  voiceClips={voiceClips}
+                  letterStyle={letterStyle}
+                  showReadingGuides={showReadingGuides}
+                  onChangeLetterStyle={handleChangeLetterStyle}
+                  onToggleReadingGuides={handleToggleReadingGuides}
+                  onCompleteMission={handleCompleteMission}
+                  onExit={() => setView('mapa')}
+                />
+              ) : (
+                renderLockedActivityCard('Esta missão da trilha')
+              ))}
 
-            {view === 'caderno' && (
-              <ReadingNotebook
-                student={activeStudent}
-                todayKey={todayKey}
-                todayEntry={todayReadingEntry}
-                allEntries={effectiveReading}
-                fluencyRecords={effectiveFluency}
-                voiceClips={voiceClips}
-                currentUserUid={user?.uid}
-                letterStyle={letterStyle}
-                showReadingGuides={showReadingGuides}
-                onChangeLetterStyle={handleChangeLetterStyle}
-                onToggleReadingGuides={handleToggleReadingGuides}
-                onToggleWord={handleToggleReadingWord}
-                onSaveFluencyRecording={handleSaveFluencyRecording}
-                onDeleteFluencyRecording={handleDeleteFluency}
-                onOpenTimedFluency={() => setView('fluencia')}
-              />
-            )}
+            {view === 'caderno' &&
+              (hasAnyNotebookReleased ? (
+                <ReadingNotebook
+                  student={activeStudent}
+                  todayKey={todayKey}
+                  todayEntry={todayReadingEntry}
+                  allEntries={effectiveReading}
+                  fluencyRecords={effectiveFluency}
+                  voiceClips={voiceClips}
+                  currentUserUid={user?.uid}
+                  letterStyle={letterStyle}
+                  showReadingGuides={showReadingGuides}
+                  onChangeLetterStyle={handleChangeLetterStyle}
+                  onToggleReadingGuides={handleToggleReadingGuides}
+                  onToggleWord={handleToggleReadingWord}
+                  onSaveFluencyRecording={handleSaveFluencyRecording}
+                  onDeleteFluencyRecording={handleDeleteFluency}
+                  onOpenTimedFluency={() => setView('fluencia')}
+                />
+              ) : (
+                renderLockedActivityCard('O Caderno de Leitura')
+              ))}
 
-            {view === 'fluencia' && (
-              <TimedFluencyTest
-                student={activeStudent}
-                readingBanks={readingBanks}
-                voiceClips={voiceClips}
-                timedTests={effectiveTimedTests}
-                currentUserUid={user?.uid}
-                letterStyle={letterStyle}
-                showReadingGuides={showReadingGuides}
-                onChangeLetterStyle={handleChangeLetterStyle}
-                onToggleReadingGuides={handleToggleReadingGuides}
-                onSaveTimedTest={handleSaveTimedFluencyTest}
-                onDeleteTimedTest={handleDeleteTimedFluencyTest}
-              />
-            )}
+            {view === 'fluencia' &&
+              (hasAnyFluencyReleased && studentReadingBanks.length > 0 ? (
+                <TimedFluencyTest
+                  student={activeStudent}
+                  readingBanks={studentReadingBanks}
+                  voiceClips={voiceClips}
+                  timedTests={effectiveTimedTests}
+                  currentUserUid={user?.uid}
+                  letterStyle={letterStyle}
+                  showReadingGuides={showReadingGuides}
+                  onChangeLetterStyle={handleChangeLetterStyle}
+                  onToggleReadingGuides={handleToggleReadingGuides}
+                  onSaveTimedTest={handleSaveTimedFluencyTest}
+                  onDeleteTimedTest={handleDeleteTimedFluencyTest}
+                />
+              ) : (
+                renderLockedActivityCard('O Desafio de Fluência 60 PPM')
+              ))}
 
-            {view === 'diagnostico' && (
-              <InteractiveDiagnostic
-                student={activeStudent}
-                voiceClips={voiceClips}
-                sessions={effectiveDiagnosticSessions}
-                currentUserUid={user?.uid}
-                isTeacherMode={isTeacherAccount}
-                onSaveSession={handleSaveDiagnosticSession}
-                onDeleteSession={handleDeleteDiagnosticSession}
-                onExit={() => setView('mapa')}
-              />
-            )}
+            {view === 'diagnostico' &&
+              (hasAnyDiagnosticReleased ? (
+                <InteractiveDiagnostic
+                  student={activeStudent}
+                  voiceClips={voiceClips}
+                  sessions={effectiveDiagnosticSessions}
+                  currentUserUid={user?.uid}
+                  isTeacherMode={isTeacherAccount}
+                  onSaveSession={handleSaveDiagnosticSession}
+                  onDeleteSession={handleDeleteDiagnosticSession}
+                  onExit={() => setView('mapa')}
+                />
+              ) : (
+                renderLockedActivityCard('O Ditado Mágico Diagnóstico')
+              ))}
 
             {view === 'mercadinho' && (
               <LetterMarket
@@ -2173,13 +2669,20 @@ export function App() {
                 student={activeStudent}
                 parentEmail={user?.email}
                 emailVerified={Boolean(user?.emailVerified)}
+                isLinkedToTeacher={Boolean(accountProfile?.linkedTeacherId)}
                 subscription={subscriptionEval}
                 isSignedIn={Boolean(user)}
+                bnccSkills={bnccSkills}
                 attemptLogs={effectiveLogs}
                 readingEntries={effectiveReading}
                 surveys={effectiveSurveys}
                 diagnosticSessions={effectiveDiagnosticSessions}
                 fluencyRecords={effectiveFluency}
+                sharedPlans={sharedParentPlans}
+                sharedAttachments={sharedParentAttachments}
+                controlledTab={familyTab}
+                onChangeTab={setFamilyTab}
+                onLoadSharedAttachmentChunks={handleLoadSharedAttachmentChunks}
                 onSimulateSubscription={handleSimulateSubscription}
                 onResendVerification={resendVerificationEmail}
                 onOpenMapa={() => setView('mapa')}
@@ -2206,6 +2709,11 @@ export function App() {
             fluencyTimedTests={effectiveTimedTests}
             diagnosticSessions={effectiveDiagnosticSessions}
             pedagogicalPlans={pedagogicalPlans}
+            planAttachments={planAttachments}
+            releaseDoc={releaseDoc}
+            neuralTtsStatus={neuralTtsStatus}
+            controlledTab={teacherTab}
+            onChangeTab={setTeacherTab}
             letterStyle={letterStyle}
             showReadingGuides={showReadingGuides}
             onChangeLetterStyle={handleChangeLetterStyle}
@@ -2240,6 +2748,12 @@ export function App() {
             onCreatePedagogicalPlan={handleCreatePedagogicalPlan}
             onUpdatePedagogicalPlan={handleUpdatePedagogicalPlan}
             onDeletePedagogicalPlan={handleDeletePedagogicalPlan}
+            onUploadPlanAttachment={handleUploadPlanAttachment}
+            onReplacePlanAttachmentFile={handleReplacePlanAttachmentFile}
+            onUpdatePlanAttachmentSharing={handleUpdatePlanAttachmentSharing}
+            onDeletePlanAttachment={handleDeletePlanAttachment}
+            onLoadPlanAttachmentChunks={handleLoadTeacherAttachmentChunks}
+            onSaveReleaseDoc={handleSaveReleaseDoc}
             onSaveVoiceClip={handleSaveVoiceClip}
             onDeleteVoiceClip={handleDeleteVoiceClip}
             onOpenPrintables={(preset) => {
@@ -2263,7 +2777,10 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile & Tablet Bottom Navigation with safe-area padding and large touch targets */}
+      {/* Etapa 4: PWA Install Banner — Strictly Mobile/Tablet (<1024px), hidden when installed or in active child activities */}
+      <PwaInstallBanner hiddenDuringActivity={isActiveChildActivity} />
+
+      {/* Etapa 4: Mobile & Tablet (<1024px) Bottom Navigation Bar with >=48px touch targets & "Mais" drawer */}
       <nav
         className={`no-print safe-bottom-nav fixed inset-x-0 bottom-0 z-30 border-t px-2 pt-1.5 shadow-lg backdrop-blur-md lg:hidden ${
           isAdultPanelView
@@ -2272,40 +2789,137 @@ export function App() {
         }`}
         aria-label="Navegação móvel"
       >
-        <div
-          className={`mx-auto grid max-w-2xl gap-1 ${
-            activeNavItems.length === 3 ? 'grid-cols-3' : 'grid-cols-5'
-          }`}
-        >
-          {activeNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = view === item.id || (view === 'missao' && item.id === 'mapa');
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (isTeacherAccount && item.id === 'mapa') {
-                    setAreaMode('estudante');
-                  }
-                  setView(item.id);
-                }}
-                className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
-                  active
-                    ? isTeacherAccount && areaMode === 'educador'
+        {isTeacherAccount && areaMode === 'educador' ? (
+          <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1">
+            {(
+              [
+                {
+                  id: 'turma',
+                  label: 'Turma',
+                  icon: GraduationCap,
+                  active: view === 'professor' && teacherTab === 'turma',
+                  onClick: () => openTeacherSection('turma'),
+                },
+                {
+                  id: 'planejamento',
+                  label: 'Planos',
+                  icon: CalendarRange,
+                  active: view === 'professor' && teacherTab === 'planejamento',
+                  onClick: () => openTeacherSection('planejamento'),
+                },
+                {
+                  id: 'bimestres',
+                  label: 'Bimestres',
+                  icon: LockOpen,
+                  active: view === 'professor' && teacherTab === 'bimestres',
+                  onClick: () => openTeacherSection('bimestres'),
+                },
+                {
+                  id: 'sondagem',
+                  label: 'Sondagem',
+                  icon: ClipboardCheck,
+                  active: view === 'professor' && teacherTab === 'sondagem',
+                  onClick: () => openTeacherSection('sondagem'),
+                },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
+                    item.active
                       ? 'bg-slate-900 text-white shadow-xs'
-                      : item.id === 'familia'
-                        ? 'bg-slate-800 text-white shadow-xs'
-                        : 'bg-amber-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-amber-100/60'
-                }`}
-              >
-                <Icon className="mb-0.5 h-5 w-5" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="mb-0.5 h-5 w-5" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen(true)}
+              className="flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold text-slate-600 transition hover:bg-slate-100 active:scale-95"
+            >
+              <MoreHorizontal className="mb-0.5 h-5 w-5" />
+              <span className="truncate">Mais</span>
+            </button>
+          </div>
+        ) : (
+          <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1">
+            {(
+              [
+                {
+                  id: 'mapa',
+                  label: 'Mapa',
+                  icon: Compass,
+                  active: view === 'mapa' || view === 'missao',
+                  onClick: () => setView('mapa'),
+                },
+                {
+                  id: 'fonico',
+                  label: 'Sons',
+                  icon: AudioLines,
+                  active: view === 'fonico',
+                  onClick: () => setView('fonico'),
+                },
+                {
+                  id: 'caderno',
+                  label: 'Caderno',
+                  icon: BookOpen,
+                  active: view === 'caderno',
+                  onClick: () => setView('caderno'),
+                },
+                {
+                  id: 'fluencia',
+                  label: '60 PPM',
+                  icon: Timer,
+                  active: view === 'fluencia',
+                  onClick: () => setView('fluencia'),
+                },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
+                    item.active
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-amber-100/60'
+                  }`}
+                >
+                  <Icon className="mb-0.5 h-5 w-5" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                if (view === 'familia') {
+                  setMobileMoreOpen(true);
+                } else {
+                  setMobileMoreOpen(true);
+                }
+              }}
+              className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
+                view === 'familia' || view === 'diagnostico' || view === 'mercadinho'
+                  ? 'bg-slate-800 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-amber-100/60'
+              }`}
+            >
+              <MoreHorizontal className="mb-0.5 h-5 w-5" />
+              <span className="truncate">{view === 'familia' ? 'Mais' : 'Pais/Mais'}</span>
+            </button>
+          </div>
+        )}
       </nav>
     </div>
   );

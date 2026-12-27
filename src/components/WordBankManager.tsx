@@ -212,8 +212,8 @@ export function WordBankManager({
   const handleAddSingleItem = () => {
     const trimmed = singleText.trim();
     if (!trimmed) return;
-    if (formItems.length >= 30) {
-      setNotice({ type: 'err', text: 'Cada banco suporta até 30 itens.' });
+    if (formItems.length >= 20) {
+      setNotice({ type: 'err', text: 'Cada banco suporta até 20 itens.' });
       return;
     }
     setFormItems((prev) => [...prev, makeItemFromText(trimmed, prev.length, singleSyllables)]);
@@ -233,9 +233,9 @@ export function WordBankManager({
     const cleaned = pieces.map((s) => s.trim()).filter(Boolean);
     if (cleaned.length === 0) return;
 
-    const remaining = Math.max(0, 30 - formItems.length);
+    const remaining = Math.max(0, 20 - formItems.length);
     if (remaining === 0) {
-      setNotice({ type: 'err', text: 'Este banco já atingiu o limite de 30 itens.' });
+      setNotice({ type: 'err', text: 'Este banco já atingiu o limite de 20 itens.' });
       return;
     }
 
@@ -661,7 +661,7 @@ export function WordBankManager({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-700">
-                  Itens neste banco ({formItems.length}/30)
+                  Itens neste banco ({formItems.length}/20)
                 </span>
                 {formItems.length > 0 && (
                   <button

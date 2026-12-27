@@ -1,31 +1,81 @@
+import { useEffect, useState } from 'react';
 import type { VoiceClip } from '../types/alfamundo';
 
-let currentAudio: HTMLAudioElement | null = null;
+// Reusable single HTMLAudioElement unlocked synchronously on user gesture for iOS Safari / Android Chrome
+let sharedAudioEl: HTMLAudioElement | null = null;
+let sharedAudioCtx: AudioContext | null = null;
+let audioUnlocked = false;
+let activeAbortController: AbortController | null = null;
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let speechQueueTimers: number[] = [];
 let speechSessionId = 0;
 
 const VOICE_PREF_KEY = 'alfamundo_preferred_voice_uri';
-const MAX_CLIENT_AUDIO_CACHE = 80;
+const MAX_CLIENT_AUDIO_CACHE = 100;
+const CLIENT_TTS_TIMEOUT_MS = 7000;
 
-// Bounded client-side LRU cache of synthesized neural TTS Blob URLs (eliminates repeated requests & latency)
+// Bounded client-side LRU cache of synthesized neural TTS Blob URLs (keyed by normalized text + speed)
 const clientTtsCache = new Map<string, string>();
 
 export interface NeuralTtsStatus {
   checked: boolean;
   neuralAvailable: boolean;
   provider: string;
+  voice?: string;
+  cachedItems?: number;
+  cacheHits?: number;
+  cacheMisses?: number;
+  lastError?: string | null;
+}
+
+export type SpeechPlaybackPhase = 'idle' | 'loading' | 'speaking';
+
+export interface SpeechRuntimeState {
+  phase: SpeechPlaybackPhase;
+  source: 'none' | 'teacher_clip' | 'neural_api' | 'browser_tts';
+  activePromptKey: string | null;
+}
+
+let speechRuntimeState: SpeechRuntimeState = {
+  phase: 'idle',
+  source: 'none',
+  activePromptKey: null,
+};
+const speechListeners = new Set<(state: SpeechRuntimeState) => void>();
+
+function emitSpeechState(next: SpeechRuntimeState): void {
+  speechRuntimeState = next;
+  speechListeners.forEach((fn) => fn(next));
+}
+
+export function getSpeechState(): SpeechRuntimeState {
+  return speechRuntimeState;
+}
+
+export function subscribeSpeechState(listener: (state: SpeechRuntimeState) => void): () => void {
+  speechListeners.add(listener);
+  listener(speechRuntimeState);
+  return () => {
+    speechListeners.delete(listener);
+  };
+}
+
+export function useSpeechState(): SpeechRuntimeState {
+  const [state, setState] = useState<SpeechRuntimeState>(speechRuntimeState);
+  useEffect(() => subscribeSpeechState(setState), []);
+  return state;
 }
 
 let neuralTtsStatus: NeuralTtsStatus = {
   checked: false,
   neuralAvailable: false,
   provider: 'browser_fallback',
+  voice: 'pt-BR (navegador)',
 };
 let neuralStatusPromise: Promise<NeuralTtsStatus> | null = null;
 
-// Natural accented pronunciation for isolated Brazilian Portuguese syllables
-// Prevents TTS engines from spelling acronyms (e.g. "SA" -> "S.A.") or reading state codes ("PA" -> "Pará", "MA" -> "Maranhão", "BA" -> "Bahia")
+// Natural accented pronunciation for isolated Brazilian Portuguese syllables & short uppercase tokens
+// Prevents TTS engines from spelling acronyms ("SA" -> "S.A.") or reading state codes ("PA" -> "Pará", "BA" -> "Bahia")
 const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   A: 'á',
   E: 'ê',
@@ -140,6 +190,16 @@ const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   SOL: 'sol',
   MAR: 'mar',
   FLOR: 'flor',
+  RÃ: 'rã',
+  PÃO: 'pão',
+  MÃE: 'mãe',
+  PÉ: 'pé',
+  BOI: 'boi',
+  CÃO: 'cão',
+  CHÁ: 'chá',
+  NÓ: 'nó',
+  LUZ: 'luz',
+  MEL: 'mel',
 };
 
 function scoreVoiceQuality(voice: SpeechSynthesisVoice): number {
@@ -148,7 +208,7 @@ function scoreVoiceQuality(voice: SpeechSynthesisVoice): number {
 
   let score = 0;
 
-  if (lang === 'pt-br') score += 100;
+  if (lang === 'pt-br') score += 110;
   else if (lang.startsWith('pt')) score += 45;
   else return -1000;
 
@@ -180,6 +240,29 @@ function refreshVoices(): SpeechSynthesisVoice[] {
   return cachedVoices;
 }
 
+/**
+ * Waits briefly (up to ~350ms) for async browser `voiceschanged` if voices are still empty on initial load,
+ * ensuring we select a real pt-BR natural voice instead of a robotic default or English voice.
+ */
+function ensureVoicesLoaded(timeoutMs = 350): Promise<SpeechSynthesisVoice[]> {
+  const existing = refreshVoices();
+  if (existing.length > 0 || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return Promise.resolve(existing);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.speechSynthesis.removeEventListener?.('voiceschanged', onVoicesChanged);
+      resolve(refreshVoices());
+    };
+    const onVoicesChanged = () => finish();
+    window.speechSynthesis.addEventListener?.('voiceschanged', onVoicesChanged);
+    window.setTimeout(finish, timeoutMs);
+  });
+}
+
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   refreshVoices();
   window.speechSynthesis.addEventListener?.('voiceschanged', () => {
@@ -187,23 +270,90 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   });
 }
 
+function getSharedAudioElement(): HTMLAudioElement {
+  if (!sharedAudioEl) {
+    sharedAudioEl = new Audio();
+    sharedAudioEl.preload = 'auto';
+  }
+  return sharedAudioEl;
+}
+
+/**
+ * Synchronously unlocks Web Audio & HTMLAudioElement inside the user's tap gesture
+ * so iOS Safari & Android Chrome allow subsequent async neural TTS playback without NotAllowedError.
+ */
+export function unlockAudioForMobile(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+        sharedAudioCtx = new AudioCtx();
+      }
+      if (sharedAudioCtx.state === 'suspended') {
+        void sharedAudioCtx.resume().catch(() => undefined);
+      }
+    }
+    if (!audioUnlocked) {
+      const el = getSharedAudioElement();
+      // Silent 1-sample WAV primes Safari's HTMLAudioElement gesture token synchronously
+      el.src =
+        'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      el.volume = 0;
+      const p = el.play();
+      if (p) {
+        void p
+          .then(() => {
+            el.pause();
+            el.currentTime = 0;
+            el.volume = 1;
+            audioUnlocked = true;
+          })
+          .catch(() => {
+            el.volume = 1;
+          });
+      }
+    }
+  } catch {
+    // Ignore restricted autoplay environments
+  }
+}
+
 export function getNeuralTtsStatus(): NeuralTtsStatus {
   return neuralTtsStatus;
 }
 
-export async function checkNeuralTtsStatus(): Promise<NeuralTtsStatus> {
-  if (neuralTtsStatus.checked) return neuralTtsStatus;
-  if (neuralStatusPromise) return neuralStatusPromise;
+export async function checkNeuralTtsStatus(forceRefresh = false): Promise<NeuralTtsStatus> {
+  if (neuralTtsStatus.checked && !forceRefresh) return neuralTtsStatus;
+  if (neuralStatusPromise && !forceRefresh) return neuralStatusPromise;
 
   neuralStatusPromise = (async () => {
     try {
-      const res = await fetch('/api/tts/status', { method: 'GET' });
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 4000);
+      const res = await fetch('/api/tts/status', { method: 'GET', signal: controller.signal });
+      window.clearTimeout(timer);
       if (res.ok) {
-        const data = (await res.json()) as { neuralAvailable?: boolean; provider?: string };
+        const data = (await res.json()) as {
+          neuralAvailable?: boolean;
+          provider?: string;
+          voice?: string;
+          cachedItems?: number;
+          cacheHits?: number;
+          cacheMisses?: number;
+          lastError?: string | null;
+        };
         neuralTtsStatus = {
           checked: true,
           neuralAvailable: Boolean(data.neuralAvailable),
           provider: typeof data.provider === 'string' ? data.provider : 'browser_fallback',
+          voice: typeof data.voice === 'string' ? data.voice : undefined,
+          cachedItems: typeof data.cachedItems === 'number' ? data.cachedItems : 0,
+          cacheHits: typeof data.cacheHits === 'number' ? data.cacheHits : 0,
+          cacheMisses: typeof data.cacheMisses === 'number' ? data.cacheMisses : 0,
+          lastError: data.lastError || null,
         };
         return neuralTtsStatus;
       }
@@ -214,6 +364,7 @@ export async function checkNeuralTtsStatus(): Promise<NeuralTtsStatus> {
       checked: true,
       neuralAvailable: false,
       provider: 'browser_fallback',
+      voice: 'pt-BR (navegador)',
     };
     return neuralTtsStatus;
   })();
@@ -305,11 +456,16 @@ function pickBestPortugueseVoice(): SpeechSynthesisVoice | null {
   return ranked[0] || null;
 }
 
+/**
+ * Unicode-safe natural pt-BR speech normalizer.
+ * Converts ALL-CAPS literacy words (including accented Portuguese words like "RÃ", "MAÇÃ", "PÃO", "SOFÁ", "ÁGUA")
+ * into natural lowercase spoken Portuguese while keeping LETRA BASTÃO only on screen.
+ */
 export function normalizeForNaturalSpeech(rawText: string): string {
   const trimmed = rawText.trim();
   if (!trimmed) return '';
 
-  // Single syllable or short uppercase token (e.g. tapping tile "SA", "PA", "BO")
+  // Single syllable or short uppercase token (e.g. tapping tile "SA", "PA", "BO", "RÃ")
   const upperSingle = trimmed.toUpperCase();
   if (SYLLABLE_PRONUNCIATION[upperSingle]) {
     return SYLLABLE_PRONUNCIATION[upperSingle];
@@ -337,13 +493,12 @@ export function normalizeForNaturalSpeech(rawText: string): string {
     .replace(/\s*=\s*/g, ' faz ')
     .replace(/\s*\+\s*/g, ' com ');
 
-  // Convert standalone ALL-CAPS words/syllables into natural spoken Portuguese
-  // so the synthesizer never reads "SAPO" as acronym or "PA" as "Pará"
-  text = text.replace(/\b([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{2,})\b/g, (match) => {
-    if (SYLLABLE_PRONUNCIATION[match]) {
-      return SYLLABLE_PRONUNCIATION[match];
+  // Unicode-aware ALL-CAPS word/syllable replacement (fixes JS ASCII \b failing on accented letters!)
+  text = text.replace(/(^|[^\p{L}])([\p{Lu}]{2,})(?=[^\p{L}]|$)/gu, (_, prefix: string, word: string) => {
+    if (SYLLABLE_PRONUNCIATION[word]) {
+      return `${prefix}${SYLLABLE_PRONUNCIATION[word]}`;
     }
-    return match.toLowerCase();
+    return `${prefix}${word.toLowerCase()}`;
   });
 
   // Clean extra punctuation for smoother rhythm
@@ -365,45 +520,68 @@ function clearPendingTimers(): void {
   speechQueueTimers = [];
 }
 
+/**
+ * Immediately stops all active speech, audio playback, timers, and aborts any in-flight /api/tts request.
+ */
 export function stopSpeaking(): void {
   speechSessionId += 1;
   clearPendingTimers();
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio.currentTime = 0;
-    currentAudio = null;
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
+  if (sharedAudioEl) {
+    sharedAudioEl.onended = null;
+    sharedAudioEl.onerror = null;
+    sharedAudioEl.pause();
+    try {
+      sharedAudioEl.currentTime = 0;
+    } catch {
+      // Ignore if media not yet seekable
+    }
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
+  emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
 }
 
 function playAudioUrl(
   url: string,
   sessionId: number,
   playbackRate: number,
+  source: 'teacher_clip' | 'neural_api',
+  promptKey: string | null,
   onEnd: (() => void) | undefined,
   onFailure: () => void
 ): void {
   try {
-    const audio = new Audio(url);
+    const audio = getSharedAudioElement();
+    audio.onended = null;
+    audio.onerror = null;
+    audio.pause();
+    audio.src = url;
+    audio.volume = 1;
     audio.playbackRate = playbackRate;
-    currentAudio = audio;
+
     audio.onended = () => {
       if (speechSessionId !== sessionId) return;
-      currentAudio = null;
+      emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
       onEnd?.();
     };
     audio.onerror = () => {
       if (speechSessionId !== sessionId) return;
-      currentAudio = null;
       onFailure();
     };
-    void audio.play().catch(() => {
-      if (speechSessionId !== sessionId) return;
-      currentAudio = null;
-      onFailure();
-    });
+
+    emitSpeechState({ phase: 'speaking', source, activePromptKey: promptKey });
+    const playPromise = audio.play();
+    if (playPromise) {
+      void playPromise.catch(() => {
+        if (speechSessionId !== sessionId) return;
+        onFailure();
+      });
+    }
   } catch {
     onFailure();
   }
@@ -412,44 +590,55 @@ function playAudioUrl(
 async function speakViaNeuralOrFallback(
   rawText: string,
   sessionId: number,
+  promptKey: string | null,
   slow?: boolean,
   onEnd?: () => void
 ): Promise<void> {
   const normalized = normalizeForNaturalSpeech(rawText);
   if (!normalized) {
+    emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
     onEnd?.();
     return;
   }
 
   // If the user explicitly picked a specific local browser voice, honor it directly
   if (getSelectedVoiceURI()) {
-    speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+    await speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
     return;
   }
+
+  emitSpeechState({ phase: 'loading', source: 'neural_api', activePromptKey: promptKey });
 
   const status = await checkNeuralTtsStatus();
   if (speechSessionId !== sessionId) return;
 
   if (!status.neuralAvailable) {
-    speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+    await speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
     return;
   }
 
-  const cacheKey = `${slow ? 'slow' : 'normal'}:${normalized}`;
+  const cacheKey = `${status.provider}:${slow ? 'slow' : 'normal'}:${normalized}`;
   const cachedUrl = getClientCachedAudio(cacheKey);
   if (cachedUrl) {
-    playAudioUrl(cachedUrl, sessionId, 1, onEnd, () => {
-      speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+    playAudioUrl(cachedUrl, sessionId, 1, 'neural_api', promptKey, onEnd, () => {
+      void speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
     });
     return;
   }
+
+  const controller = new AbortController();
+  activeAbortController = controller;
+  const timeoutId = window.setTimeout(() => controller.abort(), CLIENT_TTS_TIMEOUT_MS);
 
   try {
     const res = await fetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: normalized, slow: Boolean(slow) }),
+      signal: controller.signal,
     });
+    window.clearTimeout(timeoutId);
+    if (activeAbortController === controller) activeAbortController = null;
     if (speechSessionId !== sessionId) return;
 
     const contentType = res.headers.get('content-type') || '';
@@ -458,24 +647,26 @@ async function speakViaNeuralOrFallback(
       if (speechSessionId !== sessionId) return;
       const objectUrl = URL.createObjectURL(blob);
       setClientCachedAudio(cacheKey, objectUrl);
-      playAudioUrl(objectUrl, sessionId, 1, onEnd, () => {
-        speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+      playAudioUrl(objectUrl, sessionId, 1, 'neural_api', promptKey, onEnd, () => {
+        void speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
       });
       return;
     }
   } catch {
-    // Fall through smoothly to natural browser speech
+    window.clearTimeout(timeoutId);
+    if (activeAbortController === controller) activeAbortController = null;
+    // Timeout, abort, offline or 401/429/500 -> fall through cleanly to browser pt-BR TTS
   }
 
   if (speechSessionId !== sessionId) return;
-  speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+  await speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
 }
 
 /**
- * Reprodução centralizada de áudio pedagógico (Etapa 2):
- * 1) Áudio gravado pela professora (se existir para promptKey);
- * 2) Voz neural natural pt-BR via /api/tts com cache (Google Neural2/Chirp, OpenAI ou ElevenLabs);
- * 3) Fallback inteligente com a voz pt-BR mais natural disponível no navegador (rate ~0.92).
+ * Reprodução centralizada de áudio pedagógico (Etapa 5 — Revisada):
+ * 1) Áudio gravado pela professora (se existir e carregar corretamente);
+ * 2) Voz neural natural pt-BR via /api/tts com cache, AbortController e timeout;
+ * 3) Fallback automático Web Speech API pt-BR com espera por voiceschanged e normalização caixa-alta.
  */
 export function speakAsTeacher(
   text: string,
@@ -487,8 +678,10 @@ export function speakAsTeacher(
   }
 ): void {
   if (typeof window === 'undefined') return;
+  unlockAudioForMobile();
   stopSpeaking();
   const activeSession = speechSessionId;
+  const key = options?.promptKey || null;
 
   // Priority 1: Teacher's own recorded audio
   const clip =
@@ -498,40 +691,51 @@ export function speakAsTeacher(
       clip.audioDataUrl,
       activeSession,
       options?.slow ? 0.88 : 1,
+      'teacher_clip',
+      key,
       options?.onEnd,
       () => {
-        void speakViaNeuralOrFallback(text, activeSession, options?.slow, options?.onEnd);
+        void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
       }
     );
     return;
   }
 
   // Priority 2 & 3: Neural API TTS with cache -> Smart browser pt-BR fallback
-  void speakViaNeuralOrFallback(text, activeSession, options?.slow, options?.onEnd);
+  void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
 }
 
-function speakFluidBrowserTts(
+async function speakFluidBrowserTts(
   normalizedText: string,
   sessionId: number,
+  promptKey: string | null,
   slow?: boolean,
   onEnd?: () => void
-): void {
+): Promise<void> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
     onEnd?.();
     return;
   }
 
   if (!normalizedText) {
+    emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
     onEnd?.();
     return;
   }
 
+  await ensureVoicesLoaded(350);
+  if (speechSessionId !== sessionId) return;
+
   const sentences = splitIntoNaturalSentences(normalizedText);
   const voice = pickBestPortugueseVoice();
+
+  emitSpeechState({ phase: 'speaking', source: 'browser_tts', activePromptKey: promptKey });
 
   const speakSentenceAt = (idx: number) => {
     if (speechSessionId !== sessionId) return;
     if (idx >= sentences.length) {
+      emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
       onEnd?.();
       return;
     }
@@ -539,29 +743,32 @@ function speakFluidBrowserTts(
     try {
       const utterance = new SpeechSynthesisUtterance(sentences[idx]);
       utterance.lang = voice?.lang || 'pt-BR';
-      // Child-friendly clear rhythm (rate ~0.92 normal, ~0.78 slow) & natural warm pitch
+      // Child-friendly clear diction (rate 0.90 normal inside 0.88–0.95, 0.78 slow)
       utterance.pitch = 1.02;
       utterance.volume = 1.0;
-      utterance.rate = slow ? 0.78 : 0.92;
+      utterance.rate = slow ? 0.78 : 0.9;
       if (voice) utterance.voice = voice;
 
       utterance.onend = () => {
         if (speechSessionId !== sessionId) return;
         if (idx + 1 < sentences.length) {
-          const timerId = window.setTimeout(() => speakSentenceAt(idx + 1), 160);
+          const timerId = window.setTimeout(() => speakSentenceAt(idx + 1), 170);
           speechQueueTimers.push(timerId);
         } else {
+          emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
           onEnd?.();
         }
       };
 
       utterance.onerror = () => {
         if (speechSessionId !== sessionId) return;
+        emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
         onEnd?.();
       };
 
       window.speechSynthesis.speak(utterance);
     } catch {
+      emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
       onEnd?.();
     }
   };
@@ -573,13 +780,11 @@ function speakFluidBrowserTts(
 
 export function playFriendlyClick(): void {
   if (typeof window === 'undefined') return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
+  unlockAudioForMobile();
+  const ctx = sharedAudioCtx;
+  if (!ctx) return;
 
   try {
-    const ctx = new AudioCtx();
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -593,9 +798,6 @@ export function playFriendlyClick(): void {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
-    window.setTimeout(() => {
-      void ctx.close().catch(() => undefined);
-    }, 200);
   } catch {
     // Ignore audio restrictions
   }
@@ -603,13 +805,11 @@ export function playFriendlyClick(): void {
 
 export function playGentleSound(kind: 'success' | 'try_again' | 'celebrate'): void {
   if (typeof window === 'undefined') return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return;
+  unlockAudioForMobile();
+  const ctx = sharedAudioCtx;
+  if (!ctx) return;
 
   try {
-    const ctx = new AudioCtx();
     const now = ctx.currentTime;
     const notes =
       kind === 'celebrate'
@@ -631,10 +831,6 @@ export function playGentleSound(kind: 'success' | 'try_again' | 'celebrate'): vo
       osc.start(now + index * 0.095);
       osc.stop(now + index * 0.095 + 0.26);
     });
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => undefined);
-    }, 1000);
   } catch {
     // Ignore audio context restrictions
   }

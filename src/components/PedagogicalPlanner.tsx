@@ -10,6 +10,8 @@ import {
   Clock,
   Edit3,
   Filter,
+  Globe2,
+  Lock,
   Plus,
   Search,
   Sparkles,
@@ -23,18 +25,36 @@ import type {
   BimesterNumber,
   BnccSkill,
   PedagogicalPlan,
+  PedagogicalPlanAttachment,
   PedagogicalPlanScope,
   PedagogicalPlanStatus,
   ReadingBank,
 } from '../types/alfamundo';
+import {
+  PlanAttachmentsManager,
+  type PlanAttachmentUploadPayload,
+} from './PlanAttachmentsManager';
 
 interface PedagogicalPlannerProps {
   bnccSkills: BnccSkill[];
   readingBanks: ReadingBank[];
   plans: PedagogicalPlan[];
+  attachments: PedagogicalPlanAttachment[];
+  availableTurmas: string[];
   onCreatePlan: (input: PedagogicalPlanInput) => Promise<void>;
   onUpdatePlan: (planId: string, input: PedagogicalPlanInput) => Promise<void>;
   onDeletePlan: (planId: string) => Promise<void>;
+  onUploadAttachment: (payload: PlanAttachmentUploadPayload) => Promise<void>;
+  onReplaceAttachmentFile: (
+    attachment: PedagogicalPlanAttachment,
+    input: { fileName: string; mimeType: string; sizeBytes: number; chunks: string[] }
+  ) => Promise<void>;
+  onUpdateAttachmentSharing: (
+    attachment: PedagogicalPlanAttachment,
+    input: { visibleToParents: boolean; familyGuidance: string }
+  ) => Promise<void>;
+  onDeleteAttachment: (attachment: PedagogicalPlanAttachment) => Promise<void>;
+  onLoadAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
 }
 
 const SCOPE_META: Record<
@@ -210,9 +230,16 @@ export function PedagogicalPlanner({
   bnccSkills,
   readingBanks,
   plans,
+  attachments,
+  availableTurmas,
   onCreatePlan,
   onUpdatePlan,
   onDeletePlan,
+  onUploadAttachment,
+  onReplaceAttachmentFile,
+  onUpdateAttachmentSharing,
+  onDeleteAttachment,
+  onLoadAttachmentChunks,
 }: PedagogicalPlannerProps) {
   const [activeScope, setActiveScope] = useState<PedagogicalPlanScope>('bimestral');
   const [bimesterFilter, setBimesterFilter] = useState<'todos' | BimesterNumber>('todos');
@@ -235,6 +262,8 @@ export function PedagogicalPlanner({
   const [formLinkedBankIds, setFormLinkedBankIds] = useState<string[]>([]);
   const [formResourcesNotes, setFormResourcesNotes] = useState('');
   const [formNotes, setFormNotes] = useState('');
+  const [formVisibleToParents, setFormVisibleToParents] = useState(false);
+  const [formFamilyGuidance, setFormFamilyGuidance] = useState('');
   const [formStatus, setFormStatus] = useState<PedagogicalPlanStatus>('planejado');
   const [bnccPickerSearch, setBnccPickerSearch] = useState('');
 
@@ -360,6 +389,8 @@ export function PedagogicalPlanner({
     setFormLinkedBankIds([]);
     setFormResourcesNotes('');
     setFormNotes('');
+    setFormVisibleToParents(false);
+    setFormFamilyGuidance('');
     setFormStatus('planejado');
     setBnccPickerSearch('');
     setErrorMsg(null);
@@ -381,6 +412,8 @@ export function PedagogicalPlanner({
     setFormLinkedBankIds(plan.linkedBankIds);
     setFormResourcesNotes(plan.resourcesNotes);
     setFormNotes(plan.notes);
+    setFormVisibleToParents(Boolean(plan.visibleToParents) && plan.scope !== 'anual');
+    setFormFamilyGuidance(plan.familyGuidance || '');
     setFormStatus(plan.status);
     setBnccPickerSearch('');
     setErrorMsg(null);
@@ -403,6 +436,8 @@ export function PedagogicalPlanner({
     setFormLinkedBankIds(tpl.preferredBankIds.filter((id) => Boolean(bankById[id])));
     setFormResourcesNotes(tpl.resourcesNotes);
     setFormNotes(tpl.notes);
+    setFormVisibleToParents(false);
+    setFormFamilyGuidance('');
     setFormStatus('planejado');
     setErrorMsg(null);
     setNotice(`Modelo "${tpl.label}" carregado! Personalize como preferir e clique em Salvar.`);
@@ -455,6 +490,7 @@ export function PedagogicalPlanner({
       return;
     }
 
+    const canShare = formScope !== 'anual';
     const payload: PedagogicalPlanInput = {
       scope: formScope,
       title: formTitle.trim(),
@@ -468,6 +504,8 @@ export function PedagogicalPlanner({
       linkedBankIds: formLinkedBankIds,
       resourcesNotes: formResourcesNotes.trim(),
       notes: formNotes.trim(),
+      visibleToParents: canShare ? formVisibleToParents : false,
+      familyGuidance: canShare ? formFamilyGuidance.trim() : '',
       status: formStatus,
     };
 
@@ -495,14 +533,19 @@ export function PedagogicalPlanner({
     }
   };
 
-  const handleQuickStatusChange = async (
+  const handleQuickUpdate = async (
     plan: PedagogicalPlan,
-    nextStatus: PedagogicalPlanStatus
+    patch: Partial<Pick<PedagogicalPlanInput, 'status' | 'visibleToParents'>>
   ) => {
-    if (plan.status === nextStatus) return;
     setBusyPlanId(plan.id);
     setErrorMsg(null);
     try {
+      const nextVisible =
+        plan.scope === 'anual'
+          ? false
+          : patch.visibleToParents !== undefined
+            ? patch.visibleToParents
+            : Boolean(plan.visibleToParents);
       await onUpdatePlan(plan.id, {
         scope: plan.scope,
         title: plan.title,
@@ -516,13 +559,22 @@ export function PedagogicalPlanner({
         linkedBankIds: plan.linkedBankIds,
         resourcesNotes: plan.resourcesNotes,
         notes: plan.notes,
-        status: nextStatus,
+        visibleToParents: nextVisible,
+        familyGuidance: plan.familyGuidance || '',
+        status: patch.status || plan.status,
       });
+      if (patch.visibleToParents !== undefined) {
+        setNotice(
+          nextVisible
+            ? `"${plan.title}" agora aparece na Área dos Pais (sem observações internas).`
+            : `"${plan.title}" foi definido como privado.`
+        );
+      }
     } catch (err) {
       setErrorMsg(
         formatFriendlyError(
           err instanceof Error ? err.message : '',
-          'Não foi possível atualizar o status do planejamento.'
+          'Não foi possível atualizar o planejamento.'
         )
       );
     } finally {
@@ -1101,7 +1153,7 @@ export function PedagogicalPlanner({
 
               <div>
                 <label className="block text-xs font-extrabold text-slate-700">
-                  Observações / Adaptações Inclusivas
+                  Observações Internas da Professora (nunca exibidas aos pais)
                 </label>
                 <input
                   type="text"
@@ -1113,6 +1165,41 @@ export function PedagogicalPlanner({
                 />
               </div>
             </div>
+
+            {/* Etapa 2: Optional sharing on Parent Area (Semanal & Bimestral ONLY) */}
+            {formScope !== 'anual' && (
+              <div className="space-y-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-4">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs font-extrabold text-emerald-950">
+                  <input
+                    type="checkbox"
+                    checked={formVisibleToParents}
+                    onChange={(e) => setFormVisibleToParents(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>
+                    Compartilhar na área dos pais (Acompanhamento Escolar — somente leitura)
+                    <span className="mt-0.5 block text-[11px] font-semibold text-emerald-900/80">
+                      Desativado por padrão. Suas observações internas nunca são enviadas ou exibidas
+                      para as famílias.
+                    </span>
+                  </span>
+                </label>
+
+                <div>
+                  <label className="block text-xs font-extrabold text-emerald-950">
+                    Orientações para a família (opcional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={800}
+                    value={formFamilyGuidance}
+                    onChange={(e) => setFormFamilyGuidance(e.target.value)}
+                    placeholder="Ex.: Em casa, brinquem de encontrar palavras com a sílaba inicial da semana e leiam juntos 5 minutos por dia."
+                    className="mt-1 w-full rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
               <button
@@ -1141,6 +1228,19 @@ export function PedagogicalPlanner({
           </form>
         </section>
       )}
+
+      {/* Etapa 1: Upload & Gestão de Arquivos do Planejamento (Anual, Bimestral e Semanal) */}
+      <PlanAttachmentsManager
+        activeScope={activeScope}
+        bnccSkills={bnccSkills}
+        attachments={attachments}
+        availableTurmas={availableTurmas}
+        onUploadAttachment={onUploadAttachment}
+        onReplaceAttachmentFile={onReplaceAttachmentFile}
+        onUpdateAttachmentSharing={onUpdateAttachmentSharing}
+        onDeleteAttachment={onDeleteAttachment}
+        onLoadAttachmentChunks={onLoadAttachmentChunks}
+      />
 
       {/* Filter Bar */}
       <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
@@ -1291,6 +1391,25 @@ export function PedagogicalPlanner({
                         >
                           {statusMeta.dot} {statusMeta.label}
                         </span>
+                        {plan.scope !== 'anual' && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                              plan.visibleToParents
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {plan.visibleToParents ? (
+                              <>
+                                <Globe2 className="h-3 w-3" /> Compartilhado c/ pais
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="h-3 w-3" /> Privado
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
 
                       <h4 className="font-display text-base font-bold text-slate-900 sm:text-lg">
@@ -1304,7 +1423,9 @@ export function PedagogicalPlanner({
                         value={plan.status}
                         disabled={isBusy}
                         onChange={(e) =>
-                          void handleQuickStatusChange(plan, e.target.value as PedagogicalPlanStatus)
+                          void handleQuickUpdate(plan, {
+                            status: e.target.value as PedagogicalPlanStatus,
+                          })
                         }
                         aria-label="Alterar status do planejamento"
                         className="min-h-[34px] rounded-xl border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-800"
@@ -1313,6 +1434,37 @@ export function PedagogicalPlanner({
                         <option value="em_andamento">⏳ Em andamento</option>
                         <option value="concluido">✅ Concluído</option>
                       </select>
+                      {plan.scope !== 'anual' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleQuickUpdate(plan, {
+                              visibleToParents: !plan.visibleToParents,
+                            })
+                          }
+                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-extrabold transition ${
+                            plan.visibleToParents
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                              : 'border-slate-300 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-900'
+                          }`}
+                          title={
+                            plan.visibleToParents
+                              ? 'Ocultar da Área dos Pais'
+                              : 'Compartilhar na Área dos Pais'
+                          }
+                        >
+                          {plan.visibleToParents ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5" /> Privado
+                            </>
+                          ) : (
+                            <>
+                              <Globe2 className="h-3.5 w-3.5" /> Pais
+                            </>
+                          )}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
@@ -1405,8 +1557,11 @@ export function PedagogicalPlanner({
                     )}
                   </div>
 
-                  {/* Linked Banks + Resources + Notes */}
-                  {(plan.linkedBankIds.length > 0 || plan.resourcesNotes || plan.notes) && (
+                  {/* Linked Banks + Family Guidance + Resources + Internal Notes */}
+                  {(plan.linkedBankIds.length > 0 ||
+                    plan.familyGuidance ||
+                    plan.resourcesNotes ||
+                    plan.notes) && (
                     <div className="mt-3 space-y-2 border-t border-slate-200/70 pt-3 text-xs">
                       {plan.linkedBankIds.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1429,6 +1584,11 @@ export function PedagogicalPlanner({
                           })}
                         </div>
                       )}
+                      {plan.scope !== 'anual' && plan.familyGuidance && (
+                        <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 font-semibold text-emerald-950">
+                          <strong>Orientações p/ família:</strong> {plan.familyGuidance}
+                        </p>
+                      )}
                       {plan.resourcesNotes && (
                         <p className="font-semibold text-slate-700">
                           <strong className="text-slate-900">Recursos:</strong>{' '}
@@ -1437,7 +1597,8 @@ export function PedagogicalPlanner({
                       )}
                       {plan.notes && (
                         <p className="font-semibold text-slate-600">
-                          <strong className="text-slate-800">Observações:</strong> {plan.notes}
+                          <strong className="text-slate-800">Observações internas:</strong>{' '}
+                          {plan.notes}
                         </p>
                       )}
                     </div>

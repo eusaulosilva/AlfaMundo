@@ -36,9 +36,34 @@ const MIME_TYPES = {
   '.webm': 'audio/webm',
 };
 
-// Bounded LRU cache for synthesized neural TTS audio buffers
+// Bounded LRU cache + optional disk cache (TTS_CACHE_DIR) for synthesized neural TTS audio buffers
 const ttsCache = new Map();
 let ttsCacheTotalBytes = 0;
+let ttsCacheHits = 0;
+let ttsCacheMisses = 0;
+let ttsLastError = null;
+const TTS_UPSTREAM_TIMEOUT_MS = 8000;
+
+function normalizeTtsTextServer(rawText) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return '';
+  // Unicode-aware ALL-CAPS normalization so "BOLA", "CASA", "RÃ", "MAÇÃ", "SOL" are never spelled as acronyms
+  return trimmed
+    .replace(/(^|[^\p{L}])([\p{Lu}]{2,})(?=[^\p{L}]|$)/gu, (_, prefix, word) => `${prefix}${word.toLowerCase()}`)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function getTtsDiskCacheDir() {
+  const dir = (process.env.TTS_CACHE_DIR || '').trim();
+  if (!dir) return null;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  } catch {
+    return null;
+  }
+}
 
 function getTtsConfig() {
   const explicitProvider = (process.env.TTS_PROVIDER || '').trim().toLowerCase();
@@ -101,19 +126,35 @@ function getTtsConfig() {
     }
   }
 
-  return { available: false, provider: 'browser_fallback' };
+  return { available: false, provider: 'browser_fallback', voice: 'pt-BR (navegador)' };
 }
 
 function getCachedTts(cacheKey) {
   const entry = ttsCache.get(cacheKey);
-  if (!entry) return null;
-  // Refresh LRU order
-  ttsCache.delete(cacheKey);
-  ttsCache.set(cacheKey, entry);
-  return entry;
+  if (entry) {
+    // Refresh LRU order
+    ttsCache.delete(cacheKey);
+    ttsCache.set(cacheKey, entry);
+    return entry;
+  }
+  const diskDir = getTtsDiskCacheDir();
+  if (diskDir) {
+    const filePath = path.join(diskDir, `${cacheKey}.mp3`);
+    try {
+      if (fs.existsSync(filePath)) {
+        const buffer = fs.readFileSync(filePath);
+        const restored = { buffer, contentType: 'audio/mpeg' };
+        setCachedTts(cacheKey, buffer, 'audio/mpeg', false);
+        return restored;
+      }
+    } catch {
+      // Ignore disk cache read error
+    }
+  }
+  return null;
 }
 
-function setCachedTts(cacheKey, buffer, contentType) {
+function setCachedTts(cacheKey, buffer, contentType, persistToDisk = true) {
   if (buffer.length > 2 * 1024 * 1024) return; // Skip oversized clips
   if (ttsCache.has(cacheKey)) {
     const prev = ttsCache.get(cacheKey);
@@ -132,16 +173,29 @@ function setCachedTts(cacheKey, buffer, contentType) {
   }
   ttsCache.set(cacheKey, { buffer, contentType });
   ttsCacheTotalBytes += buffer.length;
+
+  if (persistToDisk) {
+    const diskDir = getTtsDiskCacheDir();
+    if (diskDir) {
+      try {
+        fs.writeFileSync(path.join(diskDir, `${cacheKey}.mp3`), buffer);
+      } catch {
+        // Ignore disk cache write error
+      }
+    }
+  }
 }
 
 async function synthesizeWithProvider(config, text, slow) {
-  const rate = slow ? 0.78 : 0.92;
+  const rate = slow ? 0.8 : 0.91;
+  const timeoutSignal = AbortSignal.timeout(TTS_UPSTREAM_TIMEOUT_MS);
 
   if (config.provider === 'google') {
     const endpoint = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(config.apiKey)}`;
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: timeoutSignal,
       body: JSON.stringify({
         input: { text },
         voice: {
@@ -151,16 +205,16 @@ async function synthesizeWithProvider(config, text, slow) {
         audioConfig: {
           audioEncoding: 'MP3',
           speakingRate: rate,
-          pitch: 0.5,
+          pitch: 0.4,
         },
       }),
     });
     if (!response.ok) {
-      throw new Error(`Google TTS retornou status ${response.status}`);
+      throw new Error(`HTTP_${response.status}`);
     }
     const data = await response.json();
     if (!data?.audioContent) {
-      throw new Error('Google TTS não retornou áudio.');
+      throw new Error('EMPTY_AUDIO_CONTENT');
     }
     return {
       buffer: Buffer.from(data.audioContent, 'base64'),
@@ -175,6 +229,7 @@ async function synthesizeWithProvider(config, text, slow) {
         Authorization: `Bearer ${config.apiKey}`,
         'Content-Type': 'application/json',
       },
+      signal: timeoutSignal,
       body: JSON.stringify({
         model: config.model,
         voice: config.voice,
@@ -182,11 +237,11 @@ async function synthesizeWithProvider(config, text, slow) {
         speed: rate,
         response_format: 'mp3',
         instructions:
-          'Fale em português do Brasil com voz acolhedora de professora do 1º ano do ensino fundamental, dicção muito clara e natural para crianças de 6 a 7 anos.',
+          'Fale em português do Brasil com voz acolhedora de professora do 1º ano do ensino fundamental, dicção muito clara, pausada e natural para crianças de 6 a 7 anos.',
       }),
     });
     if (!response.ok) {
-      throw new Error(`OpenAI TTS retornou status ${response.status}`);
+      throw new Error(`HTTP_${response.status}`);
     }
     const arrBuf = await response.arrayBuffer();
     return {
@@ -205,20 +260,22 @@ async function synthesizeWithProvider(config, text, slow) {
           'Content-Type': 'application/json',
           Accept: 'audio/mpeg',
         },
+        signal: timeoutSignal,
         body: JSON.stringify({
           text,
           model_id: 'eleven_multilingual_v2',
           voice_settings: {
-            stability: 0.62,
+            stability: 0.65,
             similarity_boost: 0.78,
-            style: 0.25,
+            style: 0.2,
+            speed: slow ? 0.82 : 0.92,
             use_speaker_boost: true,
           },
         }),
       }
     );
     if (!response.ok) {
-      throw new Error(`ElevenLabs TTS retornou status ${response.status}`);
+      throw new Error(`HTTP_${response.status}`);
     }
     const arrBuf = await response.arrayBuffer();
     return {
@@ -227,7 +284,7 @@ async function synthesizeWithProvider(config, text, slow) {
     };
   }
 
-  throw new Error('Provedor de TTS não suportado.');
+  throw new Error('UNSUPPORTED_PROVIDER');
 }
 
 function sendJson(res, statusCode, payload) {
@@ -342,12 +399,16 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, {
       neuralAvailable: config.available,
       provider: config.provider,
+      voice: config.voice || 'pt-BR (navegador)',
       cachedItems: ttsCache.size,
+      cacheHits: ttsCacheHits,
+      cacheMisses: ttsCacheMisses,
+      lastError: ttsLastError,
     });
     return;
   }
 
-  // Síntese de Voz Natural pt-BR com cache em memória (Google Cloud Neural2/Chirp, OpenAI ou ElevenLabs)
+  // Síntese de Voz Natural pt-BR com cache por hash normalizado (Google Cloud Neural2/Chirp, OpenAI ou ElevenLabs)
   if (method === 'POST' && pathname === '/api/tts') {
     let body;
     try {
@@ -366,6 +427,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    const normalizedText = normalizeTtsTextServer(rawText);
+    if (!normalizedText) {
+      sendJson(res, 400, { error: 'Texto vazio após normalização.' });
+      return;
+    }
+
     const config = getTtsConfig();
     if (!config.available) {
       sendJson(res, 200, {
@@ -378,11 +445,15 @@ const server = http.createServer(async (req, res) => {
 
     const cacheKey = crypto
       .createHash('sha256')
-      .update(`${config.provider}:${config.voice || ''}:${slow ? 'slow' : 'normal'}:${rawText}`)
+      .update(`${config.provider}:${config.voice || ''}:${slow ? 'slow' : 'normal'}:${normalizedText}`)
       .digest('hex');
 
     const cached = getCachedTts(cacheKey);
     if (cached) {
+      ttsCacheHits += 1;
+      console.log(
+        `[TTS] provider=${config.provider} cache=HIT bytes=${cached.buffer.length} slow=${slow}`
+      );
       res.writeHead(200, {
         'Content-Type': cached.contentType,
         'Content-Length': cached.buffer.length,
@@ -394,9 +465,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    const startedAt = Date.now();
     try {
-      const synthesized = await synthesizeWithProvider(config, rawText, slow);
-      setCachedTts(cacheKey, synthesized.buffer, synthesized.contentType);
+      const synthesized = await synthesizeWithProvider(config, normalizedText, slow);
+      ttsCacheMisses += 1;
+      ttsLastError = null;
+      setCachedTts(cacheKey, synthesized.buffer, synthesized.contentType, true);
+      console.log(
+        `[TTS] provider=${config.provider} cache=MISS ms=${Date.now() - startedAt} bytes=${synthesized.buffer.length} slow=${slow}`
+      );
       res.writeHead(200, {
         'Content-Type': synthesized.contentType,
         'Content-Length': synthesized.buffer.length,
@@ -407,13 +484,16 @@ const server = http.createServer(async (req, res) => {
       res.end(synthesized.buffer);
       return;
     } catch (err) {
+      const reason =
+        err instanceof Error ? err.message.replace(/key=[^&\s]+/gi, 'key=***') : 'UNKNOWN_ERROR';
+      ttsLastError = `${config.provider}:${reason}`;
+      console.warn(
+        `[TTS] provider=${config.provider} status=FALLBACK ms=${Date.now() - startedAt} reason=${reason}`
+      );
       sendJson(res, 200, {
         available: false,
         provider: 'browser_fallback',
-        message:
-          err instanceof Error
-            ? `Fallback automático para voz do navegador (${err.message}).`
-            : 'Fallback automático para voz do navegador.',
+        message: 'Fallback automático para voz natural pt-BR do navegador.',
       });
       return;
     }

@@ -1,4 +1,4 @@
-import { AudioLines, Award, BookOpen, ClipboardCheck, Play, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
+import { AudioLines, Award, BookOpen, ClipboardCheck, Lock, Play, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
 import { COURSE_PLAN_1ANO, MARKET_ITEMS, TERRITORIES } from '../data/curriculum';
 import {
   formatLiteracyText,
@@ -6,7 +6,13 @@ import {
   type LetterStyle,
 } from '../lib/literacyFormat';
 import { playFriendlyClick, speakAsTeacher } from '../lib/speech';
-import type { BimesterNumber, StudentProfile, TerritoryId, VoiceClip } from '../types/alfamundo';
+import type {
+  BimesterNumber,
+  LockedActivityVisibility,
+  StudentProfile,
+  TerritoryId,
+  VoiceClip,
+} from '../types/alfamundo';
 import { LetterStyleBar } from './LetterStyleBar';
 
 interface WorldMapProps {
@@ -15,6 +21,9 @@ interface WorldMapProps {
   selectedBimester: BimesterNumber | null;
   letterStyle: LetterStyle;
   showReadingGuides: boolean;
+  releaseEnforced?: boolean;
+  lockedVisibility?: LockedActivityVisibility;
+  isActivityReleased?: (activityKey: string) => boolean;
   onChangeLetterStyle: (style: LetterStyle) => void;
   onToggleReadingGuides: () => void;
   onSelectBimester: (bimester: BimesterNumber | null) => void;
@@ -32,6 +41,9 @@ export function WorldMap({
   selectedBimester,
   letterStyle,
   showReadingGuides,
+  releaseEnforced = false,
+  lockedVisibility = 'locked_visible',
+  isActivityReleased,
   onChangeLetterStyle,
   onToggleReadingGuides,
   onSelectBimester,
@@ -42,6 +54,14 @@ export function WorldMap({
   onOpenDiagnostic,
   onOpenMercadinho,
 }: WorldMapProps) {
+  const checkReleased = (key: string) =>
+    !releaseEnforced || !isActivityReleased ? true : isActivityReleased(key);
+
+  const hasAnyNotebookReleased = [1, 2, 3, 4].some((b) => checkReleased(`notebook:${b}`));
+  const hasAnyFluencyReleased = [1, 2, 3, 4].some((b) => checkReleased(`fluency:${b}`));
+  const hasAnyDiagnosticReleased = [1, 2, 3, 4].some((b) => checkReleased(`diagnostic:${b}`));
+  const firstOpenTerritory = TERRITORIES.find((t) => checkReleased(`territory:${t.id}`));
+
   const avatar = MARKET_ITEMS.find((item) => item.id === student.avatarId) || MARKET_ITEMS[0];
   const levelLabel =
     student.difficultyLevel === 1
@@ -54,9 +74,14 @@ export function WorldMap({
     ? COURSE_PLAN_1ANO.find((b) => b.bimester === selectedBimester)
     : null;
 
-  const visibleTerritories = selectedBimester
+  const baseTerritories = selectedBimester
     ? TERRITORIES.filter((t) => t.bimesters.includes(selectedBimester))
     : TERRITORIES;
+
+  const visibleTerritories =
+    releaseEnforced && lockedVisibility === 'hidden'
+      ? baseTerritories.filter((t) => checkReleased(`territory:${t.id}`))
+      : baseTerritories;
 
   const badgeProgressPct = Math.min(
     100,
@@ -120,12 +145,21 @@ export function WorldMap({
                 type="button"
                 onClick={() => {
                   playFriendlyClick();
-                  onStartMission('ilha');
+                  if (firstOpenTerritory) {
+                    onStartMission(firstOpenTerritory.id);
+                  } else {
+                    speakAsTeacher(
+                      'A professora ainda vai abrir as primeiras missões desta turma. Enquanto isso, você pode brincar no Quadro dos Sons das Letras!',
+                      { slow: student.inclusiveSettings.slowSpeech, voiceClips }
+                    );
+                  }
                 }}
                 className="btn-playful inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 px-5 py-3 text-sm font-extrabold text-white hover:bg-sky-600 sm:w-auto sm:text-base"
               >
                 <Play className="h-5 w-5 shrink-0 fill-white" />
-                <span>Começar Missão 🐸</span>
+                <span>
+                  {firstOpenTerritory ? `Começar Missão ${firstOpenTerritory.emoji}` : 'Aguardando Liberação 🔒'}
+                </span>
               </button>
 
               <button
@@ -208,71 +242,128 @@ export function WorldMap({
           <AudioLines className="h-5 w-5 shrink-0 text-teal-600 transition group-hover:translate-x-0.5" />
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            playFriendlyClick();
-            onOpenCaderno();
-          }}
-          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 to-white p-4 text-left hover:border-emerald-400"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-2xl shadow-inner">
-              📓
+        {(!releaseEnforced || hasAnyNotebookReleased || lockedVisibility === 'locked_visible') && (
+          <button
+            type="button"
+            onClick={() => {
+              playFriendlyClick();
+              if (hasAnyNotebookReleased) {
+                onOpenCaderno();
+              } else {
+                speakAsTeacher('A professora ainda vai abrir o caderno de leitura desta turma!', {
+                  slow: student.inclusiveSettings.slowSpeech,
+                  voiceClips,
+                });
+              }
+            }}
+            className={`btn-playful group flex items-center justify-between rounded-3xl border-2 p-4 text-left ${
+              hasAnyNotebookReleased
+                ? 'border-emerald-300 bg-gradient-to-br from-emerald-50 to-white hover:border-emerald-400'
+                : 'border-dashed border-slate-300 bg-slate-100/80 opacity-85'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-2xl shadow-inner">
+                {hasAnyNotebookReleased ? '📓' : '🔒'}
+              </div>
+              <div>
+                <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                  {formatLiteracyText('Caderno', letterStyle)}
+                </h3>
+                <p className="text-xs font-bold text-emerald-800">
+                  {hasAnyNotebookReleased ? '10 palavras + áudio' : 'A PROFESSORA VAI ABRIR!'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
-                {formatLiteracyText('Caderno', letterStyle)}
-              </h3>
-              <p className="text-xs font-bold text-emerald-800">10 palavras + áudio</p>
-            </div>
-          </div>
-          <BookOpen className="h-5 w-5 shrink-0 text-emerald-600 transition group-hover:translate-x-0.5" />
-        </button>
+            {hasAnyNotebookReleased ? (
+              <BookOpen className="h-5 w-5 shrink-0 text-emerald-600 transition group-hover:translate-x-0.5" />
+            ) : (
+              <Lock className="h-5 w-5 shrink-0 text-slate-400" />
+            )}
+          </button>
+        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            playFriendlyClick();
-            onOpenTimedFluency();
-          }}
-          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-sky-300 bg-gradient-to-br from-sky-50 to-white p-4 text-left hover:border-sky-400"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-2xl shadow-inner">
-              ⏱️
+        {(!releaseEnforced || hasAnyFluencyReleased || lockedVisibility === 'locked_visible') && (
+          <button
+            type="button"
+            onClick={() => {
+              playFriendlyClick();
+              if (hasAnyFluencyReleased) {
+                onOpenTimedFluency();
+              } else {
+                speakAsTeacher('A professora ainda vai abrir o desafio de fluência de um minuto!', {
+                  slow: student.inclusiveSettings.slowSpeech,
+                  voiceClips,
+                });
+              }
+            }}
+            className={`btn-playful group flex items-center justify-between rounded-3xl border-2 p-4 text-left ${
+              hasAnyFluencyReleased
+                ? 'border-sky-300 bg-gradient-to-br from-sky-50 to-white hover:border-sky-400'
+                : 'border-dashed border-slate-300 bg-slate-100/80 opacity-85'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-2xl shadow-inner">
+                {hasAnyFluencyReleased ? '⏱️' : '🔒'}
+              </div>
+              <div>
+                <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                  {formatLiteracyText('Fluência 60 PPM', letterStyle)}
+                </h3>
+                <p className="text-xs font-bold text-sky-800">
+                  {hasAnyFluencyReleased ? 'Desafio de 1 minuto' : 'A PROFESSORA VAI ABRIR!'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
-                {formatLiteracyText('Fluência 60 PPM', letterStyle)}
-              </h3>
-              <p className="text-xs font-bold text-sky-800">Desafio de 1 minuto</p>
-            </div>
-          </div>
-          <Timer className="h-5 w-5 shrink-0 text-sky-600 transition group-hover:translate-x-0.5" />
-        </button>
+            {hasAnyFluencyReleased ? (
+              <Timer className="h-5 w-5 shrink-0 text-sky-600 transition group-hover:translate-x-0.5" />
+            ) : (
+              <Lock className="h-5 w-5 shrink-0 text-slate-400" />
+            )}
+          </button>
+        )}
 
-        <button
-          type="button"
-          onClick={() => {
-            playFriendlyClick();
-            onOpenDiagnostic();
-          }}
-          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-indigo-300 bg-gradient-to-br from-indigo-50 to-white p-4 text-left hover:border-indigo-400"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-2xl shadow-inner">
-              ✏️
+        {(!releaseEnforced || hasAnyDiagnosticReleased || lockedVisibility === 'locked_visible') && (
+          <button
+            type="button"
+            onClick={() => {
+              playFriendlyClick();
+              if (hasAnyDiagnosticReleased) {
+                onOpenDiagnostic();
+              } else {
+                speakAsTeacher('A professora ainda vai abrir o ditado mágico desta turma!', {
+                  slow: student.inclusiveSettings.slowSpeech,
+                  voiceClips,
+                });
+              }
+            }}
+            className={`btn-playful group flex items-center justify-between rounded-3xl border-2 p-4 text-left ${
+              hasAnyDiagnosticReleased
+                ? 'border-indigo-300 bg-gradient-to-br from-indigo-50 to-white hover:border-indigo-400'
+                : 'border-dashed border-slate-300 bg-slate-100/80 opacity-85'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-2xl shadow-inner">
+                {hasAnyDiagnosticReleased ? '✏️' : '🔒'}
+              </div>
+              <div>
+                <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                  {formatLiteracyText('Ditado Mágico', letterStyle)}
+                </h3>
+                <p className="text-xs font-bold text-indigo-800">
+                  {hasAnyDiagnosticReleased ? 'Sondagem BNCC' : 'A PROFESSORA VAI ABRIR!'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
-                {formatLiteracyText('Ditado Mágico', letterStyle)}
-              </h3>
-              <p className="text-xs font-bold text-indigo-800">Sondagem BNCC</p>
-            </div>
-          </div>
-          <ClipboardCheck className="h-5 w-5 shrink-0 text-indigo-600 transition group-hover:translate-x-0.5" />
-        </button>
+            {hasAnyDiagnosticReleased ? (
+              <ClipboardCheck className="h-5 w-5 shrink-0 text-indigo-600 transition group-hover:translate-x-0.5" />
+            ) : (
+              <Lock className="h-5 w-5 shrink-0 text-slate-400" />
+            )}
+          </button>
+        )}
 
         <button
           type="button"
@@ -306,7 +397,7 @@ export function WorldMap({
             🗺️ Trilha Mágica do 1º Ano
           </h3>
           <p className="text-xs font-bold text-slate-600 sm:text-sm">
-            Escolha um bimestre ou toque em qualquer ilha para jogar sem pressa!
+            Escolha um bimestre ou toque em qualquer ilha liberada para jogar sem pressa!
           </p>
         </div>
 
@@ -362,105 +453,150 @@ export function WorldMap({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleTerritories.map((territory) => {
-            const earned = student.worldStars[territory.id] || 0;
-            const hasBadge = student.badges.includes(territory.id);
-            const starsDisplay = Math.min(3, Math.ceil(earned / 2));
+        {visibleTerritories.length === 0 ? (
+          <div className="rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/70 p-8 text-center">
+            <p className="text-4xl">🧰🔒</p>
+            <p className="mt-2 font-display text-lg font-bold uppercase text-amber-950">
+              A PROFESSORA AINDA VAI ABRIR AS FASES DESTE BIMESTRE!
+            </p>
+            <p className="mt-1 text-xs font-bold text-slate-600">
+              Enquanto isso, pratique os sons das letras no Quadro Fônico ou visite o Mercadinho!
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleTerritories.map((territory) => {
+              const isReleased = checkReleased(`territory:${territory.id}`);
+              const earned = student.worldStars[territory.id] || 0;
+              const hasBadge = student.badges.includes(territory.id);
+              const starsDisplay = Math.min(3, Math.ceil(earned / 2));
 
-            return (
-              <div
-                key={territory.id}
-                className={`relative flex flex-col justify-between rounded-3xl border-2 ${territory.accentBorder} bg-white p-5 shadow-xs transition hover:-translate-y-1 hover:shadow-md`}
-              >
-                <div>
-                  <div className="mb-3 flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${territory.accentBg} text-3xl text-white shadow-sm`}
-                        aria-hidden="true"
-                      >
-                        {territory.emoji}
-                      </span>
-                      <div>
-                        <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-900">
-                          Fase {territory.order}
+              return (
+                <div
+                  key={territory.id}
+                  className={`relative flex flex-col justify-between rounded-3xl border-2 p-5 shadow-xs transition ${
+                    isReleased
+                      ? `${territory.accentBorder} bg-white hover:-translate-y-1 hover:shadow-md`
+                      : 'border-dashed border-slate-300 bg-slate-100/90'
+                  }`}
+                >
+                  <div>
+                    <div className="mb-3 flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-3xl shadow-sm ${
+                            isReleased ? `${territory.accentBg} text-white` : 'bg-slate-300 text-slate-600'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {isReleased ? territory.emoji : '🧰'}
                         </span>
-                        <h4 className={`mt-0.5 text-lg font-bold text-slate-900 ${letterClass}`}>
-                          {formatLiteracyText(territory.title, letterStyle)}
-                        </h4>
+                        <div>
+                          <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-900">
+                            Fase {territory.order}
+                          </span>
+                          <h4 className={`mt-0.5 text-lg font-bold text-slate-900 ${letterClass}`}>
+                            {formatLiteracyText(territory.title, letterStyle)}
+                          </h4>
+                        </div>
                       </div>
+                      {!isReleased ? (
+                        <span
+                          title="Fase aguardando liberação da professora"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800 shadow-2xs"
+                        >
+                          <Lock className="h-5 w-5" />
+                        </span>
+                      ) : hasBadge ? (
+                        <span
+                          title={`Medalha conquistada: ${territory.badgeName}`}
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xl shadow-2xs"
+                        >
+                          {territory.badgeEmoji}
+                        </span>
+                      ) : null}
                     </div>
-                    {hasBadge && (
-                      <span
-                        title={`Medalha conquistada: ${territory.badgeName}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xl shadow-2xs"
-                      >
-                        {territory.badgeEmoji}
+
+                    <p className="text-sm font-bold text-slate-700">{territory.subtitle}</p>
+                    <p className="mt-1.5 text-xs font-bold text-teal-800">
+                      🗣️ {territory.phonicFocus}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
+                        {territory.bnccCode}
                       </span>
+                      <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[10px] font-extrabold text-sky-800">
+                        {territory.saebDescriptors}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
+                    {isReleased ? (
+                      <>
+                        <div className="flex items-center justify-between text-xs font-bold">
+                          <div className="flex items-center gap-1" aria-label={`${earned} estrelas conquistadas`}>
+                            {[1, 2, 3].map((idx) => (
+                              <Star
+                                key={idx}
+                                className={`h-5 w-5 ${
+                                  idx <= starsDisplay
+                                    ? 'fill-amber-400 text-amber-500'
+                                    : 'text-slate-200'
+                                }`}
+                              />
+                            ))}
+                            <span className="ml-1 text-slate-600">{earned} ⭐</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              speakAsTeacher(`${territory.title}. ${territory.subtitle}`, {
+                                slow: student.inclusiveSettings.slowSpeech,
+                                voiceClips,
+                              })
+                            }
+                            className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            title="Ouvir descrição"
+                          >
+                            <Volume2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playFriendlyClick();
+                            onStartMission(territory.id);
+                          }}
+                          className={`btn-playful flex w-full items-center justify-center gap-2 rounded-2xl ${territory.accentBg} px-4 py-3 text-base font-extrabold text-white`}
+                        >
+                          <Play className="h-5 w-5 fill-white" />
+                          <span>Jogar Missão</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playFriendlyClick();
+                          speakAsTeacher('A professora ainda vai abrir esta fase! Aguarde a próxima aula.', {
+                            slow: student.inclusiveSettings.slowSpeech,
+                            voiceClips,
+                          });
+                        }}
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-center text-xs font-extrabold uppercase tracking-wide text-amber-950"
+                      >
+                        <Lock className="h-4 w-4 shrink-0 text-amber-700" />
+                        <span>A PROFESSORA AINDA VAI ABRIR ESTA FASE!</span>
+                      </button>
                     )}
                   </div>
-
-                  <p className="text-sm font-bold text-slate-700">{territory.subtitle}</p>
-                  <p className="mt-1.5 text-xs font-bold text-teal-800">
-                    🗣️ {territory.phonicFocus}
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
-                      {territory.bnccCode}
-                    </span>
-                    <span className="rounded-lg bg-sky-50 px-2 py-0.5 text-[10px] font-extrabold text-sky-800">
-                      {territory.saebDescriptors}
-                    </span>
-                  </div>
                 </div>
-
-                <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <div className="flex items-center gap-1" aria-label={`${earned} estrelas conquistadas`}>
-                      {[1, 2, 3].map((idx) => (
-                        <Star
-                          key={idx}
-                          className={`h-5 w-5 ${
-                            idx <= starsDisplay
-                              ? 'fill-amber-400 text-amber-500'
-                              : 'text-slate-200'
-                          }`}
-                        />
-                      ))}
-                      <span className="ml-1 text-slate-600">{earned} ⭐</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakAsTeacher(`${territory.title}. ${territory.subtitle}`, {
-                          slow: student.inclusiveSettings.slowSpeech,
-                          voiceClips,
-                        })
-                      }
-                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100"
-                      title="Ouvir descrição"
-                    >
-                      <Volume2 className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playFriendlyClick();
-                      onStartMission(territory.id);
-                    }}
-                    className={`btn-playful flex w-full items-center justify-center gap-2 rounded-2xl ${territory.accentBg} px-4 py-3 text-base font-extrabold text-white`}
-                  >
-                    <Play className="h-5 w-5 fill-white" />
-                    <span>Jogar Missão</span>
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

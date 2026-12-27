@@ -360,8 +360,80 @@ export interface PedagogicalPlan {
   linkedBankIds: string[];
   resourcesNotes: string;
   notes: string;
+  visibleToParents: boolean;
+  familyGuidance: string;
   status: PedagogicalPlanStatus;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface PedagogicalPlanAttachment {
+  id: string;
+  ownerId: string;
+  planId: string;
+  scope: PedagogicalPlanScope;
+  schoolYear: number;
+  bimester: 0 | BimesterNumber;
+  weekLabel: string;
+  turma: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  chunkCount: number;
+  bnccCodes: string[];
+  internalNotes: string;
+  visibleToParents: boolean;
+  familyGuidance: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SharedParentPlan {
+  id: string;
+  ownerId: string;
+  scope: 'bimestral' | 'semanal';
+  title: string;
+  bimester: BimesterNumber;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  bnccCodes: string[];
+  objectives: string;
+  familyGuidance: string;
+  status: PedagogicalPlanStatus;
+  updatedAt: string;
+}
+
+export interface SharedParentAttachment {
+  id: string;
+  ownerId: string;
+  planId: string;
+  scope: 'bimestral' | 'semanal';
+  schoolYear: number;
+  bimester: BimesterNumber;
+  weekLabel: string;
+  turma: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  chunkCount: number;
+  bnccCodes: string[];
+  familyGuidance: string;
+  version: number;
+  updatedAt: string;
+}
+
+export type LockedActivityVisibility = 'locked_visible' | 'hidden';
+
+export interface BimesterReleaseConfig {
+  id: string;
+  ownerId: string;
+  turma: string;
+  lockedVisibility: LockedActivityVisibility;
+  releasedActivities: Record<string, boolean>;
   updatedAt: string;
 }
 

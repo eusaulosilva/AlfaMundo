@@ -12,6 +12,7 @@ import {
   MailCheck,
   MessageCircleHeart,
   Play,
+  School,
   Sparkles,
   Star,
   UserCheck,
@@ -31,24 +32,35 @@ import {
 } from '../lib/subscription';
 import type {
   AttemptLog,
+  BnccSkill,
   DiagnosticSession,
   DiagnosticSurvey,
   FluencyRecord,
   ReadingEntry,
+  SharedParentAttachment,
+  SharedParentPlan,
   StudentProfile,
 } from '../types/alfamundo';
+import { ParentSchoolFollowup } from './ParentSchoolFollowup';
 
 interface FamilySpaceProps {
   student: StudentProfile;
   parentEmail?: string | null;
   emailVerified?: boolean;
+  isLinkedToTeacher?: boolean;
   subscription?: SubscriptionEvaluation;
   isSignedIn?: boolean;
+  bnccSkills: BnccSkill[];
   attemptLogs: AttemptLog[];
   readingEntries: ReadingEntry[];
   surveys: DiagnosticSurvey[];
   diagnosticSessions: DiagnosticSession[];
   fluencyRecords: FluencyRecord[];
+  sharedPlans: SharedParentPlan[];
+  sharedAttachments: SharedParentAttachment[];
+  controlledTab?: 'resumo' | 'acompanhamento';
+  onChangeTab?: (tab: 'resumo' | 'acompanhamento') => void;
+  onLoadSharedAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
   onSimulateSubscription?: (mode: DevSubscriptionOverride) => void;
   onResendVerification?: () => Promise<{ ok: boolean; message: string }>;
   onOpenMapa: () => void;
@@ -62,13 +74,20 @@ export function FamilySpace({
   student,
   parentEmail,
   emailVerified = true,
+  isLinkedToTeacher = false,
   subscription,
   isSignedIn = false,
+  bnccSkills,
   attemptLogs,
   readingEntries,
   surveys,
   diagnosticSessions,
   fluencyRecords,
+  sharedPlans,
+  sharedAttachments,
+  controlledTab,
+  onChangeTab,
+  onLoadSharedAttachmentChunks,
   onSimulateSubscription,
   onResendVerification,
   onOpenMapa,
@@ -77,6 +96,12 @@ export function FamilySpace({
   onOpenDiagnostic,
   onOpenMercadinho,
 }: FamilySpaceProps) {
+  const [internalTab, setInternalTab] = useState<'resumo' | 'acompanhamento'>('resumo');
+  const familyTab = controlledTab ?? internalTab;
+  const setFamilyTab = (next: 'resumo' | 'acompanhamento') => {
+    setInternalTab(next);
+    onChangeTab?.(next);
+  };
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
   const [sendingVerify, setSendingVerify] = useState(false);
 
@@ -297,9 +322,59 @@ export function FamilySpace({
             Ver Mercadinho
           </button>
         </div>
+
+        {/* Parent Sub-navigation: Resumo & Conquistas vs Acompanhamento Escolar */}
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-rose-200/70 pt-4">
+          <button
+            type="button"
+            onClick={() => setFamilyTab('resumo')}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition ${
+              familyTab === 'resumo'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Heart className="h-4 w-4" />
+            Conquistas & Guia em Casa
+          </button>
+          <button
+            type="button"
+            onClick={() => setFamilyTab('acompanhamento')}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-2xl px-4 py-2 text-xs font-extrabold transition ${
+              familyTab === 'acompanhamento'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white text-indigo-900 hover:bg-indigo-50'
+            }`}
+          >
+            <School className="h-4 w-4" />
+            Acompanhamento Escolar
+            {sharedPlans.length + sharedAttachments.length > 0 && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                  familyTab === 'acompanhamento'
+                    ? 'bg-white text-indigo-800'
+                    : 'bg-indigo-100 text-indigo-900'
+                }`}
+              >
+                {sharedPlans.length + sharedAttachments.length}
+              </span>
+            )}
+          </button>
+        </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      {familyTab === 'acompanhamento' ? (
+        <ParentSchoolFollowup
+          studentName={student.name}
+          studentTurma={student.turma}
+          isLinkedToTeacher={isLinkedToTeacher}
+          bnccSkills={bnccSkills}
+          sharedPlans={sharedPlans}
+          sharedAttachments={sharedAttachments}
+          onLoadSharedAttachmentChunks={onLoadSharedAttachmentChunks}
+        />
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-3">
         {/* Left 2 Columns: Trophy Shelf + Teacher Messages + Recorded Readings */}
         <div className="space-y-6 lg:col-span-2">
           {/* Trophy Shelf: Badges + Stickers */}
@@ -476,6 +551,7 @@ export function FamilySpace({
           </section>
         </aside>
       </div>
+      )}
     </div>
   );
 }

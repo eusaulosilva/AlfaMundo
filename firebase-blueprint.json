@@ -320,6 +320,8 @@
         "linkedBankIds": { "type": "array" },
         "resourcesNotes": { "type": "string", "maxLength": 500 },
         "notes": { "type": "string", "maxLength": 800 },
+        "visibleToParents": { "type": "boolean" },
+        "familyGuidance": { "type": "string", "maxLength": 800 },
         "status": { "type": "string", "enum": ["planejado", "em_andamento", "concluido"] },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
@@ -327,8 +329,116 @@
       "required": [
         "ownerId", "scope", "title", "bimester", "periodLabel", "startDate", "endDate",
         "bnccCodes", "objectives", "activities", "linkedBankIds", "resourcesNotes",
-        "notes", "status", "createdAt", "updatedAt"
+        "notes", "visibleToParents", "familyGuidance", "status", "createdAt", "updatedAt"
       ]
+    },
+    "PedagogicalPlanAttachment": {
+      "title": "PedagogicalPlanAttachment",
+      "description": "Metadados de documento anexado ao planejamento pedagógico (Anual, Bimestral ou Semanal), uso privado docente com opção de espelhamento sanitizado para pais.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 80 },
+        "scope": { "type": "string", "enum": ["anual", "bimestral", "semanal"] },
+        "schoolYear": { "type": "integer" },
+        "bimester": { "type": "integer" },
+        "weekLabel": { "type": "string", "maxLength": 60 },
+        "turma": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 140 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "bnccCodes": { "type": "array" },
+        "internalNotes": { "type": "string", "maxLength": 800 },
+        "visibleToParents": { "type": "boolean" },
+        "familyGuidance": { "type": "string", "maxLength": 800 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "planId", "scope", "schoolYear", "bimester", "weekLabel",
+        "turma", "title", "fileName", "mimeType", "sizeBytes", "chunkCount",
+        "bnccCodes", "internalNotes", "visibleToParents", "familyGuidance",
+        "version", "createdAt", "updatedAt"
+      ]
+    },
+    "PlanFileChunk": {
+      "title": "PlanFileChunk",
+      "description": "Fragmento Base64 (até 480 KB, máx. 15 fragmentos / 5 MB) de um anexo de planejamento pedagógico.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "attachmentId": { "type": "string", "maxLength": 80 },
+        "chunkIndex": { "type": "integer" },
+        "data": { "type": "string", "maxLength": 490000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["ownerId", "attachmentId", "chunkIndex", "data", "createdAt"]
+    },
+    "SharedParentPlan": {
+      "title": "SharedParentPlan",
+      "description": "Projeção sanitizada (somente leitura para pais vinculados) de planejamentos bimestrais ou semanais compartilhados pela professora — sem observações internas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["bimestral", "semanal"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "bimester": { "type": "integer" },
+        "periodLabel": { "type": "string", "maxLength": 60 },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "bnccCodes": { "type": "array" },
+        "objectives": { "type": "string", "maxLength": 1000 },
+        "familyGuidance": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["planejado", "em_andamento", "concluido"] },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "scope", "title", "bimester", "periodLabel", "startDate", "endDate",
+        "bnccCodes", "objectives", "familyGuidance", "status", "updatedAt"
+      ]
+    },
+    "SharedParentAttachment": {
+      "title": "SharedParentAttachment",
+      "description": "Projeção sanitizada (somente leitura para pais vinculados) de anexo bimestral ou semanal compartilhado pela professora — sem anotações internas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 80 },
+        "scope": { "type": "string", "enum": ["bimestral", "semanal"] },
+        "schoolYear": { "type": "integer" },
+        "bimester": { "type": "integer" },
+        "weekLabel": { "type": "string", "maxLength": 60 },
+        "turma": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 140 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "bnccCodes": { "type": "array" },
+        "familyGuidance": { "type": "string", "maxLength": 800 },
+        "version": { "type": "integer" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "planId", "scope", "schoolYear", "bimester", "weekLabel",
+        "turma", "title", "fileName", "mimeType", "sizeBytes", "chunkCount",
+        "bnccCodes", "familyGuidance", "version", "updatedAt"
+      ]
+    },
+    "BimesterReleaseSettings": {
+      "title": "BimesterReleaseSettings",
+      "description": "Configuração de liberação de atividades por bimestre (padrão geral + por turma) controlada pela professora e validada no backend.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "defaultConfig": { "type": "object" },
+        "byTurma": { "type": "object" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["ownerId", "defaultConfig", "byTurma", "updatedAt"]
     }
   },
   "firestore": {
@@ -383,6 +493,30 @@
     "/pedagogicalPlans/{planId}": {
       "schema": "PedagogicalPlan",
       "description": "Planejamento pedagógico BNCC (anual, bimestral e semanal) de uso exclusivo da professora."
+    },
+    "/pedagogicalPlanAttachments/{attachmentId}": {
+      "schema": "PedagogicalPlanAttachment",
+      "description": "Anexos de documentos do planejamento pedagógico (PDF, Word, Excel, imagens) de uso exclusivo da professora."
+    },
+    "/pedagogicalPlanFileChunks/{chunkId}": {
+      "schema": "PlanFileChunk",
+      "description": "Fragmentos Base64 dos arquivos anexados pela professora no planejamento pedagógico."
+    },
+    "/sharedParentPlans/{planId}": {
+      "schema": "SharedParentPlan",
+      "description": "Espelho sanitizado (sem notas internas) de planejamentos bimestrais e semanais compartilhados na Área dos Pais."
+    },
+    "/sharedParentAttachments/{attachmentId}": {
+      "schema": "SharedParentAttachment",
+      "description": "Espelho sanitizado (sem notas internas) de anexos bimestrais e semanais compartilhados na Área dos Pais."
+    },
+    "/sharedParentFileChunks/{chunkId}": {
+      "schema": "PlanFileChunk",
+      "description": "Fragmentos Base64 dos anexos compartilhados para visualização/download na Área dos Pais."
+    },
+    "/bimesterReleases/{teacherOwnerId}": {
+      "schema": "BimesterReleaseSettings",
+      "description": "Controle docente de liberação de atividades por bimestre e por turma (bloqueadas por padrão)."
     }
   }
 }

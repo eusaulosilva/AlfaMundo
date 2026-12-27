@@ -96,12 +96,8 @@ export const READING_BANKS_SEED: ReadingBank[] = [
       { text: 'PIPA', syllables: 'PI-PA' },
       { text: 'MOLA', syllables: 'MO-LA' },
       { text: 'LAGO', syllables: 'LA-GO' },
-      { text: 'NAVE', syllables: 'NA-VE' },
-      { text: 'BOLO', syllables: 'BO-LO' },
-      { text: 'TATU', syllables: 'TA-TU' },
       { text: 'CAVALO', syllables: 'CA-VA-LO' },
       { text: 'BONECA', syllables: 'BO-NE-CA' },
-      { text: 'PANELA', syllables: 'PA-NE-LA' },
     ]),
   },
   {

@@ -1,14 +1,16 @@
 rules_version = '2';
 
-// Assumed Data Model & Strict Role Separation (Etapa 1 — Hardened):
+// Assumed Data Model & Strict Role Separation (Etapas 1–5 — Hardened):
 // - /bnccSkills/{skillCode}: pre-seeded 1st-grade BNCC Portuguese Language skills catalog (17 official codes; read by authenticated users; write restricted strictly to bootstrapped admin).
-// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (7 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 30 items).
+// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (7 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 20 items).
 // - /authorizedTeachers/{teacherEmail}: emails authorized by bootstrapped coordinator/admin for Educator access.
 // - /userProfiles/{uid}: accountRole ('teacher' | 'student'), server-validated Timestamp trialStartedAt (== request.time) & trialEndsAt (request.time + 7d ± 10m), immutable subscriptionStatus/subscriptionPlan, childOnboardingDone, linkedStudentId, linkedTeacherId.
 //   Teacher-to-student downgrade revokes docente_isento entitlement (requires subscriptionStatus == 'expired' && subscriptionPlan == 'mensal_familia').
 // - /students/{studentId}: teacher classroom profiles (createdByRole == 'teacher', parentUid == '') OR parent home profiles (createdByRole == 'parent', parentUid == auth.uid).
 //   Unverified Email/Password parents store familyEmail == '' (access own child via parentUid == auth.uid); cross-user familyEmail ALWAYS requires email_verified == true.
-// - Legacy pre-Etapa-1 documents support safe one-time initialization of missing Etapa 1 fields (parentUid == '', createdByRole == 'teacher', turno == '') without breaking existing records.
+// - /pedagogicalPlans/{planId}, /pedagogicalPlanAttachments/{attachmentId}, /pedagogicalPlanFileChunks/{chunkId}: teacher-only private planning records and chunked file uploads (up to 5 MB, 15 chunks); every chunk/attachment verifies backing parent ownership.
+// - /sharedParentPlans/{planId}, /sharedParentAttachments/{attachmentId}, /sharedParentFileChunks/{chunkId}: sanitized read-only mirrors for bimestral/semanal plans & attachments explicitly shared by the teacher (verified against backing docs with visibleToParents == true && scope != 'anual'; NEVER contain private teacher notes).
+// - /bimesterReleases/{teacherOwnerId}: per-teacher and per-turma bimester activity release map (all 18 activities default to false/locked). Validated server-side on attemptLogs, fluencyTimedTests (with bank/category matching), diagnosticSessions, linked student reward updates, and readingEntries/fluencyRecords (daily reading/audio practice unlocks once any notebook:1..4 is released).
 // - All other paths denied by default.
 
 service cloud.firestore {
@@ -44,7 +46,7 @@ service cloud.firestore {
     }
 
     function isAuthorizedTeacherOwner() {
-      return isAuthorizedTeacher() && isDocOwner();
+      return isDocOwner() && isAuthorizedTeacher();
     }
 
     function isParentHomeOwner() {
@@ -76,23 +78,25 @@ service cloud.firestore {
         && endTs >= request.time + duration.value(7, 'd') - duration.value(24, 'h');
     }
 
+    function isProfileEntitled(profileData) {
+      return (
+          profileData.get('subscriptionStatus', '') == 'active'
+          && profileData.get('subscriptionPlan', '') == 'mensal_familia'
+        )
+        || (
+          profileData.get('subscriptionStatus', '') == 'trialing'
+          && ('trialStartedAt' in profileData)
+          && profileData.trialStartedAt is timestamp
+          && profileData.trialStartedAt + duration.value(7, 'd') > request.time
+        );
+    }
+
     function hasActiveEntitlement() {
       return isAuthorizedTeacher()
         || (
           isAuthenticated()
           && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-          && (
-            (
-              get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('subscriptionStatus', '') == 'active'
-              && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('subscriptionPlan', '') == 'mensal_familia'
-            )
-            || (
-              get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('subscriptionStatus', '') == 'trialing'
-              && ('trialStartedAt' in get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data)
-              && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.trialStartedAt is timestamp
-              && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.trialStartedAt + duration.value(7, 'd') > request.time
-            )
-          )
+          && isProfileEntitled(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data)
         );
     }
 
@@ -154,18 +158,22 @@ service cloud.firestore {
         && isValidTopicItem(list, 9);
     }
 
+    function isOptStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidBankItemMap(item) {
+      return item is map
+        && item.keys().hasOnly(['id', 'text', 'syllables', 'genre', 'promptKey'])
+        && item.get('id', 0) is string && item.id.matches('^[a-zA-Z0-9_-]{1,60}$')
+        && item.get('text', 0) is string && item.text.size() >= 1 && item.text.size() <= 300
+        && item.get('promptKey', 0) is string && item.promptKey.matches('^[a-zA-Z0-9_-]{1,60}$')
+        && isOptStr(item.get('syllables', ''), 80)
+        && isOptStr(item.get('genre', ''), 40);
+    }
+
     function isValidBankItem(list, idx) {
-      return list.size() <= idx
-        || (
-          list[idx] is map
-          && list[idx].keys().hasAll(['id', 'text', 'promptKey'])
-          && list[idx].keys().hasOnly(['id', 'text', 'syllables', 'genre', 'promptKey'])
-          && list[idx].id is string && list[idx].id.size() >= 1 && list[idx].id.size() <= 60 && list[idx].id.matches('^[a-zA-Z0-9_-]+$')
-          && list[idx].text is string && list[idx].text.size() >= 1 && list[idx].text.size() <= 300
-          && list[idx].promptKey is string && list[idx].promptKey.size() >= 1 && list[idx].promptKey.size() <= 60 && list[idx].promptKey.matches('^[a-zA-Z0-9_-]+$')
-          && (!('syllables' in list[idx]) || (list[idx].syllables is string && list[idx].syllables.size() <= 80))
-          && (!('genre' in list[idx]) || (list[idx].genre is string && list[idx].genre.size() <= 40))
-        );
+      return list.size() <= idx || isValidBankItemMap(list[idx]);
     }
 
     function isValidBankItemsBatchA(list) {
@@ -182,20 +190,12 @@ service cloud.firestore {
         && isValidBankItem(list, 19);
     }
 
-    function isValidBankItemsBatchC(list) {
-      return isValidBankItem(list, 20) && isValidBankItem(list, 21) && isValidBankItem(list, 22)
-        && isValidBankItem(list, 23) && isValidBankItem(list, 24) && isValidBankItem(list, 25)
-        && isValidBankItem(list, 26) && isValidBankItem(list, 27) && isValidBankItem(list, 28)
-        && isValidBankItem(list, 29);
-    }
-
     function isValidReadingBankItems(list) {
       return list is list
         && list.size() >= 1
-        && list.size() <= 30
+        && list.size() <= 20
         && isValidBankItemsBatchA(list)
-        && isValidBankItemsBatchB(list)
-        && isValidBankItemsBatchC(list);
+        && isValidBankItemsBatchB(list);
     }
 
     function isValidWorldStars(ws) {
@@ -241,33 +241,65 @@ service cloud.firestore {
         );
     }
 
+    function isStudentDocMatchingWriteTarget(studentData, targetOwnerId, targetParentUid, targetFamilyEmail) {
+      return studentData.ownerId == targetOwnerId
+        && studentData.get('parentUid', '') == targetParentUid
+        && studentData.get('familyEmail', '') == targetFamilyEmail;
+    }
+
     function canAccessStudentForWrite(studentId, targetOwnerId, targetParentUid, targetFamilyEmail) {
       return isAuthenticated()
         && isValidStudentId(studentId)
         && (
-          (isAuthorizedTeacher() && targetOwnerId == request.auth.uid && targetParentUid == '')
+          (targetOwnerId == request.auth.uid && targetParentUid == '' && isAuthorizedTeacher())
           || (targetOwnerId == request.auth.uid && targetParentUid == request.auth.uid)
           || (isVerifiedEmail() && targetFamilyEmail != '' && targetFamilyEmail == verifiedEmail() && targetParentUid == '')
         )
         && exists(/databases/$(database)/documents/students/$(studentId))
-        && get(/databases/$(database)/documents/students/$(studentId)).data.ownerId == targetOwnerId
-        && get(/databases/$(database)/documents/students/$(studentId)).data.get('parentUid', '') == targetParentUid
-        && get(/databases/$(database)/documents/students/$(studentId)).data.get('familyEmail', '') == targetFamilyEmail;
+        && isStudentDocMatchingWriteTarget(
+          get(/databases/$(database)/documents/students/$(studentId)).data,
+          targetOwnerId,
+          targetParentUid,
+          targetFamilyEmail
+        );
+    }
+
+    function isStudentDocMatchingFamily(studentData, studentOwnerId) {
+      return studentData.ownerId == studentOwnerId
+        && studentData.get('familyEmail', '') == verifiedEmail();
     }
 
     function isLiveStudentFamily(studentId, studentOwnerId) {
       return isValidStudentId(studentId)
         && isVerifiedEmail()
         && exists(/databases/$(database)/documents/students/$(studentId))
-        && get(/databases/$(database)/documents/students/$(studentId)).data.ownerId == studentOwnerId
-        && get(/databases/$(database)/documents/students/$(studentId)).data.get('familyEmail', '') == verifiedEmail();
+        && isStudentDocMatchingFamily(
+          get(/databases/$(database)/documents/students/$(studentId)).data,
+          studentOwnerId
+        );
+    }
+
+    function isStudentDocOwnedWithFamily(studentData, targetFamilyEmail) {
+      return studentData.ownerId == request.auth.uid
+        && studentData.get('familyEmail', '') == targetFamilyEmail;
     }
 
     function ownsStudentWithFamily(studentId, targetFamilyEmail) {
       return isValidStudentId(studentId)
         && exists(/databases/$(database)/documents/students/$(studentId))
-        && get(/databases/$(database)/documents/students/$(studentId)).data.ownerId == request.auth.uid
-        && get(/databases/$(database)/documents/students/$(studentId)).data.get('familyEmail', '') == targetFamilyEmail;
+        && isStudentDocOwnedWithFamily(
+          get(/databases/$(database)/documents/students/$(studentId)).data,
+          targetFamilyEmail
+        );
+    }
+
+    function isTeacherProfileAuthorized(profileData) {
+      return profileData.accountRole == 'teacher'
+        && isValidEmail(profileData.email)
+        && (
+          profileData.email == 'saulo.oliveira209939@gmail.com'
+          || exists(/databases/$(database)/documents/authorizedTeachers/$(profileData.email))
+        );
     }
 
     function isTeacherUidAuthorized(teacherUid) {
@@ -275,25 +307,245 @@ service cloud.firestore {
         && teacherUid.size() >= 1
         && teacherUid.size() <= 128
         && exists(/databases/$(database)/documents/userProfiles/$(teacherUid))
-        && get(/databases/$(database)/documents/userProfiles/$(teacherUid)).data.accountRole == 'teacher'
-        && isValidEmail(get(/databases/$(database)/documents/userProfiles/$(teacherUid)).data.email)
-        && (
-          get(/databases/$(database)/documents/userProfiles/$(teacherUid)).data.email == 'saulo.oliveira209939@gmail.com'
-          || exists(/databases/$(database)/documents/authorizedTeachers/$(get(/databases/$(database)/documents/userProfiles/$(teacherUid)).data.email))
+        && isTeacherProfileAuthorized(get(/databases/$(database)/documents/userProfiles/$(teacherUid)).data);
+    }
+
+    function isStudentProfileLinkedToTeacher(profileData, teacherUid) {
+      return profileData.accountRole == 'student'
+        && profileData.get('linkedTeacherId', '') == teacherUid
+        && isValidStudentId(profileData.get('linkedStudentId', ''))
+        && isLiveStudentFamily(profileData.linkedStudentId, teacherUid)
+        && isTeacherUidAuthorized(teacherUid);
+    }
+
+    function isLiveLinkedStudentForTeacherId(teacherUid) {
+      return isVerifiedEmail()
+        && teacherUid is string
+        && teacherUid.size() >= 1
+        && teacherUid.size() <= 128
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && isStudentProfileLinkedToTeacher(
+          get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data,
+          teacherUid
         );
     }
 
     function isLiveLinkedStudentForTeacherOwner() {
-      return isVerifiedEmail()
-        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.accountRole == 'student'
-        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('linkedTeacherId', '') != ''
-        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('linkedTeacherId', '') == resource.data.ownerId
-        && isValidStudentId(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.get('linkedStudentId', ''))
-        && exists(/databases/$(database)/documents/students/$(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedStudentId))
-        && get(/databases/$(database)/documents/students/$(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedStudentId)).data.ownerId == get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedTeacherId
-        && get(/databases/$(database)/documents/students/$(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedStudentId)).data.get('familyEmail', '') == verifiedEmail()
-        && isTeacherUidAuthorized(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.linkedTeacherId);
+      return isLiveLinkedStudentForTeacherId(resource.data.ownerId);
+    }
+
+    function fluencyActivityKey(category) {
+      return (category == 'silabas_simples' || category == 'monossilabas') ? 'fluency:1'
+        : (category == 'dissilabas' || category == 'trissilabas') ? 'fluency:2'
+        : (category == 'polissilabas' || category == 'frases_curtas') ? 'fluency:3'
+        : 'fluency:4';
+    }
+
+    function isMatchingReadingBankData(bankData, targetCategory, targetOwnerId) {
+      return bankData.category == targetCategory
+        && (bankData.ownerId == 'system' || bankData.ownerId == targetOwnerId);
+    }
+
+    function isValidFluencyBankReference(data) {
+      return (isReservedSeedBankId(data.bankId) && data.bankId == 'seed_' + data.category)
+        || (
+          exists(/databases/$(database)/documents/readingBanks/$(data.bankId))
+          && isMatchingReadingBankData(
+            get(/databases/$(database)/documents/readingBanks/$(data.bankId)).data,
+            data.category,
+            data.ownerId
+          )
+        );
+    }
+
+    function isActivityReleasedInDoc(releaseData, studentTurma, activityKey) {
+      return (studentTurma in releaseData.byTurma)
+        ? releaseData.byTurma[studentTurma].releasedActivities.get(activityKey, false) == true
+        : releaseData.defaultConfig.releasedActivities.get(activityKey, false) == true;
+    }
+
+    function isClassroomActivityReleased(studentId, targetOwnerId, targetParentUid, activityKey) {
+      return (targetOwnerId == request.auth.uid && targetParentUid == '' && isAuthorizedTeacher())
+        || (targetOwnerId == request.auth.uid && targetParentUid == request.auth.uid)
+        || (
+          targetParentUid == ''
+          && exists(/databases/$(database)/documents/bimesterReleases/$(targetOwnerId))
+          && isActivityReleasedInDoc(
+            get(/databases/$(database)/documents/bimesterReleases/$(targetOwnerId)).data,
+            get(/databases/$(database)/documents/students/$(studentId)).data.turma,
+            activityKey
+          )
+        );
+    }
+
+    function isAnyNotebookReleasedInDoc(releaseData, studentTurma) {
+      return isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:1')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:2')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:3')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:4');
+    }
+
+    function isAnyNonTerritoryActivityReleasedInDoc(releaseData, studentTurma) {
+      return isAnyNotebookReleasedInDoc(releaseData, studentTurma)
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:1')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:2')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:3')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:4')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:1')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:2')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:3')
+        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:4');
+    }
+
+    function isAnyClassroomNotebookReleased(studentId, targetOwnerId, targetParentUid) {
+      return (targetOwnerId == request.auth.uid && targetParentUid == '' && isAuthorizedTeacher())
+        || (targetOwnerId == request.auth.uid && targetParentUid == request.auth.uid)
+        || (
+          targetParentUid == ''
+          && exists(/databases/$(database)/documents/bimesterReleases/$(targetOwnerId))
+          && isAnyNotebookReleasedInDoc(
+            get(/databases/$(database)/documents/bimesterReleases/$(targetOwnerId)).data,
+            get(/databases/$(database)/documents/students/$(studentId)).data.turma
+          )
+        );
+    }
+
+    function isTerritoryProgressUnchanged(prevData, nextData, t) {
+      return nextData.worldStars[t] <= prevData.worldStars[t]
+        && (!(t in nextData.badges) || (t in prevData.badges));
+    }
+
+    function isTerritoryDeltaValid(prevData, nextData, t) {
+      return nextData.worldStars[t] >= prevData.worldStars[t]
+        && nextData.worldStars[t] - prevData.worldStars[t] <= 100;
+    }
+
+    function isLinkedFamilyStudentProgressBoundsValid(prevData, nextData) {
+      return nextData.totalStarsEarned >= prevData.totalStarsEarned
+        && nextData.totalStarsEarned - prevData.totalStarsEarned <= 100
+        && nextData.stars - prevData.stars <= nextData.totalStarsEarned - prevData.totalStarsEarned
+        && isTerritoryDeltaValid(prevData, nextData, 'floresta')
+        && isTerritoryDeltaValid(prevData, nextData, 'ilha')
+        && isTerritoryDeltaValid(prevData, nextData, 'reino')
+        && isTerritoryDeltaValid(prevData, nextData, 'trem')
+        && isTerritoryDeltaValid(prevData, nextData, 'vila')
+        && isTerritoryDeltaValid(prevData, nextData, 'castelo')
+        && nextData.badges.hasAll(prevData.badges)
+        && nextData.ownedItems.hasAll(prevData.ownedItems)
+        && (
+          nextData.ownedItems.size() == prevData.ownedItems.size()
+          || (
+            nextData.ownedItems.size() == prevData.ownedItems.size() + 1
+            && prevData.stars - nextData.stars >= 5
+          )
+        );
+    }
+
+    function areAllTerritoriesProgressUnchanged(prevData, nextData) {
+      return isTerritoryProgressUnchanged(prevData, nextData, 'floresta')
+        && isTerritoryProgressUnchanged(prevData, nextData, 'ilha')
+        && isTerritoryProgressUnchanged(prevData, nextData, 'reino')
+        && isTerritoryProgressUnchanged(prevData, nextData, 'trem')
+        && isTerritoryProgressUnchanged(prevData, nextData, 'vila')
+        && isTerritoryProgressUnchanged(prevData, nextData, 'castelo');
+    }
+
+    function areTerritoryProgressChangesReleasedInDoc(releaseData, prevData, nextData) {
+      return (isTerritoryProgressUnchanged(prevData, nextData, 'floresta') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:floresta'))
+        && (isTerritoryProgressUnchanged(prevData, nextData, 'ilha') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:ilha'))
+        && (isTerritoryProgressUnchanged(prevData, nextData, 'reino') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:reino'))
+        && (isTerritoryProgressUnchanged(prevData, nextData, 'trem') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:trem'))
+        && (isTerritoryProgressUnchanged(prevData, nextData, 'vila') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:vila'))
+        && (isTerritoryProgressUnchanged(prevData, nextData, 'castelo') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:castelo'));
+    }
+
+    function isLinkedFamilyStudentProgressReleasedInDoc(releaseData, prevData, nextData) {
+      return areTerritoryProgressChangesReleasedInDoc(releaseData, prevData, nextData)
+        && (
+          !areAllTerritoriesProgressUnchanged(prevData, nextData)
+          || (nextData.totalStarsEarned <= prevData.totalStarsEarned && nextData.stars <= prevData.stars)
+          || isAnyNonTerritoryActivityReleasedInDoc(releaseData, prevData.turma)
+        );
+    }
+
+    function isLinkedFamilyStudentProgressReleased(prevData, nextData) {
+      return isLinkedFamilyStudentProgressBoundsValid(prevData, nextData)
+        && (
+          (
+            areAllTerritoriesProgressUnchanged(prevData, nextData)
+            && nextData.totalStarsEarned <= prevData.totalStarsEarned
+            && nextData.stars <= prevData.stars
+          )
+          || (
+            exists(/databases/$(database)/documents/bimesterReleases/$(prevData.ownerId))
+            && isLinkedFamilyStudentProgressReleasedInDoc(
+              get(/databases/$(database)/documents/bimesterReleases/$(prevData.ownerId)).data,
+              prevData,
+              nextData
+            )
+          )
+        );
+    }
+
+    function isOwnedBackingPlan(planId) {
+      return planId is string
+        && planId.size() >= 1
+        && planId.size() <= 80
+        && exists(/databases/$(database)/documents/pedagogicalPlans/$(planId))
+        && get(/databases/$(database)/documents/pedagogicalPlans/$(planId)).data.ownerId == request.auth.uid;
+    }
+
+    function isMatchingSharedBackingPlanData(planData, targetScope) {
+      return planData.ownerId == request.auth.uid
+        && planData.visibleToParents == true
+        && planData.scope != 'anual'
+        && planData.scope == targetScope;
+    }
+
+    function isOwnedSharedBackingPlan(planId, targetScope) {
+      return exists(/databases/$(database)/documents/pedagogicalPlans/$(planId))
+        && isMatchingSharedBackingPlanData(
+          get(/databases/$(database)/documents/pedagogicalPlans/$(planId)).data,
+          targetScope
+        );
+    }
+
+    function isOwnedBackingAttachment(attachmentId) {
+      return attachmentId is string
+        && attachmentId.size() >= 1
+        && attachmentId.size() <= 80
+        && exists(/databases/$(database)/documents/pedagogicalPlanAttachments/$(attachmentId))
+        && get(/databases/$(database)/documents/pedagogicalPlanAttachments/$(attachmentId)).data.ownerId == request.auth.uid;
+    }
+
+    function isMatchingSharedBackingAttachmentData(attData, targetPlanId, targetScope) {
+      return attData.ownerId == request.auth.uid
+        && attData.visibleToParents == true
+        && attData.scope != 'anual'
+        && attData.planId == targetPlanId
+        && attData.scope == targetScope;
+    }
+
+    function isOwnedSharedBackingAttachment(attachmentId, targetPlanId, targetScope) {
+      return exists(/databases/$(database)/documents/pedagogicalPlanAttachments/$(attachmentId))
+        && isMatchingSharedBackingAttachmentData(
+          get(/databases/$(database)/documents/pedagogicalPlanAttachments/$(attachmentId)).data,
+          targetPlanId,
+          targetScope
+        );
+    }
+
+    function isSharedBackingAttachmentOwner(attData) {
+      return attData.ownerId == request.auth.uid
+        && attData.visibleToParents == true
+        && attData.scope != 'anual';
+    }
+
+    function isOwnedSharedBackingAttachmentForChunk(attachmentId) {
+      return exists(/databases/$(database)/documents/pedagogicalPlanAttachments/$(attachmentId))
+        && isSharedBackingAttachmentOwner(
+          get(/databases/$(database)/documents/pedagogicalPlanAttachments/$(attachmentId)).data
+        );
     }
 
     function isOfficialBnccCode(code) {
@@ -686,12 +938,12 @@ service cloud.firestore {
       return data.keys().hasAll([
           'ownerId', 'scope', 'title', 'bimester', 'periodLabel', 'startDate', 'endDate',
           'bnccCodes', 'objectives', 'activities', 'linkedBankIds', 'resourcesNotes',
-          'notes', 'status', 'createdAt', 'updatedAt'
+          'notes', 'visibleToParents', 'familyGuidance', 'status', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'ownerId', 'scope', 'title', 'bimester', 'periodLabel', 'startDate', 'endDate',
           'bnccCodes', 'objectives', 'activities', 'linkedBankIds', 'resourcesNotes',
-          'notes', 'status', 'createdAt', 'updatedAt'
+          'notes', 'visibleToParents', 'familyGuidance', 'status', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.scope is string && data.scope in ['anual', 'bimestral', 'semanal']
@@ -717,8 +969,214 @@ service cloud.firestore {
         && isValidLinkedBankIds(data.linkedBankIds)
         && data.resourcesNotes is string && data.resourcesNotes.size() <= 500
         && data.notes is string && data.notes.size() <= 800
+        && data.visibleToParents is bool
+        && data.familyGuidance is string && data.familyGuidance.size() <= 800
+        && (data.scope != 'anual' || (data.visibleToParents == false && data.familyGuidance == ''))
         && data.status is string && data.status in ['planejado', 'em_andamento', 'concluido']
         && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidAllowedPlanMime(mime) {
+      return mime is string && mime in [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'image/png',
+        'image/jpeg',
+        'image/webp'
+      ];
+    }
+
+    function isValidOptionalPlanId(v) {
+      return v is string
+        && (v == '' || (v.size() <= 80 && v.matches('^[a-zA-Z0-9_-]+$')));
+    }
+
+    function isValidPlanAttachment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'planId', 'scope', 'schoolYear', 'bimester', 'weekLabel',
+          'turma', 'title', 'fileName', 'mimeType', 'sizeBytes', 'chunkCount',
+          'bnccCodes', 'internalNotes', 'visibleToParents', 'familyGuidance',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'planId', 'scope', 'schoolYear', 'bimester', 'weekLabel',
+          'turma', 'title', 'fileName', 'mimeType', 'sizeBytes', 'chunkCount',
+          'bnccCodes', 'internalNotes', 'visibleToParents', 'familyGuidance',
+          'version', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidOptionalPlanId(data.planId)
+        && data.scope is string && data.scope in ['anual', 'bimestral', 'semanal']
+        && data.schoolYear is int && data.schoolYear >= 2024 && data.schoolYear <= 2035
+        && data.bimester is int
+        && (
+          (data.scope == 'anual' && data.bimester == 0)
+          || (data.scope != 'anual' && data.bimester >= 1 && data.bimester <= 4)
+        )
+        && data.weekLabel is string && data.weekLabel.size() <= 60
+        && (data.scope == 'semanal' || data.weekLabel == '')
+        && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140
+        && isValidAllowedPlanMime(data.mimeType)
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 5242880
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 15
+        && data.bnccCodes is list && data.bnccCodes.size() <= 17
+        && data.bnccCodes.toSet().size() == data.bnccCodes.size()
+        && data.bnccCodes.hasOnly([
+          'EF01LP01', 'EF01LP02', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06',
+          'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12',
+          'EF01LP13', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'
+        ])
+        && data.internalNotes is string && data.internalNotes.size() <= 800
+        && data.visibleToParents is bool
+        && data.familyGuidance is string && data.familyGuidance.size() <= 800
+        && (data.scope != 'anual' || (data.visibleToParents == false && data.familyGuidance == ''))
+        && data.version is int && data.version >= 1 && data.version <= 100
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidSharedParentPlan(data) {
+      return data.keys().hasAll([
+          'ownerId', 'scope', 'title', 'bimester', 'periodLabel', 'startDate', 'endDate',
+          'bnccCodes', 'objectives', 'familyGuidance', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'scope', 'title', 'bimester', 'periodLabel', 'startDate', 'endDate',
+          'bnccCodes', 'objectives', 'familyGuidance', 'status', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.scope is string && data.scope in ['bimestral', 'semanal']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.bimester is int && data.bimester >= 1 && data.bimester <= 4
+        && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 60
+        && isValidOptionalDateString(data.startDate)
+        && isValidOptionalDateString(data.endDate)
+        && (data.startDate == '' || data.endDate == '' || data.startDate <= data.endDate)
+        && data.bnccCodes is list && data.bnccCodes.size() >= 1 && data.bnccCodes.size() <= 17
+        && data.bnccCodes.toSet().size() == data.bnccCodes.size()
+        && data.bnccCodes.hasOnly([
+          'EF01LP01', 'EF01LP02', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06',
+          'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12',
+          'EF01LP13', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'
+        ])
+        && data.objectives is string && data.objectives.size() <= 1000
+        && data.familyGuidance is string && data.familyGuidance.size() <= 800
+        && data.status is string && data.status in ['planejado', 'em_andamento', 'concluido']
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidSharedParentAttachment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'planId', 'scope', 'schoolYear', 'bimester', 'weekLabel',
+          'turma', 'title', 'fileName', 'mimeType', 'sizeBytes', 'chunkCount',
+          'bnccCodes', 'familyGuidance', 'version', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'planId', 'scope', 'schoolYear', 'bimester', 'weekLabel',
+          'turma', 'title', 'fileName', 'mimeType', 'sizeBytes', 'chunkCount',
+          'bnccCodes', 'familyGuidance', 'version', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidOptionalPlanId(data.planId)
+        && data.scope is string && data.scope in ['bimestral', 'semanal']
+        && data.schoolYear is int && data.schoolYear >= 2024 && data.schoolYear <= 2035
+        && data.bimester is int && data.bimester >= 1 && data.bimester <= 4
+        && data.weekLabel is string && data.weekLabel.size() <= 60
+        && (data.scope == 'semanal' || data.weekLabel == '')
+        && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140
+        && isValidAllowedPlanMime(data.mimeType)
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 5242880
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 15
+        && data.bnccCodes is list && data.bnccCodes.size() <= 17
+        && data.bnccCodes.toSet().size() == data.bnccCodes.size()
+        && data.bnccCodes.hasOnly([
+          'EF01LP01', 'EF01LP02', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06',
+          'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12',
+          'EF01LP13', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'
+        ])
+        && data.familyGuidance is string && data.familyGuidance.size() <= 800
+        && data.version is int && data.version >= 1 && data.version <= 100
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidPlanFileChunk(data, chunkId) {
+      return data.keys().hasAll(['ownerId', 'attachmentId', 'chunkIndex', 'data', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'attachmentId', 'chunkIndex', 'data', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.attachmentId is string && data.attachmentId.size() >= 1 && data.attachmentId.size() <= 80
+        && data.attachmentId.matches('^[a-zA-Z0-9_-]+$')
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 14
+        && chunkId == data.attachmentId + '_' + string(data.chunkIndex)
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 490000
+        && isValidIsoString(data.createdAt);
+    }
+
+    function isValidActivityReleaseMap(m) {
+      return m is map
+        && m.size() == 18
+        && m.keys().hasOnly([
+          'territory:floresta', 'territory:ilha', 'territory:reino',
+          'territory:trem', 'territory:vila', 'territory:castelo',
+          'notebook:1', 'notebook:2', 'notebook:3', 'notebook:4',
+          'fluency:1', 'fluency:2', 'fluency:3', 'fluency:4',
+          'diagnostic:1', 'diagnostic:2', 'diagnostic:3', 'diagnostic:4'
+        ])
+        && m.values().hasOnly([true, false]);
+    }
+
+    function isValidReleaseConfig(cfg) {
+      return cfg is map
+        && cfg.size() == 2
+        && cfg.keys().hasOnly(['lockedVisibility', 'releasedActivities'])
+        && cfg.lockedVisibility is string && cfg.lockedVisibility in ['locked_visible', 'hidden']
+        && isValidActivityReleaseMap(cfg.releasedActivities);
+    }
+
+    function isValidTurmaKey(key, cfg) {
+      return key is string
+        && key.size() >= 1
+        && key.size() <= 40
+        && isValidReleaseConfig(cfg);
+    }
+
+    function isValidTurmaEntry(byTurma, keys, idx) {
+      return keys.size() <= idx
+        || isValidTurmaKey(keys[idx], byTurma[keys[idx]]);
+    }
+
+    function isValidByTurmaEntries(byTurma, keys) {
+      return isValidTurmaEntry(byTurma, keys, 0)
+        && isValidTurmaEntry(byTurma, keys, 1)
+        && isValidTurmaEntry(byTurma, keys, 2)
+        && isValidTurmaEntry(byTurma, keys, 3)
+        && isValidTurmaEntry(byTurma, keys, 4)
+        && isValidTurmaEntry(byTurma, keys, 5)
+        && isValidTurmaEntry(byTurma, keys, 6)
+        && isValidTurmaEntry(byTurma, keys, 7)
+        && isValidTurmaEntry(byTurma, keys, 8)
+        && isValidTurmaEntry(byTurma, keys, 9);
+    }
+
+    function isValidByTurmaMap(byTurma) {
+      return byTurma is map
+        && byTurma.size() <= 10
+        && isValidByTurmaEntries(byTurma, byTurma.keys());
+    }
+
+    function isValidBimesterReleaseDoc(data) {
+      return data.keys().hasAll(['ownerId', 'defaultConfig', 'byTurma', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultConfig', 'byTurma', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidReleaseConfig(data.defaultConfig)
+        && isValidByTurmaMap(data.byTurma)
         && isValidIsoString(data.updatedAt);
     }
 
@@ -888,7 +1346,7 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow get: if isAuthorizedTeacherOwner() || isParentHomeOwner() || isLinkedFamilyDoc();
+      allow get: if isParentHomeOwner() || isAuthorizedTeacherOwner() || isLinkedFamilyDoc();
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
@@ -940,14 +1398,15 @@ service cloud.firestore {
             && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
             && isFieldUnchangedOrLegacyInit('turno', '')
             && isValidStudent(request.resource.data)
+            && isLinkedFamilyStudentProgressReleased(resource.data, request.resource.data)
           )
         );
-      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
     }
 
     match /attemptLogs/{logId} {
-      allow get: if isAuthorizedTeacherOwner()
-        || isParentHomeOwner()
+      allow get: if isParentHomeOwner()
+        || isAuthorizedTeacherOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
@@ -961,19 +1420,24 @@ service cloud.firestore {
           request.resource.data.parentUid,
           request.resource.data.familyEmail
         )
+        && isClassroomActivityReleased(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid,
+          'territory:' + request.resource.data.territory
+        )
         && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name;
       allow update: if isAuthorizedTeacherOwner()
-        && hasActiveEntitlement()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail', 'parentUid'])
         && isFieldUnchangedOrLegacyInit('parentUid', '')
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidAttemptLog(request.resource.data);
-      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
     }
 
     match /readingEntries/{entryId} {
-      allow get: if isAuthorizedTeacherOwner()
-        || isParentHomeOwner()
+      allow get: if isParentHomeOwner()
+        || isAuthorizedTeacherOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
@@ -987,6 +1451,11 @@ service cloud.firestore {
           request.resource.data.ownerId,
           request.resource.data.parentUid,
           request.resource.data.familyEmail
+        )
+        && isAnyClassroomNotebookReleased(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid
         );
       allow update: if isAuthenticated()
         && hasActiveEntitlement()
@@ -998,8 +1467,13 @@ service cloud.firestore {
           resource.data.ownerId,
           request.resource.data.parentUid,
           request.resource.data.familyEmail
+        )
+        && isAnyClassroomNotebookReleased(
+          resource.data.studentId,
+          resource.data.ownerId,
+          request.resource.data.parentUid
         );
-      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
     }
 
     match /voiceClips/{clipId} {
@@ -1037,8 +1511,8 @@ service cloud.firestore {
     }
 
     match /fluencyRecords/{recordId} {
-      allow get: if isAuthorizedTeacherOwner()
-        || isParentHomeOwner()
+      allow get: if isParentHomeOwner()
+        || isAuthorizedTeacherOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
@@ -1056,9 +1530,13 @@ service cloud.firestore {
           request.resource.data.parentUid,
           request.resource.data.familyEmail
         )
+        && isAnyClassroomNotebookReleased(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid
+        )
         && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name;
       allow update: if isAuthorizedTeacherOwner()
-        && hasActiveEntitlement()
         && areImmutableFieldsUnchanged([
           'ownerId', 'studentId', 'studentName', 'notebookTitle',
           'promptText', 'mimeType', 'audioDataUrl', 'createdAt'
@@ -1067,8 +1545,8 @@ service cloud.firestore {
         && (!('familyEmail' in resource.data) || ('familyEmail' in request.resource.data))
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.get('familyEmail', ''))
         && isValidFluencyRecord(request.resource.data);
-      allow delete: if isAuthorizedTeacherOwner()
-        || isParentHomeOwner()
+      allow delete: if isParentHomeOwner()
+        || isAuthorizedTeacherOwner()
         || (
           isLinkedFamilyDoc()
           && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId)
@@ -1077,8 +1555,8 @@ service cloud.firestore {
     }
 
     match /fluencyTimedTests/{testId} {
-      allow get: if isAuthorizedTeacherOwner()
-        || isParentHomeOwner()
+      allow get: if isParentHomeOwner()
+        || isAuthorizedTeacherOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
@@ -1086,24 +1564,30 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && hasActiveEntitlement()
         && isValidFluencyTimedTest(request.resource.data)
+        && isValidFluencyBankReference(request.resource.data)
         && canAccessStudentForWrite(
           request.resource.data.studentId,
           request.resource.data.ownerId,
           request.resource.data.parentUid,
           request.resource.data.familyEmail
         )
+        && isClassroomActivityReleased(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid,
+          fluencyActivityKey(request.resource.data.category)
+        )
         && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name;
       allow update: if isAuthorizedTeacherOwner()
-        && hasActiveEntitlement()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail'])
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidFluencyTimedTest(request.resource.data);
-      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
     }
 
     match /diagnosticSessions/{sessionId} {
-      allow get: if isAuthorizedTeacherOwner()
-        || isParentHomeOwner()
+      allow get: if isParentHomeOwner()
+        || isAuthorizedTeacherOwner()
         || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
@@ -1117,12 +1601,18 @@ service cloud.firestore {
           request.resource.data.parentUid,
           request.resource.data.familyEmail
         )
+        && isClassroomActivityReleased(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid,
+          'diagnostic:' + string(request.resource.data.bimester)
+        )
         && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name
         && (
           (
-            isAuthorizedTeacher()
-            && request.resource.data.ownerId == request.auth.uid
+            request.resource.data.ownerId == request.auth.uid
             && request.resource.data.parentUid == ''
+            && isAuthorizedTeacher()
           )
           || (
             request.resource.data.validationStatus == 'pendente'
@@ -1131,7 +1621,6 @@ service cloud.firestore {
           )
         );
       allow update: if isAuthorizedTeacherOwner()
-        && hasActiveEntitlement()
         && areImmutableFieldsUnchanged([
           'ownerId', 'parentUid', 'studentId', 'studentName', 'bimester',
           'semanticField', 'targetWords', 'targetSentence', 'wordsWritten',
@@ -1140,20 +1629,114 @@ service cloud.firestore {
         ])
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidDiagnosticSession(request.resource.data);
-      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
     }
 
     match /pedagogicalPlans/{planId} {
       allow get, list: if isAuthorizedTeacherOwner();
-      allow create: if isAuthorizedTeacher()
-        && hasActiveEntitlement()
+      allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
         && isValidPedagogicalPlan(request.resource.data);
       allow update: if isAuthorizedTeacherOwner()
-        && hasActiveEntitlement()
         && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
         && isValidPedagogicalPlan(request.resource.data);
       allow delete: if isAuthorizedTeacherOwner();
+    }
+
+    match /pedagogicalPlanAttachments/{attachmentId} {
+      allow get, list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && request.resource.data.version == 1
+        && isValidPlanAttachment(request.resource.data)
+        && (request.resource.data.planId == '' || isOwnedBackingPlan(request.resource.data.planId));
+      allow update: if isAuthorizedTeacherOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'planId', 'scope', 'createdAt'])
+        && request.resource.data.version >= resource.data.version
+        && isValidPlanAttachment(request.resource.data);
+      allow delete: if isAuthorizedTeacherOwner();
+    }
+
+    match /pedagogicalPlanFileChunks/{chunkId} {
+      allow get, list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && isValidPlanFileChunk(request.resource.data, chunkId)
+        && isOwnedBackingAttachment(request.resource.data.attachmentId);
+      allow update: if isAuthorizedTeacherOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'attachmentId', 'chunkIndex'])
+        && isValidPlanFileChunk(request.resource.data, chunkId)
+        && isOwnedBackingAttachment(resource.data.attachmentId);
+      allow delete: if isAuthorizedTeacherOwner();
+    }
+
+    match /sharedParentPlans/{planId} {
+      allow get, list: if isAuthorizedTeacherOwner() || isLiveLinkedStudentForTeacherOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && isValidSharedParentPlan(request.resource.data)
+        && isOwnedSharedBackingPlan(planId, request.resource.data.scope);
+      allow update: if isAuthorizedTeacherOwner()
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidSharedParentPlan(request.resource.data)
+        && isOwnedSharedBackingPlan(planId, request.resource.data.scope);
+      allow delete: if isAuthorizedTeacherOwner();
+    }
+
+    match /sharedParentAttachments/{attachmentId} {
+      allow get, list: if isAuthorizedTeacherOwner() || isLiveLinkedStudentForTeacherOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && isValidSharedParentAttachment(request.resource.data)
+        && isOwnedSharedBackingAttachment(attachmentId, request.resource.data.planId, request.resource.data.scope);
+      allow update: if isAuthorizedTeacherOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'planId', 'scope'])
+        && request.resource.data.version >= resource.data.version
+        && isValidSharedParentAttachment(request.resource.data)
+        && isOwnedSharedBackingAttachment(attachmentId, request.resource.data.planId, request.resource.data.scope);
+      allow delete: if isAuthorizedTeacherOwner();
+    }
+
+    match /sharedParentFileChunks/{chunkId} {
+      allow get: if isAuthorizedTeacherOwner()
+        || (
+          isLiveLinkedStudentForTeacherOwner()
+          && exists(/databases/$(database)/documents/sharedParentAttachments/$(resource.data.attachmentId))
+          && get(/databases/$(database)/documents/sharedParentAttachments/$(resource.data.attachmentId)).data.ownerId == resource.data.ownerId
+        );
+      allow list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && isValidPlanFileChunk(request.resource.data, chunkId)
+        && isOwnedSharedBackingAttachmentForChunk(request.resource.data.attachmentId);
+      allow update: if isAuthorizedTeacherOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'attachmentId', 'chunkIndex'])
+        && isValidPlanFileChunk(request.resource.data, chunkId)
+        && isOwnedSharedBackingAttachmentForChunk(resource.data.attachmentId);
+      allow delete: if isAuthorizedTeacherOwner();
+    }
+
+    match /bimesterReleases/{teacherOwnerId} {
+      allow get: if (isAuthenticated() && teacherOwnerId == request.auth.uid && isAuthorizedTeacher())
+        || isLiveLinkedStudentForTeacherId(teacherOwnerId);
+      allow list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthenticated()
+        && teacherOwnerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && isValidBimesterReleaseDoc(request.resource.data);
+      allow update: if isAuthenticated()
+        && teacherOwnerId == request.auth.uid
+        && isAuthorizedTeacherOwner()
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidBimesterReleaseDoc(request.resource.data);
+      allow delete: if isAuthenticated() && teacherOwnerId == request.auth.uid && isAuthorizedTeacherOwner();
     }
 
     match /{document=**} {

@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Headphones,
   Link2,
+  LockOpen,
   Mail,
   Mic,
   Play,
@@ -23,6 +24,7 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
+import type { TeacherReleaseSettingsDoc } from '../data/activityCatalog';
 import {
   COURSE_PLAN_1ANO,
   generatePedagogicalInterventions,
@@ -45,7 +47,7 @@ import {
 import type { PedagogicalPlanInput } from '../lib/firestoreStore';
 import type { LetterStyle } from '../lib/literacyFormat';
 import { DIAGNOSTIC_DICTATION_DECKS } from '../lib/psychogenesisClassifier';
-import { speakAsTeacher } from '../lib/speech';
+import { speakAsTeacher, stopSpeaking, type NeuralTtsStatus } from '../lib/speech';
 import type {
   AttemptLog,
   AuthorizedTeacher,
@@ -59,6 +61,7 @@ import type {
   FluencyTimedTest,
   LiteracyPhase,
   PedagogicalPlan,
+  PedagogicalPlanAttachment,
   ReadingBank,
   ReadingBankCategory,
   ReadingBankItem,
@@ -67,7 +70,9 @@ import type {
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
+import { BimesterReleaseManager } from './BimesterReleaseManager';
 import { PedagogicalPlanner } from './PedagogicalPlanner';
+import type { PlanAttachmentUploadPayload } from './PlanAttachmentsManager';
 import { TeacherDiagnosticReview } from './TeacherDiagnosticReview';
 import { TimedFluencyTest } from './TimedFluencyTest';
 import { WordBankManager } from './WordBankManager';
@@ -191,9 +196,26 @@ interface TeacherDashboardProps {
   onToggleReadingBankActive: (bankId: string, active: boolean) => Promise<void>;
   onDeleteReadingBank: (bankId: string) => Promise<void>;
   pedagogicalPlans: PedagogicalPlan[];
+  planAttachments: PedagogicalPlanAttachment[];
+  releaseDoc: TeacherReleaseSettingsDoc | null;
+  neuralTtsStatus: NeuralTtsStatus;
+  controlledTab?: TeacherTabId;
+  onChangeTab?: (tab: TeacherTabId) => void;
   onCreatePedagogicalPlan: (input: PedagogicalPlanInput) => Promise<void>;
   onUpdatePedagogicalPlan: (planId: string, input: PedagogicalPlanInput) => Promise<void>;
   onDeletePedagogicalPlan: (planId: string) => Promise<void>;
+  onUploadPlanAttachment: (payload: PlanAttachmentUploadPayload) => Promise<void>;
+  onReplacePlanAttachmentFile: (
+    attachment: PedagogicalPlanAttachment,
+    input: { fileName: string; mimeType: string; sizeBytes: number; chunks: string[] }
+  ) => Promise<void>;
+  onUpdatePlanAttachmentSharing: (
+    attachment: PedagogicalPlanAttachment,
+    input: { visibleToParents: boolean; familyGuidance: string }
+  ) => Promise<void>;
+  onDeletePlanAttachment: (attachment: PedagogicalPlanAttachment) => Promise<void>;
+  onLoadPlanAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
+  onSaveReleaseDoc: (nextDoc: TeacherReleaseSettingsDoc) => Promise<void>;
   onSaveVoiceClip: (input: {
     promptKey: string;
     label: string;
@@ -206,7 +228,15 @@ interface TeacherDashboardProps {
   onRequireSignIn: () => Promise<void>;
 }
 
-type TabId = 'turma' | 'planejamento' | 'bancos' | 'fluencia' | 'saeb' | 'sondagem' | 'voz';
+export type TeacherTabId =
+  | 'turma'
+  | 'planejamento'
+  | 'bimestres'
+  | 'bancos'
+  | 'fluencia'
+  | 'saeb'
+  | 'sondagem'
+  | 'voz';
 
 const MASTERY_STYLE: Record<DescriptorMastery, { bg: string; label: string; dot: string }> = {
   consolidado: { bg: 'bg-emerald-100 text-emerald-900 border-emerald-300', label: 'Consolidado', dot: '🟢' },
@@ -227,6 +257,11 @@ export function TeacherDashboard({
   fluencyTimedTests,
   diagnosticSessions,
   pedagogicalPlans,
+  planAttachments,
+  releaseDoc,
+  neuralTtsStatus,
+  controlledTab,
+  onChangeTab,
   letterStyle,
   showReadingGuides,
   onChangeLetterStyle,
@@ -261,12 +296,23 @@ export function TeacherDashboard({
   onCreatePedagogicalPlan,
   onUpdatePedagogicalPlan,
   onDeletePedagogicalPlan,
+  onUploadPlanAttachment,
+  onReplacePlanAttachmentFile,
+  onUpdatePlanAttachmentSharing,
+  onDeletePlanAttachment,
+  onLoadPlanAttachmentChunks,
+  onSaveReleaseDoc,
   onSaveVoiceClip,
   onDeleteVoiceClip,
   onOpenPrintables,
   onRequireSignIn,
 }: TeacherDashboardProps) {
-  const [tab, setTab] = useState<TabId>('turma');
+  const [internalTab, setInternalTab] = useState<TeacherTabId>('turma');
+  const tab = controlledTab ?? internalTab;
+  const setTab = (next: TeacherTabId) => {
+    setInternalTab(next);
+    onChangeTab?.(next);
+  };
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
   const [newName, setNewName] = useState('');
   const [newTurma, setNewTurma] = useState('1º Ano A');
@@ -609,14 +655,19 @@ export function TeacherDashboard({
           </div>
         </div>
 
-        {/* 7 Clean Educator Tabs */}
+        {/* 8 Clean Educator Tabs */}
         <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           {[
             { id: 'turma', label: 'Turma & Intervenções', icon: BarChart3 },
             {
               id: 'planejamento',
-              label: `Planejamento BNCC (${pedagogicalPlans.length})`,
+              label: `Planejamento BNCC (${pedagogicalPlans.length + planAttachments.length})`,
               icon: CalendarRange,
+            },
+            {
+              id: 'bimestres',
+              label: 'Liberação Bimestral',
+              icon: LockOpen,
             },
             { id: 'bancos', label: `Bancos de Palavras (${readingBanks.length})`, icon: BookMarked },
             {
@@ -641,7 +692,7 @@ export function TeacherDashboard({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id as TabId)}
+                onClick={() => setTab(item.id as TeacherTabId)}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
                   tab === item.id
                     ? 'bg-slate-900 text-white shadow-xs'
@@ -1522,19 +1573,36 @@ export function TeacherDashboard({
         </section>
       )}
 
-      {/* TAB: PLANEJAMENTO PEDAGÓGICO BNCC (Etapa 5) */}
+      {/* TAB: PLANEJAMENTO PEDAGÓGICO BNCC (Etapas 1 & 2) */}
       {tab === 'planejamento' && (
         <PedagogicalPlanner
           bnccSkills={bnccSkills}
           readingBanks={readingBanks}
           plans={pedagogicalPlans}
+          attachments={planAttachments}
+          availableTurmas={uniqueTurmas}
           onCreatePlan={onCreatePedagogicalPlan}
           onUpdatePlan={onUpdatePedagogicalPlan}
           onDeletePlan={onDeletePedagogicalPlan}
+          onUploadAttachment={onUploadPlanAttachment}
+          onReplaceAttachmentFile={onReplacePlanAttachmentFile}
+          onUpdateAttachmentSharing={onUpdatePlanAttachmentSharing}
+          onDeleteAttachment={onDeletePlanAttachment}
+          onLoadAttachmentChunks={onLoadPlanAttachmentChunks}
         />
       )}
 
-      {/* TAB: BANCOS DE PALAVRAS, FRASES E TEXTOS (Etapa 3) */}
+      {/* TAB: LIBERAÇÃO DE ATIVIDADES POR BIMESTRE (Etapa 3) */}
+      {tab === 'bimestres' && currentUserUid && (
+        <BimesterReleaseManager
+          ownerId={currentUserUid}
+          availableTurmas={uniqueTurmas}
+          releaseDoc={releaseDoc}
+          onSaveReleaseDoc={onSaveReleaseDoc}
+        />
+      )}
+
+      {/* TAB: BANCOS DE PALAVRAS, FRASES E TEXTOS */}
       {tab === 'bancos' && (
         <WordBankManager
           isAdmin={isAdmin}
@@ -1570,9 +1638,71 @@ export function TeacherDashboard({
         </div>
       )}
 
-      {/* TAB 5: ESTÚDIO DE VOZ DA PROFESSORA, EQUIPE DOCENTE & PLANO 1º ANO */}
+      {/* TAB: ESTÚDIO DE VOZ DA PROFESSORA, OBSERVABILIDADE TTS & EQUIPE DOCENTE */}
       {tab === 'voz' && (
         <div className="space-y-6">
+          {/* Etapa 5: Discrete Voice / TTS Provider Observability Card */}
+          <section className="rounded-3xl border border-sky-200 bg-sky-50/60 p-4 shadow-xs sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold ${
+                      neuralTtsStatus.neuralAvailable
+                        ? 'bg-emerald-100 text-emerald-950'
+                        : 'bg-white text-sky-900 shadow-2xs'
+                    }`}
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    {neuralTtsStatus.neuralAvailable
+                      ? `Voz Neural Ativa: ${neuralTtsStatus.provider.toUpperCase()} (${neuralTtsStatus.voice || 'pt-BR'})`
+                      : 'Modo Fallback Inteligente: Voz Natural pt-BR do Navegador'}
+                  </span>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 shadow-2xs">
+                    Cache servidor: {neuralTtsStatus.cachedItems || 0} áudios
+                    {typeof neuralTtsStatus.cacheHits === 'number'
+                      ? ` (${neuralTtsStatus.cacheHits} hits)`
+                      : ''}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-slate-700">
+                  Prioridade automática: <strong>1) Áudio gravado da professora</strong> →{' '}
+                  <strong>2) API Neural pt-BR (.env)</strong> →{' '}
+                  <strong>3) Web Speech pt-BR natural</strong> (com normalização de caixa alta e
+                  anti-sobreposição).
+                </p>
+                {neuralTtsStatus.lastError && (
+                  <p className="text-[11px] font-bold text-amber-900">
+                    Último fallback automático registrado: {neuralTtsStatus.lastError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    speakAsTeacher('BOLA, CASA, RÃ, MAÇÃ E SOL! Vamos ler juntinhos sem pressa.', {
+                      slow: false,
+                    })
+                  }
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-700"
+                >
+                  <Play className="h-3.5 w-3.5 fill-white" />
+                  Testar Pronúncia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stopSpeaking()}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                >
+                  <Square className="h-3 w-3" />
+                  Parar
+                </button>
+              </div>
+            </div>
+          </section>
+
           {isAdmin && (
             <section className="rounded-3xl border-2 border-slate-300 bg-white p-6 shadow-xs">
               <div className="flex items-start gap-2.5">
