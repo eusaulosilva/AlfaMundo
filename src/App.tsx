@@ -5,6 +5,7 @@ import {
   AudioLines,
   BookOpen,
   CalendarClock,
+  ClipboardCheck,
   Compass,
   Download,
   ExternalLink,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ChildOnboardingModal } from './components/ChildOnboardingModal';
 import { FamilySpace } from './components/FamilySpace';
+import { InteractiveDiagnostic } from './components/InteractiveDiagnostic';
 import { LetterMarket } from './components/LetterMarket';
 import {
   LoginPortal,
@@ -52,10 +54,12 @@ import {
   addAuthorizedTeacherInCloud,
   BOOTSTRAPPED_ADMIN_EMAIL,
   completeChildOnboardingInCloud,
+  createDiagnosticSessionInCloud,
   createFluencyRecordInCloud,
   createFluencyTimedTestInCloud,
   createReadingBankInCloud,
   createStudentInCloud,
+  deleteDiagnosticSessionInCloud,
   deleteFluencyRecordInCloud,
   deleteFluencyTimedTestInCloud,
   deleteReadingBankInCloud,
@@ -74,6 +78,7 @@ import {
   subscribeAttemptLogs,
   subscribeAuthorizedTeachers,
   subscribeBnccSkills,
+  subscribeDiagnosticSessions,
   subscribeDiagnosticSurveys,
   subscribeFamilyStudents,
   subscribeFluencyRecords,
@@ -86,6 +91,7 @@ import {
   updateReadingBankInCloud,
   updateStudentFamilyEmailInCloud,
   updateStudentInCloud,
+  validateDiagnosticSessionInCloud,
 } from './lib/firestoreStore';
 import {
   formatFriendlyError,
@@ -118,6 +124,7 @@ import type {
   BimesterNumber,
   BnccSkill,
   DiagnosticHypothesis,
+  DiagnosticSession,
   DiagnosticSurvey,
   FluencyLevel,
   FluencyRecord,
@@ -178,6 +185,7 @@ export function App() {
   const [attemptLogs, setAttemptLogs] = useState<AttemptLog[]>([]);
   const [readingEntries, setReadingEntries] = useState<ReadingEntry[]>([]);
   const [surveys, setSurveys] = useState<DiagnosticSurvey[]>([]);
+  const [diagnosticSessions, setDiagnosticSessions] = useState<DiagnosticSession[]>([]);
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [fluencyTimedTests, setFluencyTimedTests] = useState<FluencyTimedTest[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
@@ -201,6 +209,7 @@ export function App() {
   const [demoLogs, setDemoLogs] = useState<AttemptLog[]>([]);
   const [demoReading] = useState<ReadingEntry[]>([]);
   const [demoSurveys] = useState<DiagnosticSurvey[]>([]);
+  const [demoDiagnosticSessions, setDemoDiagnosticSessions] = useState<DiagnosticSession[]>([]);
   const [demoFluency] = useState<FluencyRecord[]>([]);
   const [demoTimedTests, setDemoTimedTests] = useState<FluencyTimedTest[]>([]);
 
@@ -290,6 +299,7 @@ export function App() {
         setAttemptLogs([]);
         setReadingEntries([]);
         setSurveys([]);
+        setDiagnosticSessions([]);
         setFluencyRecords([]);
         setFluencyTimedTests([]);
         setVoiceClips({});
@@ -534,12 +544,14 @@ export function App() {
       const unsubLogs = subscribeAttemptLogs('ownerId', user.uid, setAttemptLogs);
       const unsubReading = subscribeReadingEntries('ownerId', user.uid, setReadingEntries);
       const unsubSurveys = subscribeDiagnosticSurveys('ownerId', user.uid, setSurveys);
+      const unsubDiagnostics = subscribeDiagnosticSessions('ownerId', user.uid, setDiagnosticSessions);
       const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
       const unsubTimed = subscribeFluencyTimedTests('ownerId', user.uid, setFluencyTimedTests);
       return () => {
         unsubLogs();
         unsubReading();
         unsubSurveys();
+        unsubDiagnostics();
         unsubFluency();
         unsubTimed();
       };
@@ -591,6 +603,17 @@ export function App() {
         );
       };
 
+      let diagByParent: DiagnosticSession[] = [];
+      let diagByEmail: DiagnosticSession[] = [];
+      const emitDiag = () => {
+        const map = new Map<string, DiagnosticSession>();
+        diagByEmail.forEach((item) => map.set(item.id, item));
+        diagByParent.forEach((item) => map.set(item.id, item));
+        setDiagnosticSessions(
+          Array.from(map.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        );
+      };
+
       const unsubLogsParent = subscribeAttemptLogs('parentUid', user.uid, (items) => {
         logsByParent = items;
         emitLogs();
@@ -624,6 +647,14 @@ export function App() {
         timedByEmail = items;
         emitTimed();
       });
+      const unsubDiagParent = subscribeDiagnosticSessions('parentUid', user.uid, (items) => {
+        diagByParent = items;
+        emitDiag();
+      });
+      const unsubDiagEmail = subscribeDiagnosticSessions('familyEmail', userEmail, (items) => {
+        diagByEmail = items;
+        emitDiag();
+      });
       return () => {
         unsubLogsParent();
         unsubLogsEmail();
@@ -634,6 +665,8 @@ export function App() {
         unsubFluencyEmail();
         unsubTimedParent();
         unsubTimedEmail();
+        unsubDiagParent();
+        unsubDiagEmail();
       };
     }
 
@@ -642,12 +675,14 @@ export function App() {
     const unsubReading = subscribeReadingEntries('parentUid', user.uid, setReadingEntries);
     const unsubFluency = subscribeFluencyRecords('parentUid', user.uid, setFluencyRecords);
     const unsubTimed = subscribeFluencyTimedTests('parentUid', user.uid, setFluencyTimedTests);
+    const unsubDiag = subscribeDiagnosticSessions('parentUid', user.uid, setDiagnosticSessions);
     setSurveys([]);
     return () => {
       unsubLogs();
       unsubReading();
       unsubFluency();
       unsubTimed();
+      unsubDiag();
     };
   }, [user, accountRole, linkedTeacherIdForScope]);
 
@@ -698,6 +733,7 @@ export function App() {
   const effectiveLogs = user ? attemptLogs : demoLogs;
   const effectiveReading = user ? readingEntries : demoReading;
   const effectiveSurveys = user ? surveys : demoSurveys;
+  const effectiveDiagnosticSessions = user ? diagnosticSessions : demoDiagnosticSessions;
   const effectiveFluency = user ? fluencyRecords : demoFluency;
   const effectiveTimedTests = user ? fluencyTimedTests : demoTimedTests;
 
@@ -1239,6 +1275,107 @@ export function App() {
     }
   };
 
+  const handleSaveDiagnosticSession = async (input: {
+    bimester: BimesterNumber;
+    semanticField: string;
+    targetWords: {
+      polissilaba: string;
+      trissilaba: string;
+      dissilaba: string;
+      monossilaba: string;
+    };
+    targetSentence: string;
+    wordsWritten: {
+      polissilaba: string;
+      trissilaba: string;
+      dissilaba: string;
+      monossilaba: string;
+    };
+    sentenceWritten: string;
+    suggestedHypothesis: DiagnosticHypothesis;
+    suggestedReason: string;
+  }) => {
+    const rewardStars = 2;
+    if (!user) {
+      const now = new Date().toISOString();
+      const demoItem: DiagnosticSession = {
+        id: `demo_diag_${Date.now()}`,
+        ownerId: 'demo',
+        parentUid: '',
+        familyEmail: '',
+        studentId: demoStudent.id,
+        studentName: demoStudent.name,
+        ...input,
+        validatedHypothesis: input.suggestedHypothesis,
+        validationStatus: 'pendente',
+        teacherNotes: '',
+        bnccCodes: ['EF01LP02', 'EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08'],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setDemoDiagnosticSessions((prev) => [demoItem, ...prev]);
+      setDemoStudent((prev) => ({
+        ...prev,
+        stars: prev.stars + rewardStars,
+        totalStarsEarned: prev.totalStarsEarned + rewardStars,
+      }));
+      return;
+    }
+
+    const ctx = await ensureSignedInAndStudent();
+    if (!ctx) {
+      throw new Error('Entre com sua conta para salvar o Ditado Diagnóstico na nuvem.');
+    }
+    await createDiagnosticSessionInCloud(ctx.ownerId, {
+      parentUid: ctx.parentUid,
+      familyEmail: ctx.familyEmail,
+      studentId: ctx.studentId,
+      studentName: ctx.studentName,
+      ...input,
+    });
+    await updateStudentInCloud(ctx.studentId, {
+      stars: activeStudent.stars + rewardStars,
+      totalStarsEarned: activeStudent.totalStarsEarned + rewardStars,
+    });
+  };
+
+  const handleValidateDiagnosticSession = async (
+    sessionId: string,
+    input: {
+      validatedHypothesis: DiagnosticHypothesis;
+      teacherNotes: string;
+      syncStudentId?: string;
+      syncPhase?: LiteracyPhase;
+    }
+  ) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem validar diagnósticos.');
+    }
+    await validateDiagnosticSessionInCloud(sessionId, {
+      validatedHypothesis: input.validatedHypothesis,
+      teacherNotes: input.teacherNotes,
+      validationStatus: 'validado',
+    });
+    if (input.syncStudentId && input.syncPhase) {
+      await updateStudentInCloud(input.syncStudentId, { phase: input.syncPhase });
+    }
+  };
+
+  const handleDeleteDiagnosticSession = async (sessionId: string) => {
+    if (!user) {
+      setDemoDiagnosticSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      return;
+    }
+    try {
+      await deleteDiagnosticSessionInCloud(sessionId);
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Erro ao excluir registro do ditado diagnóstico.'
+      );
+      throw err;
+    }
+  };
+
   const handleBuyOrEquipMarket = async (item: MarketItem) => {
     const ctx = await ensureSignedInAndStudent();
     if (!ctx) return;
@@ -1389,7 +1526,8 @@ export function App() {
     { id: 'mapa', label: 'Mapa', icon: Compass },
     { id: 'fonico', label: 'Sons', icon: AudioLines },
     { id: 'caderno', label: 'Caderno', icon: BookOpen },
-    { id: 'fluencia', label: 'Fluência 60 PPM', icon: Timer },
+    { id: 'fluencia', label: '60 PPM', icon: Timer },
+    { id: 'diagnostico', label: 'Ditado', icon: ClipboardCheck },
     { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
     { id: 'familia', label: 'Pais', icon: Heart },
   ];
@@ -1907,6 +2045,7 @@ export function App() {
                 onOpenPhonics={() => setView('fonico')}
                 onOpenCaderno={() => setView('caderno')}
                 onOpenTimedFluency={() => setView('fluencia')}
+                onOpenDiagnostic={() => setView('diagnostico')}
                 onOpenMercadinho={() => setView('mercadinho')}
               />
             )}
@@ -1977,6 +2116,19 @@ export function App() {
               />
             )}
 
+            {view === 'diagnostico' && (
+              <InteractiveDiagnostic
+                student={activeStudent}
+                voiceClips={voiceClips}
+                sessions={effectiveDiagnosticSessions}
+                currentUserUid={user?.uid}
+                isTeacherMode={isTeacherAccount}
+                onSaveSession={handleSaveDiagnosticSession}
+                onDeleteSession={handleDeleteDiagnosticSession}
+                onExit={() => setView('mapa')}
+              />
+            )}
+
             {view === 'mercadinho' && (
               <LetterMarket
                 student={activeStudent}
@@ -1994,12 +2146,14 @@ export function App() {
                 attemptLogs={effectiveLogs}
                 readingEntries={effectiveReading}
                 surveys={effectiveSurveys}
+                diagnosticSessions={effectiveDiagnosticSessions}
                 fluencyRecords={effectiveFluency}
                 onSimulateSubscription={handleSimulateSubscription}
                 onResendVerification={resendVerificationEmail}
                 onOpenMapa={() => setView('mapa')}
                 onOpenPhonics={() => setView('fonico')}
                 onOpenCaderno={() => setView('caderno')}
+                onOpenDiagnostic={() => setView('diagnostico')}
                 onOpenMercadinho={() => setView('mercadinho')}
               />
             )}
@@ -2018,6 +2172,7 @@ export function App() {
             bnccSkills={bnccSkills}
             readingBanks={readingBanks}
             fluencyTimedTests={effectiveTimedTests}
+            diagnosticSessions={effectiveDiagnosticSessions}
             letterStyle={letterStyle}
             showReadingGuides={showReadingGuides}
             onChangeLetterStyle={handleChangeLetterStyle}
@@ -2038,6 +2193,9 @@ export function App() {
             onAddAuthorizedTeacher={handleAddAuthorizedTeacher}
             onRemoveAuthorizedTeacher={handleRemoveAuthorizedTeacher}
             onSaveSurvey={handleSaveSurvey}
+            onSaveDiagnosticSession={handleSaveDiagnosticSession}
+            onValidateDiagnosticSession={handleValidateDiagnosticSession}
+            onDeleteDiagnosticSession={handleDeleteDiagnosticSession}
             onReviewFluency={handleReviewFluency}
             onDeleteFluency={handleDeleteFluency}
             onSaveTimedFluencyTest={handleSaveTimedFluencyTest}

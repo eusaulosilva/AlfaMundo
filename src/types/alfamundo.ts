@@ -307,12 +307,48 @@ export interface FluencyTimedTest {
   createdAt: string;
 }
 
+export type DiagnosticValidationStatus = 'pendente' | 'validado';
+
+export interface DiagnosticSession {
+  id: string;
+  ownerId: string;
+  parentUid: string;
+  familyEmail: string;
+  studentId: string;
+  studentName: string;
+  bimester: BimesterNumber;
+  semanticField: string;
+  targetWords: {
+    polissilaba: string;
+    trissilaba: string;
+    dissilaba: string;
+    monossilaba: string;
+  };
+  targetSentence: string;
+  wordsWritten: {
+    polissilaba: string;
+    trissilaba: string;
+    dissilaba: string;
+    monossilaba: string;
+  };
+  sentenceWritten: string;
+  suggestedHypothesis: DiagnosticHypothesis;
+  suggestedReason: string;
+  validatedHypothesis: DiagnosticHypothesis;
+  validationStatus: DiagnosticValidationStatus;
+  teacherNotes: string;
+  bnccCodes: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type AppView =
   | 'mapa'
   | 'fonico'
   | 'missao'
   | 'caderno'
   | 'fluencia'
+  | 'diagnostico'
   | 'mercadinho'
   | 'familia'
   | 'professor'

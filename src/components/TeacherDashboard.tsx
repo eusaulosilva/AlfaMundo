@@ -42,6 +42,7 @@ import {
   type DescriptorMastery,
 } from '../data/pedagogy';
 import type { LetterStyle } from '../lib/literacyFormat';
+import { DIAGNOSTIC_DICTATION_DECKS } from '../lib/psychogenesisClassifier';
 import { speakAsTeacher } from '../lib/speech';
 import type {
   AttemptLog,
@@ -49,6 +50,7 @@ import type {
   BimesterNumber,
   BnccSkill,
   DiagnosticHypothesis,
+  DiagnosticSession,
   DiagnosticSurvey,
   FluencyLevel,
   FluencyRecord,
@@ -62,6 +64,7 @@ import type {
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
+import { TeacherDiagnosticReview } from './TeacherDiagnosticReview';
 import { TimedFluencyTest } from './TimedFluencyTest';
 import { WordBankManager } from './WordBankManager';
 
@@ -75,6 +78,7 @@ interface TeacherDashboardProps {
   bnccSkills: BnccSkill[];
   readingBanks: ReadingBank[];
   fluencyTimedTests: FluencyTimedTest[];
+  diagnosticSessions: DiagnosticSession[];
   letterStyle: LetterStyle;
   showReadingGuides: boolean;
   onChangeLetterStyle: (style: LetterStyle) => void;
@@ -115,6 +119,36 @@ interface TeacherDashboardProps {
     sentenceWritten: string;
     notes: string;
   }) => Promise<void>;
+  onSaveDiagnosticSession: (input: {
+    bimester: BimesterNumber;
+    semanticField: string;
+    targetWords: {
+      polissilaba: string;
+      trissilaba: string;
+      dissilaba: string;
+      monossilaba: string;
+    };
+    targetSentence: string;
+    wordsWritten: {
+      polissilaba: string;
+      trissilaba: string;
+      dissilaba: string;
+      monossilaba: string;
+    };
+    sentenceWritten: string;
+    suggestedHypothesis: DiagnosticHypothesis;
+    suggestedReason: string;
+  }) => Promise<void>;
+  onValidateDiagnosticSession: (
+    sessionId: string,
+    input: {
+      validatedHypothesis: DiagnosticHypothesis;
+      teacherNotes: string;
+      syncStudentId?: string;
+      syncPhase?: LiteracyPhase;
+    }
+  ) => Promise<void>;
+  onDeleteDiagnosticSession: (sessionId: string) => Promise<void>;
   onReviewFluency: (
     recordId: string,
     input: { fluencyLevel: FluencyLevel; wordsCorrect: number; teacherFeedback: string }
@@ -183,6 +217,7 @@ export function TeacherDashboard({
   bnccSkills,
   readingBanks,
   fluencyTimedTests,
+  diagnosticSessions,
   letterStyle,
   showReadingGuides,
   onChangeLetterStyle,
@@ -203,6 +238,9 @@ export function TeacherDashboard({
   onAddAuthorizedTeacher,
   onRemoveAuthorizedTeacher,
   onSaveSurvey,
+  onSaveDiagnosticSession,
+  onValidateDiagnosticSession,
+  onDeleteDiagnosticSession,
   onReviewFluency,
   onDeleteFluency,
   onSaveTimedFluencyTest,
@@ -256,7 +294,7 @@ export function TeacherDashboard({
   const [recordingKey, setRecordingKey] = useState<string | null>(null);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
-  const [voiceCategory, setVoiceCategory] = useState<'fonemas' | 'caderno' | 'gravados'>('fonemas');
+  const [voiceCategory, setVoiceCategory] = useState<'fonemas' | 'caderno' | 'ditado' | 'gravados'>('fonemas');
   const [voiceNotebookBim, setVoiceNotebookBim] = useState<BimesterNumber>(1);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -271,6 +309,9 @@ export function TeacherDashboard({
     .filter((e) => e.studentId === activeStudent.id)
     .reduce((acc, e) => acc + e.completedCount, 0);
   const studentSurveys = surveys.filter((s) => s.studentId === activeStudent.id);
+  const pendingDiagnosticCount = diagnosticSessions.filter(
+    (s) => s.validationStatus === 'pendente'
+  ).length;
   const pendingFluencyCount = fluencyRecords.filter((r) => r.fluencyLevel === 'pendente').length;
   const interventions = generatePedagogicalInterventions(activeStudent, attemptLogs);
   const productiveGroups = buildProductiveGroups(filteredRoster, attemptLogs, surveys);
@@ -539,8 +580,10 @@ export function TeacherDashboard({
             <p className="font-display text-2xl font-bold text-emerald-900">{attemptLogs.length}</p>
           </div>
           <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-3.5">
-            <p className="text-[11px] font-bold text-sky-800">Sondagens Salvas</p>
-            <p className="font-display text-2xl font-bold text-sky-900">{surveys.length}</p>
+            <p className="text-[11px] font-bold text-sky-800">Diagnósticos & Sondagens</p>
+            <p className="font-display text-2xl font-bold text-sky-900">
+              {diagnosticSessions.length + surveys.length}
+            </p>
           </div>
           <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3.5">
             <p className="text-[11px] font-bold text-rose-800">Leituras p/ Ouvir</p>
@@ -565,7 +608,15 @@ export function TeacherDashboard({
               icon: Headphones,
             },
             { id: 'saeb', label: 'Mapa SAEB/CNCA (H01–H11)', icon: FileSpreadsheet },
-            { id: 'sondagem', label: `Sondagem Bimestral (${studentSurveys.length}/4)`, icon: ClipboardCheck },
+            {
+              id: 'sondagem',
+              label: `Diagnóstico & Sondagem${
+                pendingDiagnosticCount > 0
+                  ? ` (${pendingDiagnosticCount} pendente${pendingDiagnosticCount > 1 ? 's' : ''})`
+                  : ''
+              }`,
+              icon: ClipboardCheck,
+            },
             { id: 'voz', label: `Voz & Equipe Docente`, icon: Mic },
           ].map((item) => {
             const Icon = item.icon;
@@ -1077,21 +1128,32 @@ export function TeacherDashboard({
         </div>
       )}
 
-      {/* TAB 3: SONDAGEM DIAGNÓSTICA BIMESTRAL (EMÍLIA FERREIRO) */}
+      {/* TAB 3: DIAGNÓSTICO BNCC (DITADO ILUSTRADO + VALIDAÇÃO DOCENTE) & SONDAGEM MANUAL */}
       {tab === 'sondagem' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-xl font-bold text-slate-900">
-                  Sondagem Diagnóstica — {activeStudent.name}
-                </h3>
-                <p className="text-xs font-semibold text-slate-600">
-                  Ditado das 4 palavras do mesmo campo semântico (polissílaba → monossílaba) + 1 frase.
-                </p>
-              </div>
-              <div className="flex gap-1.5">
-                {([1, 2, 3, 4] as BimesterNumber[]).map((b) => (
+        <div className="space-y-6">
+          <TeacherDiagnosticReview
+            activeStudent={activeStudent}
+            sessions={diagnosticSessions}
+            voiceClips={voiceClips}
+            currentUserUid={currentUserUid}
+            onSaveSession={onSaveDiagnosticSession}
+            onValidateSession={onValidateDiagnosticSession}
+            onDeleteSession={onDeleteDiagnosticSession}
+          />
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-xl font-bold text-slate-900">
+                    Registro Manual Bimestral (Papel/Caderno) — {activeStudent.name}
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-600">
+                    Para sondagens feitas no papel em sala: digite as 4 palavras (polissílaba → monossílaba) + 1 frase.
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  {([1, 2, 3, 4] as BimesterNumber[]).map((b) => (
                   <button
                     key={b}
                     type="button"
@@ -1300,6 +1362,7 @@ export function TeacherDashboard({
               })}
             </div>
           </aside>
+          </div>
         </div>
       )}
 
@@ -1615,20 +1678,42 @@ export function TeacherDashboard({
                 }))
               );
 
-              const allCombined = [...greetingPrompts, ...phonemePrompts, ...allNotebookPrompts];
+              const allDiagnosticPrompts = DIAGNOSTIC_DICTATION_DECKS.flatMap((deck) => [
+                ...deck.words.map((w) => ({
+                  key: w.promptKey,
+                  label: `${w.emoji} Ditado: ${w.word}`,
+                  tag: `${deck.bimester}º Bim • ${deck.semanticField} • ${w.slotLabel}`,
+                  sampleText: w.spokenPrompt,
+                })),
+                {
+                  key: deck.sentence.promptKey,
+                  label: `${deck.sentence.emoji} Frase: ${deck.sentence.text}`,
+                  tag: `${deck.bimester}º Bim • ${deck.semanticField} • Frase`,
+                  sampleText: deck.sentence.spokenPrompt,
+                },
+              ]);
+
+              const allCombined = [
+                ...greetingPrompts,
+                ...phonemePrompts,
+                ...allNotebookPrompts,
+                ...allDiagnosticPrompts,
+              ];
               const visiblePrompts =
                 voiceCategory === 'fonemas'
                   ? [...greetingPrompts, ...phonemePrompts]
                   : voiceCategory === 'caderno'
                     ? allNotebookPrompts.filter((w) => w.bimester === voiceNotebookBim)
-                    : allCombined.filter((item) => Boolean(voiceClips[item.key]));
+                    : voiceCategory === 'ditado'
+                      ? allDiagnosticPrompts
+                      : allCombined.filter((item) => Boolean(voiceClips[item.key]));
 
               return (
                 <>
                   <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
                       <h3 className="font-display text-xl font-bold text-slate-900">
-                        Estúdio de Voz — 20 Fonemas + 40 Palavras do Caderno ({Object.keys(voiceClips).length} gravados)
+                        Estúdio de Voz — Fonemas, Caderno & Ditado ({Object.keys(voiceClips).length} gravados)
                       </h3>
                       <p className="mt-1 text-xs font-semibold text-slate-600">
                         <strong>Grave direto pelo microfone</strong> ou{' '}
@@ -1662,6 +1747,17 @@ export function TeacherDashboard({
                       }`}
                     >
                       📓 Caderno de Leitura (40 Palavras)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVoiceCategory('ditado')}
+                      className={`rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                        voiceCategory === 'ditado'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      ✏️ Ditado Diagnóstico ({allDiagnosticPrompts.length})
                     </button>
                     <button
                       type="button"

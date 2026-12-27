@@ -603,6 +603,58 @@ service cloud.firestore {
         && isValidIsoString(data.createdAt);
     }
 
+    function isValidTargetWords(w) {
+      return w is map
+        && w.keys().hasAll(['polissilaba', 'trissilaba', 'dissilaba', 'monossilaba'])
+        && w.keys().hasOnly(['polissilaba', 'trissilaba', 'dissilaba', 'monossilaba'])
+        && w.polissilaba is string && w.polissilaba.size() >= 1 && w.polissilaba.size() <= 40
+        && w.trissilaba is string && w.trissilaba.size() >= 1 && w.trissilaba.size() <= 40
+        && w.dissilaba is string && w.dissilaba.size() >= 1 && w.dissilaba.size() <= 40
+        && w.monossilaba is string && w.monossilaba.size() >= 1 && w.monossilaba.size() <= 40;
+    }
+
+    function isValidDiagnosticSession(data) {
+      return data.keys().hasAll([
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName',
+          'bimester', 'semanticField', 'targetWords', 'targetSentence',
+          'wordsWritten', 'sentenceWritten', 'suggestedHypothesis', 'suggestedReason',
+          'validatedHypothesis', 'validationStatus', 'teacherNotes', 'bnccCodes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName',
+          'bimester', 'semanticField', 'targetWords', 'targetSentence',
+          'wordsWritten', 'sentenceWritten', 'suggestedHypothesis', 'suggestedReason',
+          'validatedHypothesis', 'validationStatus', 'teacherNotes', 'bnccCodes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.parentUid is string && data.parentUid.size() <= 128
+        && isValidOptionalEmail(data.familyEmail)
+        && isValidStudentId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60
+        && data.bimester is int && data.bimester >= 1 && data.bimester <= 4
+        && data.semanticField is string && data.semanticField.size() >= 1 && data.semanticField.size() <= 60
+        && isValidTargetWords(data.targetWords)
+        && data.targetSentence is string && data.targetSentence.size() >= 1 && data.targetSentence.size() <= 120
+        && isValidWordsWritten(data.wordsWritten)
+        && data.sentenceWritten is string && data.sentenceWritten.size() <= 120
+        && data.suggestedHypothesis is string && data.suggestedHypothesis in [
+          'pre_silabico', 'silabico_sem_valor', 'silabico_com_valor', 'silabico_alfabetico', 'alfabetico'
+        ]
+        && data.suggestedReason is string && data.suggestedReason.size() <= 300
+        && data.validatedHypothesis is string && data.validatedHypothesis in [
+          'pre_silabico', 'silabico_sem_valor', 'silabico_com_valor', 'silabico_alfabetico', 'alfabetico'
+        ]
+        && data.validationStatus is string && data.validationStatus in ['pendente', 'validado']
+        && data.teacherNotes is string && data.teacherNotes.size() <= 500
+        && data.bnccCodes is list && data.bnccCodes.size() >= 1 && data.bnccCodes.size() <= 5
+        && data.bnccCodes.toSet().size() == data.bnccCodes.size()
+        && data.bnccCodes.hasOnly(['EF01LP02', 'EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08'])
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
     match /bnccSkills/{skillCode} {
       allow get, list: if isAuthenticated();
       allow create, update: if isAdmin()
@@ -979,6 +1031,48 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail'])
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidFluencyTimedTest(request.resource.data);
+      allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+    }
+
+    match /diagnosticSessions/{sessionId} {
+      allow get: if isAuthorizedTeacherOwner()
+        || isParentHomeOwner()
+        || (isLinkedFamilyDoc() && isLiveStudentFamily(resource.data.studentId, resource.data.ownerId));
+      allow list: if isAuthorizedTeacherOwner()
+        || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
+        || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
+      allow create: if isAuthenticated()
+        && hasActiveEntitlement()
+        && isValidDiagnosticSession(request.resource.data)
+        && canAccessStudentForWrite(
+          request.resource.data.studentId,
+          request.resource.data.ownerId,
+          request.resource.data.parentUid,
+          request.resource.data.familyEmail
+        )
+        && request.resource.data.studentName == get(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.name
+        && (
+          (
+            isAuthorizedTeacher()
+            && request.resource.data.ownerId == request.auth.uid
+            && request.resource.data.parentUid == ''
+          )
+          || (
+            request.resource.data.validationStatus == 'pendente'
+            && request.resource.data.teacherNotes == ''
+            && request.resource.data.validatedHypothesis == request.resource.data.suggestedHypothesis
+          )
+        );
+      allow update: if isAuthorizedTeacherOwner()
+        && hasActiveEntitlement()
+        && areImmutableFieldsUnchanged([
+          'ownerId', 'parentUid', 'studentId', 'studentName', 'bimester',
+          'semanticField', 'targetWords', 'targetSentence', 'wordsWritten',
+          'sentenceWritten', 'suggestedHypothesis', 'suggestedReason',
+          'bnccCodes', 'createdAt'
+        ])
+        && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
+        && isValidDiagnosticSession(request.resource.data);
       allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
 

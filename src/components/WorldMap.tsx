@@ -1,4 +1,4 @@
-import { AudioLines, Award, BookOpen, Play, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
+import { AudioLines, Award, BookOpen, ClipboardCheck, Play, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
 import { COURSE_PLAN_1ANO, MARKET_ITEMS, TERRITORIES } from '../data/curriculum';
 import {
   formatLiteracyText,
@@ -22,6 +22,7 @@ interface WorldMapProps {
   onOpenPhonics: () => void;
   onOpenCaderno: () => void;
   onOpenTimedFluency: () => void;
+  onOpenDiagnostic: () => void;
   onOpenMercadinho: () => void;
 }
 
@@ -38,6 +39,7 @@ export function WorldMap({
   onOpenPhonics,
   onOpenCaderno,
   onOpenTimedFluency,
+  onOpenDiagnostic,
   onOpenMercadinho,
 }: WorldMapProps) {
   const avatar = MARKET_ITEMS.find((item) => item.id === student.avatarId) || MARKET_ITEMS[0];
@@ -182,8 +184,8 @@ export function WorldMap({
         onToggleReadingGuides={onToggleReadingGuides}
       />
 
-      {/* Quick Playful Shortcuts: Quadro Fônico, Caderno, Fluência 60 PPM & Mercadinho */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Quick Playful Shortcuts: Quadro Fônico, Caderno, Fluência 60 PPM, Ditado Diagnóstico & Mercadinho */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => {
@@ -254,9 +256,31 @@ export function WorldMap({
           type="button"
           onClick={() => {
             playFriendlyClick();
+            onOpenDiagnostic();
+          }}
+          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-indigo-300 bg-gradient-to-br from-indigo-50 to-white p-4 text-left hover:border-indigo-400"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-2xl shadow-inner">
+              ✏️
+            </div>
+            <div>
+              <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                {formatLiteracyText('Ditado Mágico', letterStyle)}
+              </h3>
+              <p className="text-xs font-bold text-indigo-800">Sondagem BNCC</p>
+            </div>
+          </div>
+          <ClipboardCheck className="h-5 w-5 shrink-0 text-indigo-600 transition group-hover:translate-x-0.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            playFriendlyClick();
             onOpenMercadinho();
           }}
-          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 to-white p-4 text-left hover:border-violet-400"
+          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 to-white p-4 text-left hover:border-violet-400 sm:col-span-2 lg:col-span-1"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-2xl shadow-inner">

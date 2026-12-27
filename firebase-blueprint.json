@@ -263,6 +263,44 @@
         "category", "letterStyle", "durationSeconds", "wordsCorrect", "wordsWithDifficulty",
         "ppm", "accuracyPercent", "goalMet", "difficultWords", "createdAt"
       ]
+    },
+    "DiagnosticSession": {
+      "title": "DiagnosticSession",
+      "description": "Sondagem diagnóstica interativa de escrita (4 palavras do campo semântico + 1 frase, sugestão inicial psicogenética e validação da professora — BNCC EF01LP02/EF01LP05/EF01LP06/EF01LP07/EF01LP08).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "familyEmail": { "type": "string", "maxLength": 254 },
+        "studentId": { "type": "string", "maxLength": 80 },
+        "studentName": { "type": "string", "maxLength": 60 },
+        "bimester": { "type": "integer" },
+        "semanticField": { "type": "string", "maxLength": 60 },
+        "targetWords": { "type": "object" },
+        "targetSentence": { "type": "string", "maxLength": 120 },
+        "wordsWritten": { "type": "object" },
+        "sentenceWritten": { "type": "string", "maxLength": 120 },
+        "suggestedHypothesis": {
+          "type": "string",
+          "enum": ["pre_silabico", "silabico_sem_valor", "silabico_com_valor", "silabico_alfabetico", "alfabetico"]
+        },
+        "suggestedReason": { "type": "string", "maxLength": 300 },
+        "validatedHypothesis": {
+          "type": "string",
+          "enum": ["pre_silabico", "silabico_sem_valor", "silabico_com_valor", "silabico_alfabetico", "alfabetico"]
+        },
+        "validationStatus": { "type": "string", "enum": ["pendente", "validado"] },
+        "teacherNotes": { "type": "string", "maxLength": 500 },
+        "bnccCodes": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "parentUid", "familyEmail", "studentId", "studentName", "bimester",
+        "semanticField", "targetWords", "targetSentence", "wordsWritten", "sentenceWritten",
+        "suggestedHypothesis", "suggestedReason", "validatedHypothesis", "validationStatus",
+        "teacherNotes", "bnccCodes", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -309,6 +347,10 @@
     "/fluencyTimedTests/{testId}": {
       "schema": "FluencyTimedTest",
       "description": "Resultados dos testes cronometrados de fluência leitora (meta 60 PPM)."
+    },
+    "/diagnosticSessions/{sessionId}": {
+      "schema": "DiagnosticSession",
+      "description": "Sondagens diagnósticas interativas da fase de alfabetização com validação docente e histórico anual."
     }
   }
 }

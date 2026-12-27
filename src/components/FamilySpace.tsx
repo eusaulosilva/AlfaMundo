@@ -5,6 +5,7 @@ import {
   BookOpen,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
   Compass,
   FlaskConical,
   Heart,
@@ -21,6 +22,7 @@ import {
   getFamilyTipsForPhase,
   HYPOTHESIS_LABELS,
 } from '../data/pedagogy';
+import { DIAGNOSTIC_LEVEL_META } from '../lib/psychogenesisClassifier';
 import {
   isBillingSimulatorEnabled,
   MONTHLY_PLAN_PRICE_LABEL,
@@ -29,6 +31,7 @@ import {
 } from '../lib/subscription';
 import type {
   AttemptLog,
+  DiagnosticSession,
   DiagnosticSurvey,
   FluencyRecord,
   ReadingEntry,
@@ -44,12 +47,14 @@ interface FamilySpaceProps {
   attemptLogs: AttemptLog[];
   readingEntries: ReadingEntry[];
   surveys: DiagnosticSurvey[];
+  diagnosticSessions: DiagnosticSession[];
   fluencyRecords: FluencyRecord[];
   onSimulateSubscription?: (mode: DevSubscriptionOverride) => void;
   onResendVerification?: () => Promise<{ ok: boolean; message: string }>;
   onOpenMapa: () => void;
   onOpenPhonics: () => void;
   onOpenCaderno: () => void;
+  onOpenDiagnostic: () => void;
   onOpenMercadinho: () => void;
 }
 
@@ -62,12 +67,14 @@ export function FamilySpace({
   attemptLogs,
   readingEntries,
   surveys,
+  diagnosticSessions,
   fluencyRecords,
   onSimulateSubscription,
   onResendVerification,
   onOpenMapa,
   onOpenPhonics,
   onOpenCaderno,
+  onOpenDiagnostic,
   onOpenMercadinho,
 }: FamilySpaceProps) {
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
@@ -83,6 +90,9 @@ export function FamilySpace({
     .reduce((acc, e) => acc + e.completedCount, 0);
   const studentSurveys = surveys.filter((s) => s.studentId === student.id);
   const latestSurvey = studentSurveys[studentSurveys.length - 1];
+  const studentDiagnostics = diagnosticSessions.filter((d) => d.studentId === student.id);
+  const latestDiagnostic =
+    studentDiagnostics.find((d) => d.validationStatus === 'validado') || studentDiagnostics[0];
   const studentFluency = fluencyRecords.filter((r) => r.studentId === student.id);
   const teacherMessages = studentFluency.filter((r) => r.teacherFeedback.trim().length > 0);
   const familyTips = getFamilyTipsForPhase(student.phase);
@@ -272,6 +282,14 @@ export function FamilySpace({
           </button>
           <button
             type="button"
+            onClick={onOpenDiagnostic}
+            className="inline-flex items-center gap-2 rounded-2xl border-2 border-indigo-300 bg-white px-4 py-2.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-50"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            Ditado Diagnóstico
+          </button>
+          <button
+            type="button"
             onClick={onOpenMercadinho}
             className="inline-flex items-center gap-2 rounded-2xl border-2 border-violet-300 bg-white px-4 py-2.5 text-xs font-extrabold text-violet-800 hover:bg-violet-50"
           >
@@ -349,18 +367,37 @@ export function FamilySpace({
             </h3>
 
             <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
-              <p className="font-extrabold text-emerald-950">
-                Momento atual na alfabetização:{' '}
+              <p className="flex flex-wrap items-center gap-1.5 font-extrabold text-emerald-950">
+                <span>Momento atual na alfabetização:</span>
                 <span className="rounded-lg bg-white px-2 py-0.5 text-emerald-800">
-                  {latestSurvey
-                    ? HYPOTHESIS_LABELS[latestSurvey.hypothesis]
-                    : PHASE_LABELS[student.phase]}
+                  {latestDiagnostic
+                    ? `${DIAGNOSTIC_LEVEL_META[latestDiagnostic.validatedHypothesis].emoji} ${
+                        DIAGNOSTIC_LEVEL_META[latestDiagnostic.validatedHypothesis].label
+                      }`
+                    : latestSurvey
+                      ? HYPOTHESIS_LABELS[latestSurvey.hypothesis]
+                      : PHASE_LABELS[student.phase]}
                 </span>
+                {latestDiagnostic && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      latestDiagnostic.validationStatus === 'validado'
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {latestDiagnostic.validationStatus === 'validado'
+                      ? 'Validado pela professora'
+                      : 'Sugestão inicial do ditado'}
+                  </span>
+                )}
               </p>
-              <p className="mt-1 font-semibold text-slate-700">
-                {latestSurvey?.notes
-                  ? `Observação da Professora (${latestSurvey.bimester}º Bimestre): "${latestSurvey.notes}"`
-                  : 'Cada criança aprende no seu próprio ritmo. Celebrar cada pequena descoberta de som e palavra fortalece a confiança para ler!'}
+              <p className="mt-1.5 font-semibold text-slate-700">
+                {latestDiagnostic?.teacherNotes
+                  ? `Observação da Professora (${latestDiagnostic.bimester}º Bimestre): "${latestDiagnostic.teacherNotes}"`
+                  : latestSurvey?.notes
+                    ? `Observação da Professora (${latestSurvey.bimester}º Bimestre): "${latestSurvey.notes}"`
+                    : 'Cada criança aprende no seu próprio ritmo. Celebrar cada pequena descoberta de som e palavra fortalece a confiança para ler!'}
               </p>
             </div>
 
