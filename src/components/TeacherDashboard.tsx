@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
+  FileText,
   GraduationCap,
   Headphones,
   Link2,
@@ -53,6 +54,7 @@ import type {
   AuthorizedTeacher,
   BimesterNumber,
   BnccSkill,
+  ClassCode,
   DiagnosticHypothesis,
   DiagnosticSession,
   DiagnosticSurvey,
@@ -71,8 +73,10 @@ import type {
   VoiceClip,
 } from '../types/alfamundo';
 import { BimesterReleaseManager } from './BimesterReleaseManager';
+import { ClassCodeManager } from './ClassCodeManager';
 import { PedagogicalPlanner } from './PedagogicalPlanner';
 import type { PlanAttachmentUploadPayload } from './PlanAttachmentsManager';
+import { StudentReportPdf } from './StudentReportPdf';
 import { TeacherDiagnosticReview } from './TeacherDiagnosticReview';
 import { TimedFluencyTest } from './TimedFluencyTest';
 import { WordBankManager } from './WordBankManager';
@@ -216,6 +220,14 @@ interface TeacherDashboardProps {
   onDeletePlanAttachment: (attachment: PedagogicalPlanAttachment) => Promise<void>;
   onLoadPlanAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
   onSaveReleaseDoc: (nextDoc: TeacherReleaseSettingsDoc) => Promise<void>;
+  classCodes: ClassCode[];
+  onCreateClassCode: (input: {
+    teacherName: string;
+    turma: string;
+    turno: SchoolShift;
+  }) => Promise<string>;
+  onToggleClassCodeActive: (code: string, active: boolean) => Promise<void>;
+  onDeleteClassCode: (code: string) => Promise<void>;
   onSaveVoiceClip: (input: {
     promptKey: string;
     label: string;
@@ -302,6 +314,10 @@ export function TeacherDashboard({
   onDeletePlanAttachment,
   onLoadPlanAttachmentChunks,
   onSaveReleaseDoc,
+  classCodes,
+  onCreateClassCode,
+  onToggleClassCodeActive,
+  onDeleteClassCode,
   onSaveVoiceClip,
   onDeleteVoiceClip,
   onOpenPrintables,
@@ -313,6 +329,7 @@ export function TeacherDashboard({
     setInternalTab(next);
     onChangeTab?.(next);
   };
+  const [reportStudent, setReportStudent] = useState<StudentProfile | null>(null);
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
   const [newName, setNewName] = useState('');
   const [newTurma, setNewTurma] = useState('1º Ano A');
@@ -833,16 +850,27 @@ export function TeacherDashboard({
                           </p>
                         )}
                       </button>
-                      {isSignedIn && students.length > 1 && (
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => void onDeleteStudent(st.id)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="Remover aluno"
+                          onClick={() => setReportStudent(st)}
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-extrabold text-indigo-800 hover:bg-indigo-100"
+                          title="Abrir Boletim Pedagógico Individual em PDF"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <FileText className="h-3.5 w-3.5" />
+                          PDF
                         </button>
-                      )}
+                        {isSignedIn && students.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteStudent(st.id)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            title="Remover aluno"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -852,6 +880,32 @@ export function TeacherDashboard({
 
           {/* Right 2 columns: Selected student deep analytics */}
           <div className="space-y-5 lg:col-span-2">
+            {reportStudent && (
+              <StudentReportPdf
+                student={reportStudent}
+                logs={attemptLogs}
+                readingEntries={readingEntries}
+                timedTests={fluencyTimedTests}
+                diagnosticSessions={diagnosticSessions}
+                surveys={surveys}
+                bnccSkills={bnccSkills}
+                teacherName={teacherName}
+                onClose={() => setReportStudent(null)}
+              />
+            )}
+
+            {/* Quick Class Invite Code Manager */}
+            {isSignedIn && (
+              <ClassCodeManager
+                classCodes={classCodes}
+                turmaSuggestions={uniqueTurmas}
+                teacherName={teacherName}
+                onCreateCode={onCreateClassCode}
+                onToggleActive={onToggleClassCodeActive}
+                onDeleteCode={onDeleteClassCode}
+              />
+            )}
+
             {/* Family Login Link Card */}
             {isSignedIn && students.length > 0 && (
               <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 shadow-2xs">

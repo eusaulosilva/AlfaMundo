@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Accessibility,
@@ -32,25 +32,22 @@ import {
   Volume2,
 } from 'lucide-react';
 import { ChildOnboardingModal } from './components/ChildOnboardingModal';
-import { FamilySpace } from './components/FamilySpace';
-import { InteractiveDiagnostic } from './components/InteractiveDiagnostic';
-import { LetterMarket } from './components/LetterMarket';
 import {
   LoginPortal,
   type EmailLoginPayload,
   type EmailSignupPayload,
 } from './components/LoginPortal';
-import { MissionPlayer } from './components/MissionPlayer';
 import { MobileMoreDrawer, type MobileDrawerItem } from './components/MobileMoreDrawer';
+import {
+  buildParentNotifications,
+  countUnreadParentNotifications,
+} from './components/ParentNotificationsPanel';
 import { ParentalGateModal } from './components/ParentalGateModal';
 import { PaywallScreen } from './components/PaywallScreen';
-import { PhonicsBoard } from './components/PhonicsBoard';
 import type { PlanAttachmentUploadPayload } from './components/PlanAttachmentsManager';
-import { PrintableStudio, type SheetKind } from './components/PrintableStudio';
+import type { SheetKind } from './components/PrintableStudio';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
-import { ReadingNotebook } from './components/ReadingNotebook';
-import { TeacherDashboard, type TeacherTabId } from './components/TeacherDashboard';
-import { TimedFluencyTest } from './components/TimedFluencyTest';
+import type { TeacherTabId } from './components/TeacherDashboard';
 import { WorldMap } from './components/WorldMap';
 import {
   fluencyCategoryToBimester,
@@ -75,6 +72,7 @@ import {
   addAuthorizedTeacherInCloud,
   BOOTSTRAPPED_ADMIN_EMAIL,
   completeChildOnboardingInCloud,
+  createClassCodeInCloud,
   createDiagnosticSessionInCloud,
   createFluencyRecordInCloud,
   createFluencyTimedTestInCloud,
@@ -82,6 +80,7 @@ import {
   createPlanAttachmentInCloud,
   createReadingBankInCloud,
   createStudentInCloud,
+  deleteClassCodeInCloud,
   deleteDiagnosticSessionInCloud,
   deleteFluencyRecordInCloud,
   deleteFluencyTimedTestInCloud,
@@ -92,6 +91,7 @@ import {
   deleteVoiceClipInCloud,
   ensureSystemSeedsInCloud,
   ensureUserAccountProfile,
+  joinClassByCodeInCloud,
   linkStudentAccountToTeacher,
   loadPlanAttachmentChunksFromCloud,
   normalizeEmail,
@@ -117,9 +117,11 @@ import {
   subscribeReadingEntries,
   subscribeSharedParentAttachments,
   subscribeSharedParentPlans,
+  subscribeTeacherClassCodes,
   subscribeTeacherReleaseSettings,
   subscribeTeacherStudents,
   subscribeVoiceClips,
+  toggleClassCodeActiveInCloud,
   toggleReadingBankActiveInCloud,
   updatePedagogicalPlanInCloud,
   updatePlanAttachmentSharingInCloud,
@@ -137,6 +139,7 @@ import {
   setStoredReadingGuides,
   type LetterStyle,
 } from './lib/literacyFormat';
+import { loadOfflineSnapshot, saveOfflineSnapshot } from './lib/offlineCache';
 import {
   checkNeuralTtsStatus,
   getAvailablePortugueseVoices,
@@ -161,6 +164,7 @@ import type {
   AuthorizedTeacher,
   BimesterNumber,
   BnccSkill,
+  ClassCode,
   DiagnosticHypothesis,
   DiagnosticSession,
   DiagnosticSurvey,
@@ -185,6 +189,34 @@ import type {
   UserAreaMode,
   VoiceClip,
 } from './types/alfamundo';
+
+const FamilySpace = lazy(() =>
+  import('./components/FamilySpace').then((m) => ({ default: m.FamilySpace }))
+);
+const InteractiveDiagnostic = lazy(() =>
+  import('./components/InteractiveDiagnostic').then((m) => ({ default: m.InteractiveDiagnostic }))
+);
+const LetterMarket = lazy(() =>
+  import('./components/LetterMarket').then((m) => ({ default: m.LetterMarket }))
+);
+const MissionPlayer = lazy(() =>
+  import('./components/MissionPlayer').then((m) => ({ default: m.MissionPlayer }))
+);
+const PhonicsBoard = lazy(() =>
+  import('./components/PhonicsBoard').then((m) => ({ default: m.PhonicsBoard }))
+);
+const PrintableStudio = lazy(() =>
+  import('./components/PrintableStudio').then((m) => ({ default: m.PrintableStudio }))
+);
+const ReadingNotebook = lazy(() =>
+  import('./components/ReadingNotebook').then((m) => ({ default: m.ReadingNotebook }))
+);
+const TeacherDashboard = lazy(() =>
+  import('./components/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard }))
+);
+const TimedFluencyTest = lazy(() =>
+  import('./components/TimedFluencyTest').then((m) => ({ default: m.TimedFluencyTest }))
+);
 
 const LAST_LOGIN_ROLE_KEY = 'alfamundo_last_login_role';
 
@@ -231,6 +263,8 @@ export function App() {
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [fluencyTimedTests, setFluencyTimedTests] = useState<FluencyTimedTest[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
+  const [classCodes, setClassCodes] = useState<ClassCode[]>([]);
+  const [notifVersion, setNotifVersion] = useState(0);
   const [authorizedTeachers, setAuthorizedTeachers] = useState<AuthorizedTeacher[]>([]);
   const [bnccSkills, setBnccSkills] = useState<BnccSkill[]>(BNCC_SKILLS_1ANO_SEED);
   const [readingBanks, setReadingBanks] = useState<ReadingBank[]>(READING_BANKS_SEED);
@@ -316,14 +350,55 @@ export function App() {
     const syncVoices = () => setPtVoices(getAvailablePortugueseVoices());
     syncVoices();
     void checkNeuralTtsStatus().then(setNeuralTtsStatus);
+
+    // Hydrate offline PWA cache immediately for instant low-bandwidth / offline availability
+    let active = true;
+    void Promise.all([
+      loadOfflineSnapshot<BnccSkill[]>('bnccSkills'),
+      loadOfflineSnapshot<ReadingBank[]>('readingBanks'),
+      loadOfflineSnapshot<Record<string, VoiceClip>>('voiceClips'),
+    ]).then(([cachedSkills, cachedBanks, cachedClips]) => {
+      if (!active) return;
+      if (Array.isArray(cachedSkills) && cachedSkills.length > 0) {
+        setBnccSkills((prev) => (prev === BNCC_SKILLS_1ANO_SEED ? cachedSkills : prev));
+      }
+      if (Array.isArray(cachedBanks) && cachedBanks.length > 0) {
+        setReadingBanks((prev) => (prev === READING_BANKS_SEED ? cachedBanks : prev));
+      }
+      if (cachedClips && Object.keys(cachedClips).length > 0) {
+        setVoiceClips((prev) => (Object.keys(prev).length === 0 ? cachedClips : prev));
+      }
+    });
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
       return () => {
+        active = false;
         window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
       };
     }
-    return undefined;
+    return () => {
+      active = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (bnccSkills.length > 0) {
+      void saveOfflineSnapshot('bnccSkills', bnccSkills);
+    }
+  }, [bnccSkills]);
+
+  useEffect(() => {
+    if (readingBanks.length > 0) {
+      void saveOfflineSnapshot('readingBanks', readingBanks);
+    }
+  }, [readingBanks]);
+
+  useEffect(() => {
+    if (Object.keys(voiceClips).length > 0) {
+      void saveOfflineSnapshot('voiceClips', voiceClips);
+    }
+  }, [voiceClips]);
 
   // Auth listener: resolves strictly separated AccountRole (teacher vs student) + 7-day trial
   useEffect(() => {
@@ -348,6 +423,7 @@ export function App() {
         setFluencyRecords([]);
         setFluencyTimedTests([]);
         setVoiceClips({});
+        setClassCodes([]);
         setAuthorizedTeachers([]);
         setSelectedStudentId(null);
         setAreaMode('estudante');
@@ -595,6 +671,7 @@ export function App() {
       const unsubReleases = subscribeTeacherReleaseSettings(user.uid, setReleaseDoc);
       const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
       const unsubTimed = subscribeFluencyTimedTests('ownerId', user.uid, setFluencyTimedTests);
+      const unsubClassCodes = subscribeTeacherClassCodes(user.uid, setClassCodes);
       return () => {
         unsubLogs();
         unsubReading();
@@ -605,10 +682,12 @@ export function App() {
         unsubReleases();
         unsubFluency();
         unsubTimed();
+        unsubClassCodes();
       };
     }
     setPedagogicalPlans([]);
     setPlanAttachments([]);
+    setClassCodes([]);
 
     // Verified parent merges parentUid (home records) + familyEmail (school-linked and legacy pre-Etapa-1 home records)
     if (user.emailVerified && userEmail) {
@@ -836,6 +915,35 @@ export function App() {
   const effectiveDiagnosticSessions = user ? diagnosticSessions : demoDiagnosticSessions;
   const effectiveFluency = user ? fluencyRecords : demoFluency;
   const effectiveTimedTests = user ? fluencyTimedTests : demoTimedTests;
+
+  const parentNotifications = useMemo(
+    () =>
+      buildParentNotifications({
+        studentId: activeStudent.id,
+        studentTurma: activeStudent.turma,
+        sharedPlans: sharedParentPlans,
+        sharedAttachments: sharedParentAttachments,
+        releaseDoc,
+        fluencyRecords: effectiveFluency,
+        diagnosticSessions: effectiveDiagnosticSessions,
+        surveys: effectiveSurveys,
+      }),
+    [
+      activeStudent.id,
+      activeStudent.turma,
+      sharedParentPlans,
+      sharedParentAttachments,
+      releaseDoc,
+      effectiveFluency,
+      effectiveDiagnosticSessions,
+      effectiveSurveys,
+    ]
+  );
+
+  const unreadParentNotifCount = useMemo(() => {
+    void notifVersion;
+    return countUnreadParentNotifications(parentNotifications);
+  }, [parentNotifications, notifVersion]);
 
   const todayReadingEntry = useMemo(
     () =>
@@ -1400,6 +1508,60 @@ export function App() {
       throw new Error('Apenas contas docentes autorizadas podem liberar ou bloquear bimestres.');
     }
     await saveTeacherReleaseSettingsInCloud(nextDoc);
+  };
+
+  const handleCreateClassCode = async (input: {
+    teacherName: string;
+    turma: string;
+    turno: SchoolShift;
+  }): Promise<string> => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem gerar códigos de turma.');
+    }
+    return createClassCodeInCloud(user.uid, input);
+  };
+
+  const handleToggleClassCodeActive = async (code: string, active: boolean) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem alterar códigos de turma.');
+    }
+    await toggleClassCodeActiveInCloud(code, active);
+  };
+
+  const handleDeleteClassCode = async (code: string) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem excluir códigos de turma.');
+    }
+    await deleteClassCodeInCloud(code);
+  };
+
+  const handleJoinClassByCode = async (
+    rawCode: string,
+    childName: string
+  ): Promise<{ teacherName: string; turma: string }> => {
+    if (!user) {
+      setShowLoginPortal(true);
+      throw new Error('Entre com sua conta de responsável antes de vincular a criança à turma.');
+    }
+    const result = await joinClassByCodeInCloud({
+      parentUid: user.uid,
+      parentEmail: user.email || '',
+      emailVerified: Boolean(user.emailVerified),
+      childName,
+      rawCode,
+    });
+    setSelectedStudentId(result.studentId);
+    setAccountProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            linkedStudentId: result.studentId,
+            linkedTeacherId: result.teacherOwnerId,
+            childOnboardingDone: true,
+          }
+        : prev
+    );
+    return { teacherName: result.teacherName, turma: result.turma };
   };
 
   // Etapa 4: Parental Gate — guards leaving Child Area for Parent Area, settings, subscription, or logout.
@@ -2155,7 +2317,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => openParentView('resumo')}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                  className={`relative inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
                     view === 'familia' && familyTab === 'resumo'
                       ? 'bg-slate-800 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
@@ -2163,6 +2325,11 @@ export function App() {
                 >
                   <Heart className="h-4 w-4" />
                   Pais
+                  {unreadParentNotifCount > 0 && (
+                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
+                      {unreadParentNotifCount > 9 ? '9+' : unreadParentNotifCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -2539,7 +2706,14 @@ export function App() {
             onSignOut={signOutUser}
           />
         ) : (
-          <>
+          <Suspense
+            fallback={
+              <div className="flex min-h-[240px] items-center justify-center rounded-3xl border border-amber-200 bg-white/90 p-8 text-sm font-extrabold text-slate-600 shadow-2xs">
+                <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-amber-500" />
+                Carregando atividade...
+              </div>
+            }
+          >
             {view === 'mapa' && (
               <WorldMap
                 student={activeStudent}
@@ -2550,6 +2724,10 @@ export function App() {
                 releaseEnforced={isClassroomLinkedStudent}
                 lockedVisibility={effectiveReleaseConfig.lockedVisibility}
                 isActivityReleased={checkActivityReleased}
+                readingEntries={effectiveReading}
+                attemptLogs={effectiveLogs}
+                timedTests={effectiveTimedTests}
+                diagnosticSessions={effectiveDiagnosticSessions}
                 onChangeLetterStyle={handleChangeLetterStyle}
                 onToggleReadingGuides={handleToggleReadingGuides}
                 onSelectBimester={setSelectedBimester}
@@ -2678,8 +2856,12 @@ export function App() {
                 surveys={effectiveSurveys}
                 diagnosticSessions={effectiveDiagnosticSessions}
                 fluencyRecords={effectiveFluency}
+                timedTests={effectiveTimedTests}
                 sharedPlans={sharedParentPlans}
                 sharedAttachments={sharedParentAttachments}
+                notifications={parentNotifications}
+                onNotificationsSeen={() => setNotifVersion((v) => v + 1)}
+                onJoinClassByCode={handleJoinClassByCode}
                 controlledTab={familyTab}
                 onChangeTab={setFamilyTab}
                 onLoadSharedAttachmentChunks={handleLoadSharedAttachmentChunks}
@@ -2692,88 +2874,103 @@ export function App() {
                 onOpenMercadinho={() => setView('mercadinho')}
               />
             )}
-          </>
+          </Suspense>
         )}
 
         {/* STRICT GUARD: Educator Dashboard and Print Studio render ONLY for verified Teacher accounts */}
-        {view === 'professor' && isTeacherAccount && (
-          <TeacherDashboard
-            isSignedIn={Boolean(user)}
-            isAdmin={isAdminAccount}
-            teacherName={user?.displayName || 'Professora Kátia Valeria Rocha'}
-            currentUserUid={user?.uid}
-            bnccSkillsCount={bnccSkills.length}
-            readingBanksCount={readingBanks.length}
-            bnccSkills={bnccSkills}
-            readingBanks={readingBanks}
-            fluencyTimedTests={effectiveTimedTests}
-            diagnosticSessions={effectiveDiagnosticSessions}
-            pedagogicalPlans={pedagogicalPlans}
-            planAttachments={planAttachments}
-            releaseDoc={releaseDoc}
-            neuralTtsStatus={neuralTtsStatus}
-            controlledTab={teacherTab}
-            onChangeTab={setTeacherTab}
-            letterStyle={letterStyle}
-            showReadingGuides={showReadingGuides}
-            onChangeLetterStyle={handleChangeLetterStyle}
-            onToggleReadingGuides={handleToggleReadingGuides}
-            students={cloudStudents}
-            activeStudent={activeStudent}
-            attemptLogs={effectiveLogs}
-            readingEntries={effectiveReading}
-            surveys={effectiveSurveys}
-            fluencyRecords={effectiveFluency}
-            voiceClips={voiceClips}
-            authorizedTeachers={authorizedTeachers}
-            onSelectStudent={setSelectedStudentId}
-            onCreateStudent={handleCreateStudent}
-            onUpdatePhase={handleUpdatePhase}
-            onUpdateFamilyEmail={handleUpdateFamilyEmail}
-            onDeleteStudent={handleDeleteStudent}
-            onAddAuthorizedTeacher={handleAddAuthorizedTeacher}
-            onRemoveAuthorizedTeacher={handleRemoveAuthorizedTeacher}
-            onSaveSurvey={handleSaveSurvey}
-            onSaveDiagnosticSession={handleSaveDiagnosticSession}
-            onValidateDiagnosticSession={handleValidateDiagnosticSession}
-            onDeleteDiagnosticSession={handleDeleteDiagnosticSession}
-            onReviewFluency={handleReviewFluency}
-            onDeleteFluency={handleDeleteFluency}
-            onSaveTimedFluencyTest={handleSaveTimedFluencyTest}
-            onDeleteTimedFluencyTest={handleDeleteTimedFluencyTest}
-            onCreateReadingBank={handleCreateReadingBank}
-            onUpdateReadingBank={handleUpdateReadingBank}
-            onToggleReadingBankActive={handleToggleReadingBankActive}
-            onDeleteReadingBank={handleDeleteReadingBank}
-            onCreatePedagogicalPlan={handleCreatePedagogicalPlan}
-            onUpdatePedagogicalPlan={handleUpdatePedagogicalPlan}
-            onDeletePedagogicalPlan={handleDeletePedagogicalPlan}
-            onUploadPlanAttachment={handleUploadPlanAttachment}
-            onReplacePlanAttachmentFile={handleReplacePlanAttachmentFile}
-            onUpdatePlanAttachmentSharing={handleUpdatePlanAttachmentSharing}
-            onDeletePlanAttachment={handleDeletePlanAttachment}
-            onLoadPlanAttachmentChunks={handleLoadTeacherAttachmentChunks}
-            onSaveReleaseDoc={handleSaveReleaseDoc}
-            onSaveVoiceClip={handleSaveVoiceClip}
-            onDeleteVoiceClip={handleDeleteVoiceClip}
-            onOpenPrintables={(preset) => {
-              setPrintPreset(preset || 'boletim');
-              setAreaMode('educador');
-              setView('impressas');
-            }}
-            onRequireSignIn={async () => setShowLoginPortal(true)}
-          />
-        )}
+        {(view === 'professor' || view === 'impressas') && isTeacherAccount && (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[240px] items-center justify-center rounded-3xl border border-slate-200 bg-white p-8 text-sm font-extrabold text-slate-600 shadow-2xs">
+                <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-indigo-500" />
+                Carregando painel docente...
+              </div>
+            }
+          >
+            {view === 'professor' && (
+              <TeacherDashboard
+                isSignedIn={Boolean(user)}
+                isAdmin={isAdminAccount}
+                teacherName={user?.displayName || 'Professora Kátia Valeria Rocha'}
+                currentUserUid={user?.uid}
+                bnccSkillsCount={bnccSkills.length}
+                readingBanksCount={readingBanks.length}
+                bnccSkills={bnccSkills}
+                readingBanks={readingBanks}
+                fluencyTimedTests={effectiveTimedTests}
+                diagnosticSessions={effectiveDiagnosticSessions}
+                pedagogicalPlans={pedagogicalPlans}
+                planAttachments={planAttachments}
+                releaseDoc={releaseDoc}
+                neuralTtsStatus={neuralTtsStatus}
+                controlledTab={teacherTab}
+                onChangeTab={setTeacherTab}
+                letterStyle={letterStyle}
+                showReadingGuides={showReadingGuides}
+                onChangeLetterStyle={handleChangeLetterStyle}
+                onToggleReadingGuides={handleToggleReadingGuides}
+                students={cloudStudents}
+                activeStudent={activeStudent}
+                attemptLogs={effectiveLogs}
+                readingEntries={effectiveReading}
+                surveys={effectiveSurveys}
+                fluencyRecords={effectiveFluency}
+                voiceClips={voiceClips}
+                authorizedTeachers={authorizedTeachers}
+                classCodes={classCodes}
+                onSelectStudent={setSelectedStudentId}
+                onCreateStudent={handleCreateStudent}
+                onUpdatePhase={handleUpdatePhase}
+                onUpdateFamilyEmail={handleUpdateFamilyEmail}
+                onDeleteStudent={handleDeleteStudent}
+                onAddAuthorizedTeacher={handleAddAuthorizedTeacher}
+                onRemoveAuthorizedTeacher={handleRemoveAuthorizedTeacher}
+                onSaveSurvey={handleSaveSurvey}
+                onSaveDiagnosticSession={handleSaveDiagnosticSession}
+                onValidateDiagnosticSession={handleValidateDiagnosticSession}
+                onDeleteDiagnosticSession={handleDeleteDiagnosticSession}
+                onReviewFluency={handleReviewFluency}
+                onDeleteFluency={handleDeleteFluency}
+                onSaveTimedFluencyTest={handleSaveTimedFluencyTest}
+                onDeleteTimedFluencyTest={handleDeleteTimedFluencyTest}
+                onCreateReadingBank={handleCreateReadingBank}
+                onUpdateReadingBank={handleUpdateReadingBank}
+                onToggleReadingBankActive={handleToggleReadingBankActive}
+                onDeleteReadingBank={handleDeleteReadingBank}
+                onCreatePedagogicalPlan={handleCreatePedagogicalPlan}
+                onUpdatePedagogicalPlan={handleUpdatePedagogicalPlan}
+                onDeletePedagogicalPlan={handleDeletePedagogicalPlan}
+                onUploadPlanAttachment={handleUploadPlanAttachment}
+                onReplacePlanAttachmentFile={handleReplacePlanAttachmentFile}
+                onUpdatePlanAttachmentSharing={handleUpdatePlanAttachmentSharing}
+                onDeletePlanAttachment={handleDeletePlanAttachment}
+                onLoadPlanAttachmentChunks={handleLoadTeacherAttachmentChunks}
+                onSaveReleaseDoc={handleSaveReleaseDoc}
+                onCreateClassCode={handleCreateClassCode}
+                onToggleClassCodeActive={handleToggleClassCodeActive}
+                onDeleteClassCode={handleDeleteClassCode}
+                onSaveVoiceClip={handleSaveVoiceClip}
+                onDeleteVoiceClip={handleDeleteVoiceClip}
+                onOpenPrintables={(preset) => {
+                  setPrintPreset(preset || 'boletim');
+                  setAreaMode('educador');
+                  setView('impressas');
+                }}
+                onRequireSignIn={async () => setShowLoginPortal(true)}
+              />
+            )}
 
-        {view === 'impressas' && isTeacherAccount && (
-          <PrintableStudio
-            student={activeStudent}
-            attemptLogs={effectiveLogs}
-            readingEntries={effectiveReading}
-            surveys={effectiveSurveys}
-            fluencyRecords={effectiveFluency}
-            initialSheet={printPreset}
-          />
+            {view === 'impressas' && (
+              <PrintableStudio
+                student={activeStudent}
+                attemptLogs={effectiveLogs}
+                readingEntries={effectiveReading}
+                surveys={effectiveSurveys}
+                fluencyRecords={effectiveFluency}
+                initialSheet={printPreset}
+              />
+            )}
+          </Suspense>
         )}
       </main>
 
@@ -2902,19 +3099,18 @@ export function App() {
             })}
             <button
               type="button"
-              onClick={() => {
-                if (view === 'familia') {
-                  setMobileMoreOpen(true);
-                } else {
-                  setMobileMoreOpen(true);
-                }
-              }}
-              className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
+              onClick={() => setMobileMoreOpen(true)}
+              className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
                 view === 'familia' || view === 'diagnostico' || view === 'mercadinho'
                   ? 'bg-slate-800 text-white shadow-xs'
                   : 'text-slate-600 hover:bg-amber-100/60'
               }`}
             >
+              {unreadParentNotifCount > 0 && (
+                <span className="absolute right-2 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                  {unreadParentNotifCount > 9 ? '9+' : unreadParentNotifCount}
+                </span>
+              )}
               <MoreHorizontal className="mb-0.5 h-5 w-5" />
               <span className="truncate">{view === 'familia' ? 'Mais' : 'Pais/Mais'}</span>
             </button>

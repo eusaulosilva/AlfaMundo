@@ -439,6 +439,22 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["ownerId", "defaultConfig", "byTurma", "updatedAt"]
+    },
+    "ClassCode": {
+      "title": "ClassCode",
+      "description": "Código rápido de convite da turma gerado pela professora para vínculo em 1 toque na Área dos Pais.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z0-9-]{6,16}$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 80 },
+        "turma": { "type": "string", "maxLength": 40 },
+        "turno": { "type": "string", "enum": ["", "Manhã", "Tarde", "Integral"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["code", "ownerId", "teacherName", "turma", "turno", "active", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -517,6 +533,10 @@
     "/bimesterReleases/{teacherOwnerId}": {
       "schema": "BimesterReleaseSettings",
       "description": "Controle docente de liberação de atividades por bimestre e por turma (bloqueadas por padrão)."
+    },
+    "/classCodes/{code}": {
+      "schema": "ClassCode",
+      "description": "Códigos de convite por turma gerados pela professora (listagem restrita à professora; leitura pontual por código para pais verificados)."
     }
   }
 }

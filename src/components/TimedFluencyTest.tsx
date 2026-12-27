@@ -19,7 +19,7 @@ import {
   getLetterStyleClass,
   type LetterStyle,
 } from '../lib/literacyFormat';
-import { playFriendlyClick, playGentleSound, speakAsTeacher } from '../lib/speech';
+import { playFriendlyClick, playGentleSound, speakAsTeacher, stopSpeaking } from '../lib/speech';
 import type {
   FluencyTimedTest,
   ReadingBank,
@@ -182,6 +182,56 @@ export function TimedFluencyTest({
   );
   const [celebrating, setCelebrating] = useState(false);
   const hasSavedCurrentRunRef = useRef(false);
+  const [guidedReadingItemId, setGuidedReadingItemId] = useState<string | null>(null);
+  const [guidedWordIdx, setGuidedWordIdx] = useState<number>(-1);
+  const guidedTimeoutsRef = useRef<number[]>([]);
+
+  const stopGuidedReading = () => {
+    guidedTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    guidedTimeoutsRef.current = [];
+    setGuidedReadingItemId(null);
+    setGuidedWordIdx(-1);
+  };
+
+  useEffect(() => {
+    return () => {
+      guidedTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  const startGuidedReading = (item: { id: string; text: string; promptKey: string }, wordList: string[]) => {
+    if (guidedReadingItemId === item.id) {
+      stopGuidedReading();
+      stopSpeaking();
+      return;
+    }
+    stopGuidedReading();
+    setGuidedReadingItemId(item.id);
+    setGuidedWordIdx(0);
+    speakAsTeacher(item.text, {
+      slow: student.inclusiveSettings.slowSpeech,
+      promptKey: item.promptKey,
+      voiceClips,
+    });
+    // Calibrated word-by-word spotlight pacing (EF01LP01 left-to-right + EF01LP12 word spacing)
+    const baseMsPerChar = student.inclusiveSettings.slowSpeech ? 95 : 72;
+    let elapsedMs = 260;
+    wordList.forEach((w, idx) => {
+      if (idx > 0) {
+        const tid = window.setTimeout(() => {
+          setGuidedWordIdx(idx);
+        }, elapsedMs);
+        guidedTimeoutsRef.current.push(tid);
+      }
+      const cleanLen = Math.max(2, w.replace(/[^a-zA-ZÀ-ÿ]/g, '').length);
+      const punctuationPause = /[.!?]$/.test(w) ? 380 : /[,;:]$/.test(w) ? 210 : 120;
+      elapsedMs += cleanLen * baseMsPerChar + punctuationPause;
+    });
+    const endTid = window.setTimeout(() => {
+      stopGuidedReading();
+    }, elapsedMs + 450);
+    guidedTimeoutsRef.current.push(endTid);
+  };
 
   const studentTests = useMemo(
     () => timedTests.filter((t) => t.studentId === student.id),
@@ -777,44 +827,78 @@ export function TimedFluencyTest({
                       key={item.id}
                       className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
                     >
-                      <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-extrabold text-slate-500">
                           {item.genre ? `${item.genre} • ` : ''}#{itemIdx + 1}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            speakAsTeacher(item.text, {
-                              slow: student.inclusiveSettings.slowSpeech,
-                              promptKey: item.promptKey,
-                              voiceClips,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-200"
-                        >
-                          <Volume2 className="h-3.5 w-3.5" />
-                          Ouvir
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              startGuidedReading(
+                                item,
+                                itemTokens.map(({ token }) => token.word)
+                              )
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                              guidedReadingItemId === item.id
+                                ? 'bg-violet-600 text-white shadow-2xs'
+                                : 'bg-violet-100 text-violet-950 hover:bg-violet-200'
+                            }`}
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            {guidedReadingItemId === item.id ? 'Parar Guia' : 'Leitura Guiada'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              stopGuidedReading();
+                              speakAsTeacher(item.text, {
+                                slow: student.inclusiveSettings.slowSpeech,
+                                promptKey: item.promptKey,
+                                voiceClips,
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-200"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                            Ouvir
+                          </button>
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {itemTokens.map(({ token, globalIdx }) => {
+                        {itemTokens.map(({ token, globalIdx }, localWordIdx) => {
                           const mark = marks[token.key] || 'unmarked';
                           const isCurrent =
                             (phase === 'running' || phase === 'paused') && globalIdx === cursorIndex;
+                          const isGuidedActive =
+                            guidedReadingItemId === item.id && guidedWordIdx === localWordIdx;
+                          const isGuidedRead =
+                            guidedReadingItemId === item.id &&
+                            guidedWordIdx > localWordIdx &&
+                            localWordIdx >= 0;
                           return (
                             <button
                               key={token.key}
                               type="button"
-                              disabled={phase === 'ready'}
-                              onClick={() => cycleTokenMark(globalIdx)}
-                              className={`min-h-[44px] rounded-xl border-2 px-3 py-1.5 text-lg font-bold transition sm:text-xl ${letterClass} ${
-                                mark === 'correct'
-                                  ? 'border-emerald-500 bg-emerald-100 text-emerald-950'
-                                  : mark === 'difficulty'
-                                    ? 'border-amber-500 bg-amber-100 text-amber-950'
-                                    : isCurrent
-                                      ? 'border-sky-500 bg-sky-50 text-slate-900 ring-2 ring-sky-200'
-                                      : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300'
+                              disabled={phase === 'ready' && guidedReadingItemId !== item.id}
+                              onClick={() => {
+                                if (phase !== 'ready') {
+                                  cycleTokenMark(globalIdx);
+                                }
+                              }}
+                              className={`min-h-[44px] rounded-xl border-2 px-3 py-1.5 text-lg font-bold transition-all sm:text-xl ${letterClass} ${
+                                isGuidedActive
+                                  ? 'scale-110 border-amber-500 bg-amber-200 text-slate-950 shadow-md ring-4 ring-amber-200'
+                                  : isGuidedRead
+                                    ? 'border-violet-300 bg-violet-50 text-violet-950'
+                                    : mark === 'correct'
+                                      ? 'border-emerald-500 bg-emerald-100 text-emerald-950'
+                                      : mark === 'difficulty'
+                                        ? 'border-amber-500 bg-amber-100 text-amber-950'
+                                        : isCurrent
+                                          ? 'border-sky-500 bg-sky-50 text-slate-900 ring-2 ring-sky-200'
+                                          : 'border-slate-200 bg-white text-slate-900 hover:border-sky-300'
                               }`}
                             >
                               {formatLiteracyText(token.word, letterStyle)}

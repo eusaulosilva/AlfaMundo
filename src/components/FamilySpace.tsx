@@ -7,8 +7,10 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Compass,
+  FileText,
   FlaskConical,
   Heart,
+  KeyRound,
   MailCheck,
   MessageCircleHeart,
   Play,
@@ -23,6 +25,7 @@ import {
   getFamilyTipsForPhase,
   HYPOTHESIS_LABELS,
 } from '../data/pedagogy';
+import { formatFriendlyError } from '../lib/literacyFormat';
 import { DIAGNOSTIC_LEVEL_META } from '../lib/psychogenesisClassifier';
 import {
   isBillingSimulatorEnabled,
@@ -36,12 +39,19 @@ import type {
   DiagnosticSession,
   DiagnosticSurvey,
   FluencyRecord,
+  FluencyTimedTest,
   ReadingEntry,
   SharedParentAttachment,
   SharedParentPlan,
   StudentProfile,
 } from '../types/alfamundo';
+import {
+  ParentNotificationsPanel,
+  type ParentNotificationItem,
+} from './ParentNotificationsPanel';
 import { ParentSchoolFollowup } from './ParentSchoolFollowup';
+import { StudentReportPdf } from './StudentReportPdf';
+import { WeeklyReadingStreak } from './WeeklyReadingStreak';
 
 interface FamilySpaceProps {
   student: StudentProfile;
@@ -56,8 +66,15 @@ interface FamilySpaceProps {
   surveys: DiagnosticSurvey[];
   diagnosticSessions: DiagnosticSession[];
   fluencyRecords: FluencyRecord[];
+  timedTests: FluencyTimedTest[];
   sharedPlans: SharedParentPlan[];
   sharedAttachments: SharedParentAttachment[];
+  notifications: ParentNotificationItem[];
+  onNotificationsSeen?: () => void;
+  onJoinClassByCode?: (
+    rawCode: string,
+    childName: string
+  ) => Promise<{ teacherName: string; turma: string }>;
   controlledTab?: 'resumo' | 'acompanhamento';
   onChangeTab?: (tab: 'resumo' | 'acompanhamento') => void;
   onLoadSharedAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
@@ -83,8 +100,12 @@ export function FamilySpace({
   surveys,
   diagnosticSessions,
   fluencyRecords,
+  timedTests,
   sharedPlans,
   sharedAttachments,
+  notifications,
+  onNotificationsSeen,
+  onJoinClassByCode,
   controlledTab,
   onChangeTab,
   onLoadSharedAttachmentChunks,
@@ -104,6 +125,33 @@ export function FamilySpace({
   };
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
   const [sendingVerify, setSendingVerify] = useState(false);
+  const [showReportPdf, setShowReportPdf] = useState(false);
+  const [classCodeInput, setClassCodeInput] = useState('');
+  const [joinChildName, setJoinChildName] = useState(student.name || '');
+  const [joiningClass, setJoiningClass] = useState(false);
+  const [joinNotice, setJoinNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onJoinClassByCode || !classCodeInput.trim()) return;
+    setJoiningClass(true);
+    setJoinNotice(null);
+    try {
+      const res = await onJoinClassByCode(classCodeInput, joinChildName || student.name);
+      setClassCodeInput('');
+      setJoinNotice({
+        type: 'ok',
+        text: `Conectado à turma ${res.turma} (${res.teacherName})! Agora vocês recebem os bimestres, áudios e acompanhamentos da escola.`,
+      });
+    } catch (err) {
+      setJoinNotice({
+        type: 'err',
+        text: formatFriendlyError(err, 'Não foi possível entrar na turma com este código.'),
+      });
+    } finally {
+      setJoiningClass(false);
+    }
+  };
 
   const avatar = MARKET_ITEMS.find((i) => i.id === student.avatarId) || MARKET_ITEMS[0];
   const stickers = MARKET_ITEMS.filter(
@@ -124,6 +172,19 @@ export function FamilySpace({
 
   return (
     <div className="space-y-6">
+      {showReportPdf && (
+        <StudentReportPdf
+          student={student}
+          logs={attemptLogs}
+          readingEntries={readingEntries}
+          timedTests={timedTests}
+          diagnosticSessions={diagnosticSessions}
+          surveys={surveys}
+          bnccSkills={bnccSkills}
+          onClose={() => setShowReportPdf(false)}
+        />
+      )}
+
       {/* Welcoming Hero for Child & Parents */}
       <section className="rounded-3xl border-2 border-rose-200 bg-gradient-to-br from-rose-50 via-amber-50/70 to-emerald-50 p-6 shadow-sm">
         <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
@@ -153,6 +214,14 @@ export function FamilySpace({
                   Conta: {parentEmail}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setShowReportPdf(true)}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-600 px-3 py-1 text-xs font-extrabold text-white shadow-2xs hover:bg-indigo-700"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Boletim PDF
+              </button>
             </div>
           </div>
 
@@ -362,6 +431,97 @@ export function FamilySpace({
           </button>
         </div>
       </section>
+
+      {/* Central de Avisos da Escola */}
+      <ParentNotificationsPanel
+        notifications={notifications}
+        onSeenChange={onNotificationsSeen}
+      />
+
+      {/* Vínculo rápido por Código da Turma (para pais entrarem na turma em 1 toque) */}
+      {isSignedIn && onJoinClassByCode && (
+        <section className="rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/70 via-white to-sky-50/60 p-4 shadow-xs sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-0.5 text-[11px] font-extrabold text-indigo-900">
+                <KeyRound className="h-3.5 w-3.5" />
+                {isLinkedToTeacher ? 'Entrar em Outra Turma com Código' : 'Conectar à Turma da Professora'}
+              </span>
+              <h3 className="mt-1 font-display text-base font-bold text-slate-900">
+                Tem um Código da Turma enviado pela escola?
+              </h3>
+              <p className="text-xs font-semibold text-slate-600">
+                Digite o código (ex.: 1ANOA-7X9K2M) para sincronizar automaticamente com a professora,
+                receber os bimestres liberados, áudios gravados e o Acompanhamento Escolar.
+              </p>
+            </div>
+          </div>
+
+          {joinNotice && (
+            <div
+              role={joinNotice.type === 'err' ? 'alert' : 'status'}
+              className={`mt-3 rounded-2xl border px-3.5 py-2.5 text-xs font-bold ${
+                joinNotice.type === 'err'
+                  ? 'border-rose-300 bg-rose-50 text-rose-900'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+              }`}
+            >
+              {joinNotice.text}
+            </div>
+          )}
+
+          <form onSubmit={handleJoinSubmit} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+            <div className="sm:col-span-5">
+              <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                Nome completo da criança
+              </label>
+              <input
+                type="text"
+                value={joinChildName}
+                onChange={(e) => setJoinChildName(e.target.value)}
+                maxLength={60}
+                required
+                placeholder="Ex.: Maria Clara Silva"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+                Código da Turma
+              </label>
+              <input
+                type="text"
+                value={classCodeInput}
+                onChange={(e) => setClassCodeInput(e.target.value.toUpperCase())}
+                maxLength={16}
+                required
+                placeholder="1ANOA-7X9K2M"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-black tracking-wider text-indigo-900 uppercase"
+              />
+            </div>
+            <div className="flex items-end sm:col-span-3">
+              <button
+                type="submit"
+                disabled={joiningClass || !classCodeInput.trim()}
+                className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {joiningClass ? 'Conectando...' : 'Entrar na Turma'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Rotina Semanal Lúdica */}
+      <WeeklyReadingStreak
+        studentId={student.id}
+        studentName={student.name}
+        readingEntries={readingEntries}
+        attemptLogs={attemptLogs}
+        timedTests={timedTests}
+        diagnosticSessions={diagnosticSessions}
+      />
 
       {familyTab === 'acompanhamento' ? (
         <ParentSchoolFollowup

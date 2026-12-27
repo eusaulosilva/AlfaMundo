@@ -29,6 +29,7 @@ import type {
   AuthorizedTeacher,
   BimesterNumber,
   BnccSkill,
+  ClassCode,
   DiagnosticHypothesis,
   DiagnosticSession,
   DiagnosticSurvey,
@@ -2267,3 +2268,208 @@ export async function saveTeacherReleaseSettingsInCloud(
     handleFirestoreError(err, OperationType.WRITE, `bimesterReleases/${settings.ownerId}`);
   }
 }
+
+// =========================================================================
+// Vínculo Rápido por Código da Turma (/classCodes/{code})
+// =========================================================================
+
+const CLASS_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function normalizeClassCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 16);
+}
+
+export function generateClassCodeString(turma: string): string {
+  const prefixRaw = turma
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 5);
+  const prefix = prefixRaw.length >= 2 ? prefixRaw : 'TURMA';
+  let suffix = '';
+  const randomBytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(randomBytes);
+  } else {
+    for (let i = 0; i < 6; i += 1) {
+      randomBytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  for (let i = 0; i < 6; i += 1) {
+    suffix += CLASS_CODE_ALPHABET[randomBytes[i] % CLASS_CODE_ALPHABET.length];
+  }
+  return `${prefix}-${suffix}`;
+}
+
+export function subscribeTeacherClassCodes(
+  ownerId: string,
+  onData: (codes: ClassCode[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'classCodes'), where('ownerId', '==', ownerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: ClassCode[] = snap.docs.map((d) => ({
+        ...(d.data() as Omit<ClassCode, 'code'>),
+        code: d.id,
+      }));
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'classCodes')
+  );
+}
+
+export async function createClassCodeInCloud(
+  ownerId: string,
+  input: { teacherName: string; turma: string; turno: SchoolShift }
+): Promise<string> {
+  const now = new Date().toISOString();
+  const code = generateClassCodeString(input.turma);
+  const payload: ClassCode = {
+    code,
+    ownerId,
+    teacherName: input.teacherName.trim().slice(0, 80) || 'Professora',
+    turma: input.turma.trim().slice(0, 40) || '1º Ano A',
+    turno: input.turno || '',
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await setDoc(doc(db, 'classCodes', code), payload);
+    return code;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `classCodes/${code}`);
+  }
+}
+
+export async function toggleClassCodeActiveInCloud(code: string, active: boolean): Promise<void> {
+  const normalized = normalizeClassCode(code);
+  try {
+    await updateDoc(doc(db, 'classCodes', normalized), {
+      active,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `classCodes/${normalized}`);
+  }
+}
+
+export async function deleteClassCodeInCloud(code: string): Promise<void> {
+  const normalized = normalizeClassCode(code);
+  try {
+    await deleteDoc(doc(db, 'classCodes', normalized));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `classCodes/${normalized}`);
+  }
+}
+
+export async function joinClassByCodeInCloud(input: {
+  parentUid: string;
+  parentEmail: string;
+  emailVerified: boolean;
+  childName: string;
+  rawCode: string;
+}): Promise<{ studentId: string; teacherName: string; turma: string; teacherOwnerId: string }> {
+  if (!input.emailVerified || !normalizeEmail(input.parentEmail)) {
+    throw new Error(
+      'Verifique seu e-mail antes de entrar em uma turma escolar (contas Google já entram verificadas).'
+    );
+  }
+  const code = normalizeClassCode(input.rawCode);
+  if (code.length < 6) {
+    throw new Error('Digite o código completo informado pela professora (ex.: 1ANOA-7X9K2M).');
+  }
+  const cleanChildName = input.childName.trim().slice(0, 60);
+  if (cleanChildName.length < 2) {
+    throw new Error('Informe o nome completo da criança para vincular à turma.');
+  }
+
+  let codeSnap;
+  try {
+    codeSnap = await getDoc(doc(db, 'classCodes', code));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `classCodes/${code}`);
+  }
+
+  if (!codeSnap.exists()) {
+    throw new Error('Código da turma não encontrado. Confira com a professora e tente novamente.');
+  }
+  const classData = codeSnap.data() as ClassCode;
+  if (!classData.active) {
+    throw new Error('Este código da turma foi pausado pela professora.');
+  }
+  if (classData.ownerId === input.parentUid) {
+    throw new Error('Você é a professora responsável por este código.');
+  }
+
+  const studentId = `join_${code}_${input.parentUid}`.slice(0, 80);
+  const studentRef = doc(db, 'students', studentId);
+  const now = new Date().toISOString();
+  const normalizedEmail = normalizeEmail(input.parentEmail);
+
+  let alreadyExists = false;
+  try {
+    const existingSnap = await getDoc(studentRef);
+    alreadyExists = existingSnap.exists();
+  } catch {
+    alreadyExists = false;
+  }
+
+  if (!alreadyExists) {
+    const studentPayload = {
+      ownerId: classData.ownerId,
+      parentUid: '',
+      createdByRole: 'teacher' as StudentCreatorRole,
+      familyEmail: normalizedEmail,
+      name: cleanChildName,
+      turma: classData.turma,
+      turno: (classData.turno || '') as SchoolShift,
+      phase: 'silabico' as LiteracyPhase,
+      stars: 5,
+      totalStarsEarned: 5,
+      avatarId: 'avatar_coruja',
+      ownedItems: ['avatar_coruja'],
+      badges: [] as TerritoryId[],
+      worldStars: {
+        floresta: 0,
+        ilha: 0,
+        reino: 0,
+        trem: 0,
+        vila: 0,
+        castelo: 0,
+      },
+      difficultyLevel: 1 as const,
+      inclusiveSettings: {
+        uppercaseOnly: false,
+        slowSpeech: false,
+        highContrast: false,
+        autoRead: true,
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await setDoc(studentRef, studentPayload);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `students/${studentId}`);
+    }
+  }
+
+  await linkStudentAccountToTeacher(input.parentUid, studentId, classData.ownerId);
+
+  return {
+    studentId,
+    teacherName: classData.teacherName,
+    turma: classData.turma,
+    teacherOwnerId: classData.ownerId,
+  };
+}
+

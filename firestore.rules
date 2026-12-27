@@ -11,6 +11,7 @@ rules_version = '2';
 // - /pedagogicalPlans/{planId}, /pedagogicalPlanAttachments/{attachmentId}, /pedagogicalPlanFileChunks/{chunkId}: teacher-only private planning records and chunked file uploads (up to 5 MB, 15 chunks); every chunk/attachment verifies backing parent ownership.
 // - /sharedParentPlans/{planId}, /sharedParentAttachments/{attachmentId}, /sharedParentFileChunks/{chunkId}: sanitized read-only mirrors for bimestral/semanal plans & attachments explicitly shared by the teacher (verified against backing docs with visibleToParents == true && scope != 'anual'; NEVER contain private teacher notes).
 // - /bimesterReleases/{teacherOwnerId}: per-teacher and per-turma bimester activity release map (all 18 activities default to false/locked). Validated server-side on attemptLogs, fluencyTimedTests (with bank/category matching), diagnosticSessions, linked student reward updates, and readingEntries/fluencyRecords (daily reading/audio practice unlocks once any notebook:1..4 is released).
+// - /classCodes/{code}: teacher-generated class invite codes (`^[A-Z0-9-]{6,16}$`, no underscores); list/write strictly limited to authorized teacher owner; exact-code `get` allowed for verified users; enables deterministic 1-tap classroom student creation (`join_{code}_{uid}`) pinned to teacher ownerId, turma/turno, verified familyEmail, and default initial stars/badges.
 // - All other paths denied by default.
 
 service cloud.firestore {
@@ -1178,6 +1179,67 @@ service cloud.firestore {
         && isValidIsoString(data.updatedAt);
     }
 
+    function isValidClassCodeId(code) {
+      return code is string
+        && code.size() >= 6
+        && code.size() <= 16
+        && code.matches('^[A-Z0-9-]{6,16}$');
+    }
+
+    function isValidClassCode(data) {
+      return data.keys().hasAll([
+          'code', 'ownerId', 'teacherName', 'turma', 'turno', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'ownerId', 'teacherName', 'turma', 'turno', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidClassCodeId(data.code)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
+        && data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']
+        && data.active is bool
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isMatchingClassCodeJoin(codeDoc, studentData) {
+      return codeDoc.active == true
+        && codeDoc.ownerId != request.auth.uid
+        && isTeacherUidAuthorized(codeDoc.ownerId)
+        && studentData.ownerId == codeDoc.ownerId
+        && studentData.turma == codeDoc.turma
+        && studentData.turno == codeDoc.turno
+        && studentData.createdByRole == 'teacher'
+        && studentData.parentUid == ''
+        && studentData.familyEmail == verifiedEmail()
+        && studentData.phase == 'silabico'
+        && studentData.stars == 5
+        && studentData.totalStarsEarned == 5
+        && studentData.avatarId == 'avatar_coruja'
+        && studentData.ownedItems == ['avatar_coruja']
+        && studentData.badges.size() == 0
+        && studentData.worldStars == {'floresta': 0, 'ilha': 0, 'reino': 0, 'trem': 0, 'vila': 0, 'castelo': 0}
+        && studentData.difficultyLevel == 1;
+    }
+
+    function isValidClassCodeStudentJoin(studentId, studentData) {
+      return isVerifiedEmail()
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.accountRole == 'student'
+        && studentId.size() >= 12
+        && studentId.size() <= 80
+        && studentId.split('_').size() == 3
+        && studentId.split('_')[0] == 'join'
+        && isValidClassCodeId(studentId.split('_')[1])
+        && studentId.split('_')[2] == request.auth.uid
+        && exists(/databases/$(database)/documents/classCodes/$(studentId.split('_')[1]))
+        && isMatchingClassCodeJoin(
+          get(/databases/$(database)/documents/classCodes/$(studentId.split('_')[1])).data,
+          studentData
+        );
+    }
+
     match /bnccSkills/{skillCode} {
       allow get, list: if isAuthenticated();
       allow create, update: if isAdmin()
@@ -1344,26 +1406,41 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow get: if isParentHomeOwner() || isAuthorizedTeacherOwner() || isLinkedFamilyDoc();
+      allow get: if (
+          resource == null
+          && isVerifiedEmail()
+          && studentId.size() >= 12
+          && studentId.size() <= 80
+          && studentId.split('_').size() == 3
+          && studentId.split('_')[0] == 'join'
+          && isValidClassCodeId(studentId.split('_')[1])
+          && studentId.split('_')[2] == request.auth.uid
+        )
+        || (
+          resource != null
+          && (isParentHomeOwner() || isAuthorizedTeacherOwner() || isLinkedFamilyDoc())
+        );
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
       allow create: if isAuthenticated()
         && hasActiveEntitlement()
         && isValidStudentId(studentId)
-        && request.resource.data.ownerId == request.auth.uid
         && ('familyEmail' in request.resource.data)
         && isValidStudent(request.resource.data)
         && (
           (isAuthorizedTeacher()
+            && request.resource.data.ownerId == request.auth.uid
             && request.resource.data.createdByRole == 'teacher'
             && request.resource.data.parentUid == '')
-          || (request.resource.data.createdByRole == 'parent'
+          || (request.resource.data.ownerId == request.auth.uid
+            && request.resource.data.createdByRole == 'parent'
             && request.resource.data.parentUid == request.auth.uid
             && (
               (isVerifiedEmail() && request.resource.data.familyEmail == verifiedEmail())
               || (!isVerifiedEmail() && request.resource.data.familyEmail == '')
             ))
+          || isValidClassCodeStudentJoin(studentId, request.resource.data)
         );
       allow update: if hasActiveEntitlement()
         && (
@@ -1749,6 +1826,22 @@ service cloud.firestore {
         && areImmutableFieldsUnchanged(['ownerId'])
         && isValidBimesterReleaseDoc(request.resource.data);
       allow delete: if isAuthenticated() && teacherOwnerId == request.auth.uid && isAuthorizedTeacherOwner();
+    }
+
+    match /classCodes/{code} {
+      allow get: if isVerifiedEmail();
+      allow list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthenticated()
+        && isValidClassCodeId(code)
+        && code == request.resource.data.code
+        && request.resource.data.ownerId == request.auth.uid
+        && isAuthorizedTeacher()
+        && isValidClassCode(request.resource.data);
+      allow update: if isAuthorizedTeacherOwner()
+        && code == resource.data.code
+        && areImmutableFieldsUnchanged(['code', 'ownerId', 'createdAt'])
+        && isValidClassCode(request.resource.data);
+      allow delete: if isAuthorizedTeacherOwner();
     }
 
     match /{document=**} {

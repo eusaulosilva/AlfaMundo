@@ -17,5 +17,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "firebase-applet-config.json"]
+  "include": ["src", "firebase-applet-config.json"],
+  "exclude": ["src/**/__tests__/**"]
 }

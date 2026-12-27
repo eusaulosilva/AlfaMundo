@@ -499,6 +499,20 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // Status do gateway de assinatura mensal (sem expor segredos)
+  if (method === 'GET' && pathname === '/api/billing/status') {
+    const provider = (process.env.BILLING_PROVIDER || 'sandbox').toLowerCase();
+    const hasCheckoutUrl = Boolean((process.env.BILLING_CHECKOUT_URL || '').trim());
+    const hasWebhookSecret = Boolean((process.env.BILLING_WEBHOOK_SECRET || '').trim());
+    sendJson(res, 200, {
+      configured: hasCheckoutUrl,
+      provider: hasCheckoutUrl ? provider : 'sandbox',
+      webhookConfigured: hasWebhookSecret,
+      pixSupported: provider === 'mercadopago' || provider === 'asaas',
+    });
+    return;
+  }
+
   // Arquitetura desacoplada de assinatura mensal (pronta para Stripe, Mercado Pago ou Asaas)
   if (method === 'POST' && pathname === '/api/billing/checkout') {
     let body;

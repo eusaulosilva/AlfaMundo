@@ -7,17 +7,26 @@ import {
 } from '../lib/literacyFormat';
 import { playFriendlyClick, speakAsTeacher } from '../lib/speech';
 import type {
+  AttemptLog,
   BimesterNumber,
+  DiagnosticSession,
+  FluencyTimedTest,
   LockedActivityVisibility,
+  ReadingEntry,
   StudentProfile,
   TerritoryId,
   VoiceClip,
 } from '../types/alfamundo';
 import { LetterStyleBar } from './LetterStyleBar';
+import { WeeklyReadingStreak } from './WeeklyReadingStreak';
 
 interface WorldMapProps {
   student: StudentProfile;
   voiceClips: Record<string, VoiceClip>;
+  readingEntries?: ReadingEntry[];
+  attemptLogs?: AttemptLog[];
+  timedTests?: FluencyTimedTest[];
+  diagnosticSessions?: DiagnosticSession[];
   selectedBimester: BimesterNumber | null;
   letterStyle: LetterStyle;
   showReadingGuides: boolean;
@@ -38,6 +47,10 @@ interface WorldMapProps {
 export function WorldMap({
   student,
   voiceClips,
+  readingEntries = [],
+  attemptLogs = [],
+  timedTests = [],
+  diagnosticSessions = [],
   selectedBimester,
   letterStyle,
   showReadingGuides,
@@ -209,6 +222,17 @@ export function WorldMap({
           </div>
         </div>
       </section>
+
+      {/* Gentle Weekly Reading Routine (Mon-Sun, non-punitive) */}
+      <WeeklyReadingStreak
+        compact
+        studentId={student.id}
+        studentName={student.name}
+        readingEntries={readingEntries}
+        attemptLogs={attemptLogs}
+        timedTests={timedTests}
+        diagnosticSessions={diagnosticSessions}
+      />
 
       {/* BNCC EF01LP11 Letter Style Switcher & EF01LP01 Reading Guide Bar */}
       <LetterStyleBar

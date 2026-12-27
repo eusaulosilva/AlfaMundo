@@ -4,7 +4,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
-  Delete,
   Sparkles,
   Trash2,
   Volume2,
@@ -26,14 +25,8 @@ import type {
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
+import { ChildKeyboard } from './ChildKeyboard';
 import { ConfettiBurst } from './ConfettiBurst';
-
-const ALPHABET_KEYS = [
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
-  'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R',
-  'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'Ã',
-  'Á', 'É', 'Í', 'Ó', 'Õ', 'Ç',
-];
 
 interface InteractiveDiagnosticProps {
   student: StudentProfile;
@@ -98,6 +91,7 @@ export function InteractiveDiagnostic({
     reason: string;
   } | null>(null);
   const [celebrating, setCelebrating] = useState(false);
+  const [nativeKeyboardEnabled, setNativeKeyboardEnabled] = useState(false);
 
   const deck: DiagnosticDictationDeck = useMemo(
     () =>
@@ -418,60 +412,44 @@ export function InteractiveDiagnostic({
             )}
           </div>
 
-          {/* Child Writing Display + Native Keyboard Input */}
+          {/* Child Writing Display (No mobile autocorrect by default to preserve authentic EF01LP02 spelling) */}
           <div className="space-y-2">
             <input
               type="text"
               value={currentValue}
+              readOnly={!nativeKeyboardEnabled}
+              inputMode={nativeKeyboardEnabled ? 'text' : 'none'}
               onChange={(e) => {
+                if (!nativeKeyboardEnabled) return;
                 const maxLen = isSentenceStep ? 120 : 40;
                 const val = e.target.value.toUpperCase().slice(0, maxLen);
                 setAnswers((prev) => ({ ...prev, [currentFieldKey]: val }));
               }}
-              placeholder={isSentenceStep ? 'DIGITE A FRASE AQUI...' : 'ESCREVA AQUI...'}
+              placeholder={isSentenceStep ? 'TOQUE NAS LETRAS PARA ESCREVER A FRASE...' : 'TOQUE NAS LETRAS ABAIXO...'}
               autoComplete="off"
               autoCorrect="off"
+              autoCapitalize="characters"
               spellCheck={false}
-              aria-label="Campo de escrita espontânea"
-              className="font-literacy-bastao w-full rounded-2xl border-2 border-indigo-300 bg-indigo-50/40 px-4 py-4 text-center text-2xl font-bold text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none sm:text-3xl"
+              aria-label="Campo de escrita espontânea sem corretor"
+              className="font-literacy-bastao w-full rounded-2xl border-2 border-indigo-300 bg-indigo-50/40 px-4 py-4 text-center text-2xl font-bold tracking-wider text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none sm:text-3xl"
             />
             <p className="text-center text-[11px] font-bold text-slate-500">
-              Você pode digitar no teclado ou tocar nas letrinhas grandes abaixo!
+              {nativeKeyboardEnabled
+                ? 'Teclado do aparelho liberado (o teclado infantil abaixo também continua funcionando).'
+                : 'Toque nas letrinhas grandes abaixo! O corretor do celular fica desligado para registrar a escrita real da criança.'}
             </p>
           </div>
 
-          {/* Playful Touch-Friendly Alphabet Keyboard (Responsive: 7 cols mobile, 9 cols tablet/desktop) */}
-          <div className="rounded-3xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3.5">
-            <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-9 sm:gap-2">
-              {ALPHABET_KEYS.map((letter) => (
-                <button
-                  key={letter}
-                  type="button"
-                  onClick={() => appendChar(letter)}
-                  className="flex min-h-[42px] items-center justify-center rounded-xl border-2 border-indigo-200 bg-white font-display text-lg font-bold text-slate-900 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-50 active:scale-95 sm:min-h-[46px] sm:text-xl"
-                >
-                  {letter}
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => appendChar(' ')}
-                className="min-h-[44px] rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100 active:scale-95"
-              >
-                ⎵ ESPAÇO
-              </button>
-              <button
-                type="button"
-                onClick={handleBackspace}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 border-rose-200 bg-rose-50 px-4 py-2 text-xs font-extrabold text-rose-800 hover:bg-rose-100 active:scale-95"
-              >
-                <Delete className="h-4 w-4" />
-                APAGAR LETRA
-              </button>
-            </div>
-          </div>
+          <ChildKeyboard
+            onChar={appendChar}
+            onBackspace={handleBackspace}
+            onClear={() =>
+              setAnswers((prev) => ({ ...prev, [currentFieldKey]: '' }))
+            }
+            allowSpace={true}
+            nativeKeyboardEnabled={nativeKeyboardEnabled}
+            onToggleNativeKeyboard={() => setNativeKeyboardEnabled((v) => !v)}
+          />
 
           {/* Step Navigation */}
           <div className="flex items-center justify-between gap-3 pt-1">

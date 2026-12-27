@@ -437,6 +437,17 @@ export interface BimesterReleaseConfig {
   updatedAt: string;
 }
 
+export interface ClassCode {
+  code: string;
+  ownerId: string;
+  teacherName: string;
+  turma: string;
+  turno: SchoolShift;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type AppView =
   | 'mapa'
   | 'fonico'

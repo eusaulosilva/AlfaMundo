@@ -1,0 +1,306 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  buildDefaultReleasedMap,
+  fluencyCategoryToBimester,
+  getEffectiveReleaseForTurma,
+  isActivityReleasedForStudent,
+  type TeacherReleaseSettingsDoc,
+} from '../../data/activityCatalog';
+import { formatFriendlyError, formatLiteracyText } from '../literacyFormat';
+import {
+  formatFileSize,
+  getPlanFileBadge,
+  isPreviewablePlanMime,
+  MAX_PLAN_ATTACHMENT_BYTES,
+  validatePlanFile,
+} from '../planAttachmentCodec';
+import {
+  classifyPsychogenesis,
+  DIAGNOSTIC_DICTATION_DECKS,
+  hypothesisToLiteracyPhase,
+} from '../psychogenesisClassifier';
+import { normalizeForNaturalSpeech } from '../speech';
+import { computeTrialDates, evaluateSubscriptionAccess } from '../subscription';
+import type { UserAccountProfile } from '../../types/alfamundo';
+
+describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
+  test('converts ALL-CAPS words including Portuguese accents so TTS never spells letters', () => {
+    expect(normalizeForNaturalSpeech('BOLA')).toBe('bola');
+    expect(normalizeForNaturalSpeech('CASA')).toBe('casa');
+    expect(normalizeForNaturalSpeech('SOL')).toBe('sol');
+    expect(normalizeForNaturalSpeech('RÃ')).toBe('rã');
+    expect(normalizeForNaturalSpeech('MAÇÃ')).toBe('maçã');
+    expect(normalizeForNaturalSpeech('PÃO')).toBe('pão');
+    expect(normalizeForNaturalSpeech('SOFÁ')).toBe('sofá');
+  });
+
+  test('maps isolated syllables to accented natural pt-BR sounds instead of state acronyms', () => {
+    expect(normalizeForNaturalSpeech('PA')).toBe('pá');
+    expect(normalizeForNaturalSpeech('BA')).toBe('bá');
+    expect(normalizeForNaturalSpeech('SA')).toBe('sá');
+    expect(normalizeForNaturalSpeech('MA')).toBe('má');
+  });
+
+  test('normalizes mixed uppercase literacy sentences and phonetic connectors', () => {
+    const out = normalizeForNaturalSpeech('BOLA, CASA, RÃ, MAÇÃ E SOL!');
+    expect(out).toBe('bola, casa, rã, maçã E sol!');
+    expect(normalizeForNaturalSpeech('B + A = BA')).toContain('com');
+    expect(normalizeForNaturalSpeech('B + A = BA')).toContain('faz');
+  });
+});
+
+describe('Psychogenesis Diagnostic Classifier (BNCC EF01LP02/05/06/07/08)', () => {
+  const deck = DIAGNOSTIC_DICTATION_DECKS[0]; // ELEFANTE, MACACO, SAPO, RÃ
+
+  test('classifies empty writing as pre_silabico', () => {
+    const res = classifyPsychogenesis(deck, {
+      polissilaba: '',
+      trissilaba: '',
+      dissilaba: '',
+      monossilaba: '',
+    });
+    expect(res.suggestedHypothesis).toBe('pre_silabico');
+  });
+
+  test('classifies accurate spelling as alfabetico', () => {
+    const res = classifyPsychogenesis(deck, {
+      polissilaba: 'ELEFANTE',
+      trissilaba: 'MACACO',
+      dissilaba: 'SAPO',
+      monossilaba: 'RÃ',
+    });
+    expect(res.suggestedHypothesis).toBe('alfabetico');
+    expect(hypothesisToLiteracyPhase(res.suggestedHypothesis)).toBe('alfabetico');
+  });
+
+  test('classifies transitional writing as silabico_alfabetico', () => {
+    const res = classifyPsychogenesis(deck, {
+      polissilaba: 'ELFAT',
+      trissilaba: 'MAAC',
+      dissilaba: 'SAO',
+      monossilaba: 'A',
+    });
+    expect(res.suggestedHypothesis).toBe('silabico_alfabetico');
+  });
+
+  test('classifies vowel-per-syllable writing as silabico_com_valor', () => {
+    const res = classifyPsychogenesis(deck, {
+      polissilaba: 'EEAE',
+      trissilaba: 'AAO',
+      dissilaba: 'AO',
+      monossilaba: 'A',
+    });
+    expect(res.suggestedHypothesis).toBe('silabico_com_valor');
+    expect(hypothesisToLiteracyPhase(res.suggestedHypothesis)).toBe('silabico');
+  });
+
+  test('classifies random letters matching syllable counts as silabico_sem_valor', () => {
+    const res = classifyPsychogenesis(deck, {
+      polissilaba: 'XZKW',
+      trissilaba: 'XZW',
+      dissilaba: 'XZ',
+      monossilaba: 'X',
+    });
+    expect(res.suggestedHypothesis).toBe('silabico_sem_valor');
+  });
+
+  test('classifies unrelated long random letter strings as pre_silabico', () => {
+    const res = classifyPsychogenesis(deck, {
+      polissilaba: 'XZKWQMP',
+      trissilaba: 'XZKWQMP',
+      dissilaba: 'XZKWQMP',
+      monossilaba: 'XZKWQMP',
+    });
+    expect(res.suggestedHypothesis).toBe('pre_silabico');
+  });
+});
+
+describe('Plan Attachment Codec (PDF, Word, Excel, Images)', () => {
+  test('formats byte sizes cleanly', () => {
+    expect(formatFileSize(512)).toBe('512 B');
+    expect(formatFileSize(2048)).toBe('2.0 KB');
+    expect(formatFileSize(2 * 1024 * 1024)).toBe('2.00 MB');
+  });
+
+  test('detects previewable mimes and badge labels', () => {
+    expect(isPreviewablePlanMime('application/pdf')).toBe('pdf');
+    expect(isPreviewablePlanMime('image/png')).toBe('image');
+    expect(isPreviewablePlanMime('application/msword')).toBeNull();
+    expect(getPlanFileBadge('application/pdf').label).toBe('PDF');
+    expect(
+      getPlanFileBadge('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        .label
+    ).toBe('Word');
+    expect(
+      getPlanFileBadge('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').label
+    ).toBe('Excel');
+  });
+
+  test('validates file type, empty file, and 5 MB limit', () => {
+    const emptyFile = new File([], 'vazio.pdf', { type: 'application/pdf' });
+    expect(validatePlanFile(emptyFile).ok).toBe(false);
+
+    const unsupported = new File(['abc'], 'script.exe', { type: 'application/x-msdownload' });
+    expect(validatePlanFile(unsupported).ok).toBe(false);
+
+    const validPdf = new File(['%PDF-1.4'], 'planejamento.pdf', { type: 'application/pdf' });
+    const res = validatePlanFile(validPdf);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.mimeType).toBe('application/pdf');
+    }
+
+    const hugeFile = {
+      name: 'gigante.pdf',
+      type: 'application/pdf',
+      size: MAX_PLAN_ATTACHMENT_BYTES + 1,
+    } as File;
+    expect(validatePlanFile(hugeFile).ok).toBe(false);
+  });
+});
+
+describe('Bimester Activity Release Control', () => {
+  test('all 18 activities default to locked (false)', () => {
+    const map = buildDefaultReleasedMap();
+    const keys = Object.keys(map);
+    expect(keys.length).toBe(18);
+    expect(Object.values(map).every((v) => v === false)).toBe(true);
+  });
+
+  test('maps all 7 fluency bank categories to bimesters 1–4', () => {
+    expect(fluencyCategoryToBimester('silabas_simples')).toBe(1);
+    expect(fluencyCategoryToBimester('monossilabas')).toBe(1);
+    expect(fluencyCategoryToBimester('dissilabas')).toBe(2);
+    expect(fluencyCategoryToBimester('trissilabas')).toBe(2);
+    expect(fluencyCategoryToBimester('polissilabas')).toBe(3);
+    expect(fluencyCategoryToBimester('frases_curtas')).toBe(3);
+    expect(fluencyCategoryToBimester('pequenos_textos')).toBe(4);
+  });
+
+  test('respects per-turma overrides when enforced and stays open for non-enforced home students', () => {
+    const base = buildDefaultReleasedMap();
+    const releaseDoc: TeacherReleaseSettingsDoc = {
+      ownerId: 'teacher-1',
+      defaultConfig: {
+        lockedVisibility: 'locked_visible',
+        releasedActivities: { ...base, 'territory:ilha': true },
+      },
+      byTurma: {
+        '1º Ano B': {
+          lockedVisibility: 'hidden',
+          releasedActivities: { ...base, 'territory:ilha': true, 'territory:floresta': true },
+        },
+      },
+      updatedAt: '2026-03-01T10:00:00.000Z',
+    };
+
+    expect(
+      isActivityReleasedForStudent({
+        enforced: false,
+        releaseDoc,
+        studentTurma: '1º Ano A',
+        activityKey: 'territory:castelo',
+      })
+    ).toBe(true);
+
+    expect(
+      isActivityReleasedForStudent({
+        enforced: true,
+        releaseDoc,
+        studentTurma: '1º Ano A',
+        activityKey: 'territory:ilha',
+      })
+    ).toBe(true);
+
+    expect(
+      isActivityReleasedForStudent({
+        enforced: true,
+        releaseDoc,
+        studentTurma: '1º Ano A',
+        activityKey: 'territory:floresta',
+      })
+    ).toBe(false);
+
+    expect(
+      isActivityReleasedForStudent({
+        enforced: true,
+        releaseDoc,
+        studentTurma: '1º Ano B',
+        activityKey: 'territory:floresta',
+      })
+    ).toBe(true);
+
+    expect(getEffectiveReleaseForTurma(releaseDoc, '1º Ano B').lockedVisibility).toBe('hidden');
+  });
+});
+
+describe('Subscription & 7-Day Free Trial Evaluation', () => {
+  function makeProfile(overrides: Partial<UserAccountProfile>): UserAccountProfile {
+    const dates = computeTrialDates(new Date().toISOString());
+    return {
+      uid: 'u1',
+      email: 'pais@exemplo.com',
+      displayName: 'Responsável',
+      accountRole: 'student',
+      trialStartedAt: dates.trialStartedAt,
+      trialEndsAt: dates.trialEndsAt,
+      subscriptionStatus: 'trialing',
+      subscriptionPlan: 'mensal_familia',
+      childOnboardingDone: true,
+      linkedStudentId: '',
+      linkedTeacherId: '',
+      createdAt: dates.trialStartedAt,
+      updatedAt: dates.trialStartedAt,
+      ...overrides,
+    };
+  }
+
+  test('grants access during valid 7-day trial', () => {
+    const profile = makeProfile({});
+    const ev = evaluateSubscriptionAccess(profile, 'real');
+    expect(ev.hasAccess).toBe(true);
+    expect(ev.effectiveStatus).toBe('trialing');
+    expect(ev.trialDaysRemaining).toBeGreaterThanOrEqual(6);
+  });
+
+  test('blocks parent account when 7-day trial has expired', () => {
+    const oldStart = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    const oldEnd = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const profile = makeProfile({ trialStartedAt: oldStart, trialEndsAt: oldEnd });
+    const ev = evaluateSubscriptionAccess(profile, 'real');
+    expect(ev.hasAccess).toBe(false);
+    expect(ev.effectiveStatus).toBe('expired');
+  });
+
+  test('never blocks Teacher accounts regardless of trial dates', () => {
+    const oldEnd = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const teacher = makeProfile({
+      accountRole: 'teacher',
+      subscriptionStatus: 'expired',
+      trialEndsAt: oldEnd,
+    });
+    const ev = evaluateSubscriptionAccess(teacher, 'real');
+    expect(ev.hasAccess).toBe(true);
+    expect(ev.isBypassedByRole).toBe(true);
+  });
+});
+
+describe('Literacy Letter Style (EF01LP11) & Friendly Errors', () => {
+  test('formats text across bastao, imprensa, and cursiva', () => {
+    expect(formatLiteracyText('bola amarela', 'bastao')).toBe('BOLA AMARELA');
+    expect(formatLiteracyText('BOLA', 'imprensa')).toBe('bola');
+    expect(formatLiteracyText('BOLA', 'cursiva')).toBe('bola');
+    expect(formatLiteracyText('O gato pulou.', 'imprensa')).toBe('O gato pulou.');
+  });
+
+  test('sanitizes raw JSON Firestore permission errors into friendly Portuguese text', () => {
+    const rawJsonErr = JSON.stringify({
+      error: 'Missing or insufficient permissions.',
+      operationType: 'update',
+      path: 'students/abc',
+    });
+    const friendly = formatFriendlyError(rawJsonErr, 'Erro genérico');
+    expect(friendly).not.toContain('operationType');
+    expect(friendly).toContain('Não foi possível salvar agora');
+  });
+});

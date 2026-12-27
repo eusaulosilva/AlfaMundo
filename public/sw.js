@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alfamundo-v2';
+const CACHE_NAME = 'alfamundo-v3';
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -31,6 +31,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
+  // Cache-first for immutable hashed Vite bundles (/assets/*) for instant mobile loads
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first with offline fallback for navigation and shell resources
   event.respondWith(
     fetch(event.request)
       .then((response) => {
