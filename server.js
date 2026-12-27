@@ -10,6 +10,9 @@ const __dirname = path.dirname(__filename);
 const distDir = path.resolve(__dirname, 'dist');
 const indexFile = path.join(distDir, 'index.html');
 const MAX_JSON_BYTES = 64 * 1024;
+const MAX_TTS_TEXT_LENGTH = 500;
+const MAX_TTS_CACHE_ITEMS = 120;
+const MAX_TTS_CACHE_BYTES = 15 * 1024 * 1024; // 15 MB bounded in-memory audio cache
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -32,6 +35,200 @@ const MIME_TYPES = {
   '.ogg': 'audio/ogg',
   '.webm': 'audio/webm',
 };
+
+// Bounded LRU cache for synthesized neural TTS audio buffers
+const ttsCache = new Map();
+let ttsCacheTotalBytes = 0;
+
+function getTtsConfig() {
+  const explicitProvider = (process.env.TTS_PROVIDER || '').trim().toLowerCase();
+  const googleKey = (process.env.GOOGLE_TTS_API_KEY || '').trim();
+  const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
+  const elevenKey = (process.env.ELEVENLABS_API_KEY || '').trim();
+
+  if (explicitProvider === 'google' && googleKey) {
+    return {
+      available: true,
+      provider: 'google',
+      apiKey: googleKey,
+      voice: (process.env.GOOGLE_TTS_VOICE || 'pt-BR-Neural2-C').trim(),
+    };
+  }
+  if (explicitProvider === 'openai' && openaiKey) {
+    return {
+      available: true,
+      provider: 'openai',
+      apiKey: openaiKey,
+      model: (process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts').trim(),
+      voice: (process.env.OPENAI_TTS_VOICE || 'nova').trim(),
+    };
+  }
+  if (explicitProvider === 'elevenlabs' && elevenKey) {
+    return {
+      available: true,
+      provider: 'elevenlabs',
+      apiKey: elevenKey,
+      voice: (process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL').trim(),
+    };
+  }
+
+  // Auto-detect if a provider key is set without explicit TTS_PROVIDER
+  if (!explicitProvider) {
+    if (googleKey) {
+      return {
+        available: true,
+        provider: 'google',
+        apiKey: googleKey,
+        voice: (process.env.GOOGLE_TTS_VOICE || 'pt-BR-Neural2-C').trim(),
+      };
+    }
+    if (openaiKey) {
+      return {
+        available: true,
+        provider: 'openai',
+        apiKey: openaiKey,
+        model: (process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts').trim(),
+        voice: (process.env.OPENAI_TTS_VOICE || 'nova').trim(),
+      };
+    }
+    if (elevenKey) {
+      return {
+        available: true,
+        provider: 'elevenlabs',
+        apiKey: elevenKey,
+        voice: (process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL').trim(),
+      };
+    }
+  }
+
+  return { available: false, provider: 'browser_fallback' };
+}
+
+function getCachedTts(cacheKey) {
+  const entry = ttsCache.get(cacheKey);
+  if (!entry) return null;
+  // Refresh LRU order
+  ttsCache.delete(cacheKey);
+  ttsCache.set(cacheKey, entry);
+  return entry;
+}
+
+function setCachedTts(cacheKey, buffer, contentType) {
+  if (buffer.length > 2 * 1024 * 1024) return; // Skip oversized clips
+  if (ttsCache.has(cacheKey)) {
+    const prev = ttsCache.get(cacheKey);
+    ttsCacheTotalBytes -= prev.buffer.length;
+    ttsCache.delete(cacheKey);
+  }
+  while (
+    ttsCache.size >= MAX_TTS_CACHE_ITEMS ||
+    ttsCacheTotalBytes + buffer.length > MAX_TTS_CACHE_BYTES
+  ) {
+    const oldestKey = ttsCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = ttsCache.get(oldestKey);
+    ttsCacheTotalBytes -= oldest.buffer.length;
+    ttsCache.delete(oldestKey);
+  }
+  ttsCache.set(cacheKey, { buffer, contentType });
+  ttsCacheTotalBytes += buffer.length;
+}
+
+async function synthesizeWithProvider(config, text, slow) {
+  const rate = slow ? 0.78 : 0.92;
+
+  if (config.provider === 'google') {
+    const endpoint = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(config.apiKey)}`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: { text },
+        voice: {
+          languageCode: 'pt-BR',
+          name: config.voice,
+        },
+        audioConfig: {
+          audioEncoding: 'MP3',
+          speakingRate: rate,
+          pitch: 0.5,
+        },
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Google TTS retornou status ${response.status}`);
+    }
+    const data = await response.json();
+    if (!data?.audioContent) {
+      throw new Error('Google TTS não retornou áudio.');
+    }
+    return {
+      buffer: Buffer.from(data.audioContent, 'base64'),
+      contentType: 'audio/mpeg',
+    };
+  }
+
+  if (config.provider === 'openai') {
+    const response = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        voice: config.voice,
+        input: text,
+        speed: rate,
+        response_format: 'mp3',
+        instructions:
+          'Fale em português do Brasil com voz acolhedora de professora do 1º ano do ensino fundamental, dicção muito clara e natural para crianças de 6 a 7 anos.',
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`OpenAI TTS retornou status ${response.status}`);
+    }
+    const arrBuf = await response.arrayBuffer();
+    return {
+      buffer: Buffer.from(arrBuf),
+      contentType: 'audio/mpeg',
+    };
+  }
+
+  if (config.provider === 'elevenlabs') {
+    const response = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.voice)}`,
+      {
+        method: 'POST',
+        headers: {
+          'xi-api-key': config.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg',
+        },
+        body: JSON.stringify({
+          text,
+          model_id: 'eleven_multilingual_v2',
+          voice_settings: {
+            stability: 0.62,
+            similarity_boost: 0.78,
+            style: 0.25,
+            use_speaker_boost: true,
+          },
+        }),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(`ElevenLabs TTS retornou status ${response.status}`);
+    }
+    const arrBuf = await response.arrayBuffer();
+    return {
+      buffer: Buffer.from(arrBuf),
+      contentType: 'audio/mpeg',
+    };
+  }
+
+  throw new Error('Provedor de TTS não suportado.');
+}
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
@@ -137,6 +334,89 @@ const server = http.createServer(async (req, res) => {
   if (method === 'GET' && pathname === '/api/health') {
     sendJson(res, 200, { status: 'ok', app: 'AlfaMundo' });
     return;
+  }
+
+  // Status do serviço centralizado de Voz Natural (TTS Neural com fallback inteligente)
+  if (method === 'GET' && pathname === '/api/tts/status') {
+    const config = getTtsConfig();
+    sendJson(res, 200, {
+      neuralAvailable: config.available,
+      provider: config.provider,
+      cachedItems: ttsCache.size,
+    });
+    return;
+  }
+
+  // Síntese de Voz Natural pt-BR com cache em memória (Google Cloud Neural2/Chirp, OpenAI ou ElevenLabs)
+  if (method === 'POST' && pathname === '/api/tts') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err?.status || 400, { error: err?.message || 'Requisição inválida.' });
+      return;
+    }
+
+    const rawText = typeof body?.text === 'string' ? body.text.trim() : '';
+    const slow = Boolean(body?.slow);
+    if (!rawText || rawText.length > MAX_TTS_TEXT_LENGTH) {
+      sendJson(res, 400, {
+        error: `Informe um texto entre 1 e ${MAX_TTS_TEXT_LENGTH} caracteres para síntese de voz.`,
+      });
+      return;
+    }
+
+    const config = getTtsConfig();
+    if (!config.available) {
+      sendJson(res, 200, {
+        available: false,
+        provider: 'browser_fallback',
+        message: 'Nenhuma API neural configurada no .env; usando voz natural pt-BR do navegador.',
+      });
+      return;
+    }
+
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(`${config.provider}:${config.voice || ''}:${slow ? 'slow' : 'normal'}:${rawText}`)
+      .digest('hex');
+
+    const cached = getCachedTts(cacheKey);
+    if (cached) {
+      res.writeHead(200, {
+        'Content-Type': cached.contentType,
+        'Content-Length': cached.buffer.length,
+        'Cache-Control': 'public, max-age=86400',
+        'X-TTS-Provider': config.provider,
+        'X-TTS-Cache': 'HIT',
+      });
+      res.end(cached.buffer);
+      return;
+    }
+
+    try {
+      const synthesized = await synthesizeWithProvider(config, rawText, slow);
+      setCachedTts(cacheKey, synthesized.buffer, synthesized.contentType);
+      res.writeHead(200, {
+        'Content-Type': synthesized.contentType,
+        'Content-Length': synthesized.buffer.length,
+        'Cache-Control': 'public, max-age=86400',
+        'X-TTS-Provider': config.provider,
+        'X-TTS-Cache': 'MISS',
+      });
+      res.end(synthesized.buffer);
+      return;
+    } catch (err) {
+      sendJson(res, 200, {
+        available: false,
+        provider: 'browser_fallback',
+        message:
+          err instanceof Error
+            ? `Fallback automático para voz do navegador (${err.message}).`
+            : 'Fallback automático para voz do navegador.',
+      });
+      return;
+    }
   }
 
   // Arquitetura desacoplada de assinatura mensal (pronta para Stripe, Mercado Pago ou Asaas)

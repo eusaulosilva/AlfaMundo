@@ -79,10 +79,20 @@ import {
   updateStudentInCloud,
 } from './lib/firestoreStore';
 import {
+  formatFriendlyError,
+  getStoredLetterStyle,
+  getStoredReadingGuides,
+  setStoredLetterStyle,
+  setStoredReadingGuides,
+  type LetterStyle,
+} from './lib/literacyFormat';
+import {
+  checkNeuralTtsStatus,
   getAvailablePortugueseVoices,
   getSelectedVoiceURI,
   setSelectedVoiceURI,
   speakAsTeacher,
+  type NeuralTtsStatus,
   type PortugueseVoiceOption,
 } from './lib/speech';
 import {
@@ -193,6 +203,28 @@ export function App() {
   const [selectedVoiceUri, setSelectedVoiceUriState] = useState<string>(() =>
     getSelectedVoiceURI()
   );
+  const [letterStyle, setLetterStyleState] = useState<LetterStyle>(() => getStoredLetterStyle());
+  const [showReadingGuides, setShowReadingGuidesState] = useState<boolean>(() =>
+    getStoredReadingGuides()
+  );
+  const [neuralTtsStatus, setNeuralTtsStatus] = useState<NeuralTtsStatus>({
+    checked: false,
+    neuralAvailable: false,
+    provider: 'browser_fallback',
+  });
+
+  const handleChangeLetterStyle = (next: LetterStyle) => {
+    setLetterStyleState(next);
+    setStoredLetterStyle(next);
+  };
+
+  const handleToggleReadingGuides = () => {
+    setShowReadingGuidesState((prev) => {
+      const next = !prev;
+      setStoredReadingGuides(next);
+      return next;
+    });
+  };
 
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const isTeacherAccount = accountProfile?.accountRole === 'teacher';
@@ -211,6 +243,7 @@ export function App() {
   useEffect(() => {
     const syncVoices = () => setPtVoices(getAvailablePortugueseVoices());
     syncVoices();
+    void checkNeuralTtsStatus().then(setNeuralTtsStatus);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
       return () => {
@@ -1185,8 +1218,11 @@ export function App() {
 
   const avatar = MARKET_ITEMS.find((i) => i.id === activeStudent.avatarId) || MARKET_ITEMS[0];
 
+  const isAdultPanelView = view === 'professor' || view === 'impressas' || view === 'familia';
+
   const rootClasses = [
-    'min-h-screen pb-24 md:pb-10',
+    'min-h-screen pb-24 lg:pb-10 transition-colors',
+    isAdultPanelView ? 'bg-slate-50' : 'bg-[#FFFBF2]',
     activeStudent.inclusiveSettings.uppercaseOnly ? 'inclusive-uppercase' : '',
     activeStudent.inclusiveSettings.highContrast ? 'inclusive-contrast' : '',
   ]
@@ -1195,16 +1231,16 @@ export function App() {
 
   const studentNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
     { id: 'mapa', label: 'Mapa', icon: Compass },
-    { id: 'fonico', label: 'Fônico', icon: AudioLines },
+    { id: 'fonico', label: 'Sons', icon: AudioLines },
     { id: 'caderno', label: 'Caderno', icon: BookOpen },
     { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
-    { id: 'familia', label: 'Família', icon: Heart },
+    { id: 'familia', label: 'Pais', icon: Heart },
   ];
 
   const educatorNavItems: { id: AppView; label: string; icon: typeof Compass }[] = [
     { id: 'professor', label: 'Painel Docente', icon: GraduationCap },
-    { id: 'impressas', label: 'Boletim & Fichas A4', icon: Printer },
-    { id: 'mapa', label: 'Modo Sala/Aluno', icon: Eye },
+    { id: 'impressas', label: 'Fichas A4', icon: Printer },
+    { id: 'mapa', label: 'Visão Aluno', icon: Eye },
   ];
 
   const activeNavItems =
@@ -1241,11 +1277,17 @@ export function App() {
         />
       )}
 
-      {/* Top Header */}
-      <header className="no-print sticky top-0 z-30 border-b border-amber-200/80 bg-[#FFFBF2]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">
+      {/* Top Header — Distinct playful shell for Child Area vs crisp structured shell for Parent/Teacher Panels */}
+      <header
+        className={`no-print sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
+          isAdultPanelView
+            ? 'border-slate-200 bg-white/95'
+            : 'border-amber-200/90 bg-[#FFFBF2]/95'
+        }`}
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-2.5 sm:px-4">
           {/* Brand + Authenticated Role Badge or Teacher Preview Switcher */}
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => {
@@ -1255,48 +1297,52 @@ export function App() {
                   setView('mapa');
                 }
               }}
-              className="flex items-center gap-2 text-left"
+              className="flex shrink-0 items-center gap-2 text-left"
             >
               <img src="/icon.svg" alt="AlfaMundo" className="h-9 w-9 rounded-xl shadow-xs" />
               <div>
-                <h1 className="font-display text-lg font-bold leading-tight text-slate-900">
+                <h1 className="font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">
                   AlfaMundo
                 </h1>
                 <p className="hidden text-[10px] font-bold text-amber-800 sm:block">
-                  1º Ano • Profª Kátia Valeria Rocha
+                  {isAdultPanelView
+                    ? isTeacherAccount
+                      ? 'Painel da Professora • 1º Ano'
+                      : 'Área dos Pais • Acompanhamento'
+                    : 'Área da Criança • 1º Ano BNCC'}
                 </p>
               </div>
             </button>
 
             {/* STRICT ROLE SEPARATION: Only authorized Teacher accounts can switch between Educator Panel and Classroom Student Preview */}
             {isTeacherAccount ? (
-              <div className="inline-flex rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs">
+              <div className="inline-flex shrink-0 rounded-2xl border border-amber-200 bg-white p-0.5 shadow-2xs">
                 <button
                   type="button"
                   onClick={() => switchAreaMode('educador')}
-                  className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 ${
                     areaMode === 'educador'
                       ? 'bg-slate-900 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  👩‍🏫 Educador
+                  👩‍🏫 <span className="hidden xs:inline sm:inline">Educador</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => switchAreaMode('estudante')}
-                  className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  className={`rounded-xl px-2 py-1 text-[11px] font-extrabold transition sm:px-2.5 ${
                     areaMode === 'estudante'
                       ? 'bg-amber-500 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  👁️ Visão do Aluno
+                  👁️ <span className="sm:inline">Aluno</span>
                 </button>
               </div>
             ) : user ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950">
-                🎒 Estudante & Pais
+              <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-950 sm:inline-flex">
+                {isAdultPanelView ? '👨‍👩‍👧 Painel dos Pais' : '🎒 Área da Criança'}
                 {accountProfile?.linkedTeacherId ? ' • Turma Conectada' : ''}
               </span>
             ) : null}
@@ -1317,11 +1363,13 @@ export function App() {
                     }
                     setView(item.id);
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                     active
                       ? isTeacherAccount && areaMode === 'educador'
                         ? 'bg-slate-900 text-white shadow-xs'
-                        : 'bg-amber-500 text-white shadow-xs'
+                        : item.id === 'familia'
+                          ? 'bg-slate-800 text-white shadow-xs'
+                          : 'bg-amber-500 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-amber-100/70'
                   }`}
                 >
@@ -1339,7 +1387,7 @@ export function App() {
                 value={activeStudent.id}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
                 aria-label="Selecionar estudante"
-                className="hidden rounded-xl border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-800 sm:block"
+                className="hidden max-w-36 rounded-xl border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-800 sm:block"
               >
                 {cloudStudents.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -1349,7 +1397,7 @@ export function App() {
               </select>
             )}
 
-            <div className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950">
+            <div className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950">
               <span>{avatar.emoji}</span>
               <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-600" />
               <span>{activeStudent.stars}</span>
@@ -1358,12 +1406,12 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowInclusiveBar((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
                 showInclusiveBar
                   ? 'border-sky-500 bg-sky-500 text-white'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
-              title="Recursos de Voz e Alfabetização Inclusiva"
+              title="Recursos de Voz Natural e Alfabetização Inclusiva"
             >
               <Accessibility className="h-4 w-4" />
               <span className="hidden xl:inline">Voz & Inclusão</span>
@@ -1374,7 +1422,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
                   title={`Conectado como ${user.email || user.displayName}`}
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -1388,23 +1436,35 @@ export function App() {
                       setPortalNotice(null);
                       setShowLoginPortal(true);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
                   >
                     <LogIn className="h-3.5 w-3.5" />
-                    <span>Entrar (Aluno / Profª)</span>
+                    <span className="hidden sm:inline">Entrar (Aluno / Profª)</span>
+                    <span className="sm:hidden">Entrar</span>
                   </button>
                 </div>
               ))}
           </div>
         </div>
 
-        {/* Inclusive Accessibility & Fluid Voice Toolbar */}
+        {/* Inclusive Accessibility & Natural Voice Toolbar */}
         {showInclusiveBar && (
-          <div className="border-t border-sky-200 bg-sky-50 px-4 py-2.5">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2.5 text-xs font-extrabold text-sky-950">
+          <div className="border-t border-sky-200 bg-sky-50 px-3 py-2.5 sm:px-4">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 text-xs font-extrabold text-sky-950">
               <span className="inline-flex items-center gap-1.5 text-sky-800">
                 <Accessibility className="h-4 w-4" />
                 Voz & Inclusão:
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                  neuralTtsStatus.neuralAvailable
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-white text-sky-900'
+                }`}
+              >
+                {neuralTtsStatus.neuralAvailable
+                  ? `🎙️ Voz Neural (${neuralTtsStatus.provider})`
+                  : '🗣️ Voz Natural pt-BR'}
               </span>
               <button
                 type="button"
@@ -1413,13 +1473,13 @@ export function App() {
                     uppercaseOnly: !activeStudent.inclusiveSettings.uppercaseOnly,
                   })
                 }
-                className={`rounded-xl px-3 py-1.5 transition ${
+                className={`min-h-[34px] rounded-xl px-3 py-1 transition ${
                   activeStudent.inclusiveSettings.uppercaseOnly
                     ? 'bg-sky-600 text-white'
                     : 'border border-sky-300 bg-white text-sky-900'
                 }`}
               >
-                AA Caixa Alta
+                AA Tela Toda
               </button>
               <button
                 type="button"
@@ -1428,7 +1488,7 @@ export function App() {
                     slowSpeech: !activeStudent.inclusiveSettings.slowSpeech,
                   })
                 }
-                className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
+                className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl px-3 py-1 transition ${
                   activeStudent.inclusiveSettings.slowSpeech
                     ? 'bg-sky-600 text-white'
                     : 'border border-sky-300 bg-white text-sky-900'
@@ -1444,7 +1504,7 @@ export function App() {
                     autoRead: !activeStudent.inclusiveSettings.autoRead,
                   })
                 }
-                className={`rounded-xl px-3 py-1.5 transition ${
+                className={`min-h-[34px] rounded-xl px-3 py-1 transition ${
                   activeStudent.inclusiveSettings.autoRead
                     ? 'bg-sky-600 text-white'
                     : 'border border-sky-300 bg-white text-sky-900'
@@ -1459,7 +1519,7 @@ export function App() {
                     highContrast: !activeStudent.inclusiveSettings.highContrast,
                   })
                 }
-                className={`rounded-xl px-3 py-1.5 transition ${
+                className={`min-h-[34px] rounded-xl px-3 py-1 transition ${
                   activeStudent.inclusiveSettings.highContrast
                     ? 'bg-sky-600 text-white'
                     : 'border border-sky-300 bg-white text-sky-900'
@@ -1482,7 +1542,7 @@ export function App() {
                         { slow: activeStudent.inclusiveSettings.slowSpeech }
                       );
                     }}
-                    className="max-w-52 rounded-xl border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-bold text-sky-950"
+                    className="min-h-[34px] max-w-52 rounded-xl border border-sky-300 bg-white px-2.5 py-1 text-xs font-bold text-sky-950"
                   >
                     <option value="">Voz Natural (Automática)</option>
                     {ptVoices.map((v) => (
@@ -1500,7 +1560,7 @@ export function App() {
                         { slow: activeStudent.inclusiveSettings.slowSpeech }
                       )
                     }
-                    className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
+                    className="min-h-[34px] rounded-xl bg-amber-500 px-3 py-1 text-xs font-extrabold text-white hover:bg-amber-600"
                   >
                     Testar Voz
                   </button>
@@ -1512,7 +1572,26 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+      <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
+        {/* Compact mobile student picker when multiple students exist */}
+        {user && cloudStudents.length > 1 && (
+          <div className="no-print flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 sm:hidden">
+            <span>👧 Estudante ativo:</span>
+            <select
+              value={activeStudent.id}
+              onChange={(e) => setSelectedStudentId(e.target.value)}
+              aria-label="Selecionar estudante no celular"
+              className="max-w-44 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-slate-900"
+            >
+              {cloudStudents.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Welcome Dual Login Strip for unauthenticated visitors */}
         {authReady && !user && (
           <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-200 bg-white px-4 py-3 shadow-2xs">
@@ -1525,14 +1604,14 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowLoginPortal(true)}
-                className="rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
+                className="min-h-[38px] rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-amber-600"
               >
                 🎒 Login Estudante / Pais
               </button>
               <button
                 type="button"
                 onClick={() => void handlePortalGoogleLogin('teacher')}
-                className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800"
+                className="min-h-[38px] rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-slate-800"
               >
                 👩‍🏫 Login Professor(a)
               </button>
@@ -1550,7 +1629,7 @@ export function App() {
                 await installPrompt.userChoice;
                 setInstallPrompt(null);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-1.5 font-extrabold text-white hover:bg-amber-600"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-1.5 font-extrabold text-white hover:bg-amber-600"
             >
               <Download className="h-3.5 w-3.5" />
               Instalar App
@@ -1560,7 +1639,7 @@ export function App() {
 
         {authNotice && (
           <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
-            <span>{authNotice.message}</span>
+            <span className="min-w-0 break-words">{authNotice.message}</span>
             <div className="flex items-center gap-2">
               {authNotice.showStandaloneLink ? (
                 <a
@@ -1597,13 +1676,18 @@ export function App() {
         {errorBanner && (
           <div
             role="alert"
-            className="no-print flex items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-900"
+            className="no-print flex items-start justify-between gap-3 overflow-hidden rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-900"
           >
-            <span>{errorBanner}</span>
+            <span className="min-w-0 break-words">
+              {formatFriendlyError(
+                errorBanner,
+                'Ocorreu um problema de comunicação. Atualize a página e tente novamente.'
+              )}
+            </span>
             <button
               type="button"
               onClick={() => setErrorBanner(null)}
-              className="rounded-lg px-2 py-1 hover:bg-rose-100"
+              className="shrink-0 rounded-lg px-2 py-1 hover:bg-rose-100"
             >
               Fechar
             </button>
@@ -1652,6 +1736,10 @@ export function App() {
                 student={activeStudent}
                 voiceClips={voiceClips}
                 selectedBimester={selectedBimester}
+                letterStyle={letterStyle}
+                showReadingGuides={showReadingGuides}
+                onChangeLetterStyle={handleChangeLetterStyle}
+                onToggleReadingGuides={handleToggleReadingGuides}
                 onSelectBimester={setSelectedBimester}
                 onStartMission={(territory) => {
                   setActiveTerritory(territory);
@@ -1667,6 +1755,8 @@ export function App() {
               <PhonicsBoard
                 student={activeStudent}
                 voiceClips={voiceClips}
+                letterStyle={letterStyle}
+                onChangeLetterStyle={handleChangeLetterStyle}
                 onPracticeTerritory={(territory, bimester) => {
                   setSelectedBimester(bimester);
                   setActiveTerritory(territory);
@@ -1682,6 +1772,10 @@ export function App() {
                 student={activeStudent}
                 recentLogs={effectiveLogs.filter((l) => l.studentId === activeStudent.id)}
                 voiceClips={voiceClips}
+                letterStyle={letterStyle}
+                showReadingGuides={showReadingGuides}
+                onChangeLetterStyle={handleChangeLetterStyle}
+                onToggleReadingGuides={handleToggleReadingGuides}
                 onCompleteMission={handleCompleteMission}
                 onExit={() => setView('mapa')}
               />
@@ -1695,6 +1789,10 @@ export function App() {
                 allEntries={effectiveReading}
                 fluencyRecords={effectiveFluency}
                 voiceClips={voiceClips}
+                letterStyle={letterStyle}
+                showReadingGuides={showReadingGuides}
+                onChangeLetterStyle={handleChangeLetterStyle}
+                onToggleReadingGuides={handleToggleReadingGuides}
                 onToggleWord={handleToggleReadingWord}
                 onSaveFluencyRecording={handleSaveFluencyRecording}
               />
@@ -1778,13 +1876,17 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile & Tablet Bottom Navigation with safe-area padding and large touch targets */}
       <nav
-        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-amber-200 bg-white/95 px-2 py-1.5 shadow-lg backdrop-blur-md lg:hidden"
+        className={`no-print safe-bottom-nav fixed inset-x-0 bottom-0 z-30 border-t px-2 pt-1.5 shadow-lg backdrop-blur-md lg:hidden ${
+          isAdultPanelView
+            ? 'border-slate-200 bg-white/95'
+            : 'border-amber-200 bg-[#FFFBF2]/95'
+        }`}
         aria-label="Navegação móvel"
       >
         <div
-          className={`grid gap-1 ${
+          className={`mx-auto grid max-w-2xl gap-1 ${
             activeNavItems.length === 3 ? 'grid-cols-3' : 'grid-cols-5'
           }`}
         >
@@ -1801,16 +1903,18 @@ export function App() {
                   }
                   setView(item.id);
                 }}
-                className={`flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-extrabold ${
+                className={`flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
                   active
                     ? isTeacherAccount && areaMode === 'educador'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-amber-100 text-amber-900'
-                    : 'text-slate-500'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : item.id === 'familia'
+                        ? 'bg-slate-800 text-white shadow-xs'
+                        : 'bg-amber-500 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-amber-100/60'
                 }`}
               >
-                <Icon className="mb-0.5 h-4 w-4" />
-                <span>{item.label}</span>
+                <Icon className="mb-0.5 h-5 w-5" />
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}

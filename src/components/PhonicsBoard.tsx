@@ -1,18 +1,28 @@
 import { useState } from 'react';
 import { AudioLines, CheckCircle2, Play, Sparkles, Volume2 } from 'lucide-react';
 import { COURSE_PLAN_1ANO, PHONEME_CARDS } from '../data/curriculum';
-import { speakAsTeacher } from '../lib/speech';
+import {
+  formatLiteracyText,
+  getLetterStyleClass,
+  type LetterStyle,
+} from '../lib/literacyFormat';
+import { playFriendlyClick, speakAsTeacher } from '../lib/speech';
 import type { BimesterNumber, StudentProfile, TerritoryId, VoiceClip } from '../types/alfamundo';
+import { LetterStyleBar } from './LetterStyleBar';
 
 interface PhonicsBoardProps {
   student: StudentProfile;
   voiceClips: Record<string, VoiceClip>;
+  letterStyle: LetterStyle;
+  onChangeLetterStyle: (style: LetterStyle) => void;
   onPracticeTerritory: (territory: TerritoryId, bimester: BimesterNumber) => void;
 }
 
 export function PhonicsBoard({
   student,
   voiceClips,
+  letterStyle,
+  onChangeLetterStyle,
   onPracticeTerritory,
 }: PhonicsBoardProps) {
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber>(1);
@@ -20,6 +30,7 @@ export function PhonicsBoard({
 
   const plan = COURSE_PLAN_1ANO.find((p) => p.bimester === selectedBimester) || COURSE_PLAN_1ANO[0];
   const cards = PHONEME_CARDS.filter((c) => c.block === selectedBimester);
+  const letterClass = getLetterStyleClass(letterStyle);
 
   const recommendedTerritory: TerritoryId =
     selectedBimester === 1
@@ -31,59 +42,70 @@ export function PhonicsBoard({
           : 'castelo';
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-3xl border-2 border-teal-200 bg-gradient-to-br from-teal-50 via-white to-amber-50 p-6 shadow-sm">
+    <div className="space-y-5 sm:space-y-6">
+      <section className="rounded-[2rem] border-2 border-teal-300 bg-gradient-to-br from-teal-50 via-white to-amber-50 p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-3 py-1 text-xs font-extrabold text-teal-900">
               <AudioLines className="h-3.5 w-3.5" />
-              Método Fônico Sistemático • Plano de Curso 1º Ano
+              Método Fônico • 1º Ano (BNCC)
             </span>
-            <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
-              Quadro dos Sons das Letras
+            <h2 className={`text-2xl font-bold text-slate-900 sm:text-3xl ${letterClass}`}>
+              {formatLiteracyText('Quadro dos Sons das Letras', letterStyle)}
             </h2>
-            <p className="max-w-2xl text-sm font-semibold text-slate-600">
-              No Método Fônico, ensinamos primeiro o <strong>som real (fonema)</strong> de cada
-              letra — não apenas o nome dela — na ordem pedagógica do 1º ano. Toque em qualquer
-              cartão para ouvir e praticar a boquinha!
+            <p className="max-w-2xl text-sm font-bold text-slate-600">
+              Toque em qualquer cartão para ouvir o <strong>som da letra</strong> e fazer a boquinha
+              junto!
             </p>
           </div>
           <button
             type="button"
-            onClick={() => onPracticeTerritory(recommendedTerritory, selectedBimester)}
-            className="inline-flex items-center gap-2 self-start rounded-2xl bg-teal-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-teal-700"
+            onClick={() => {
+              playFriendlyClick();
+              onPracticeTerritory(recommendedTerritory, selectedBimester);
+            }}
+            className="btn-playful inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-teal-700 sm:w-auto"
           >
-            <Play className="h-4 w-4 fill-white" />
-            Praticar Missão do {selectedBimester}º Bimestre
+            <Play className="h-5 w-5 fill-white" />
+            <span>Jogar Missão do {selectedBimester}º Bimestre</span>
           </button>
         </div>
 
-        {/* Bimester Tabs */}
-        <div className="mt-5 grid gap-2 sm:grid-cols-4">
+        {/* Responsive Bimester Tabs: 2 cols on mobile, 4 cols on tablet/desktop */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-4">
           {COURSE_PLAN_1ANO.map((b) => {
             const active = b.bimester === selectedBimester;
             return (
               <button
                 key={b.bimester}
                 type="button"
-                onClick={() => setSelectedBimester(b.bimester)}
-                className={`rounded-2xl border-2 px-4 py-3 text-left transition ${
+                onClick={() => {
+                  playFriendlyClick();
+                  setSelectedBimester(b.bimester);
+                }}
+                className={`min-h-[60px] rounded-2xl border-2 px-3.5 py-2.5 text-left transition active:scale-95 ${
                   active
-                    ? 'border-teal-500 bg-teal-600 text-white shadow-sm'
+                    ? 'border-teal-600 bg-teal-600 text-white shadow-sm'
                     : 'border-teal-100 bg-white text-slate-800 hover:border-teal-300'
                 }`}
               >
-                <p className={`text-[11px] font-extrabold uppercase ${active ? 'text-teal-100' : 'text-teal-700'}`}>
+                <p
+                  className={`text-[10px] font-extrabold uppercase sm:text-[11px] ${
+                    active ? 'text-teal-100' : 'text-teal-700'
+                  }`}
+                >
                   {b.label} • {b.cncaCycle}
                 </p>
-                <p className="mt-0.5 font-display text-sm font-bold leading-snug">{b.title}</p>
+                <p className="mt-0.5 font-display text-xs font-bold leading-snug sm:text-sm">
+                  {b.title}
+                </p>
               </button>
             );
           })}
         </div>
 
-        {/* Bimester Pedagogical Metadata Banner */}
-        <div className="mt-4 rounded-2xl border border-teal-200/80 bg-white/90 p-4 text-xs">
+        {/* Pedagogical Summary Strip */}
+        <div className="mt-4 rounded-2xl border border-teal-200/80 bg-white/95 p-3.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-amber-100 px-2.5 py-1 font-extrabold text-amber-950">
               BNCC: {plan.bnccCodes.join(', ')}
@@ -93,14 +115,16 @@ export function PhonicsBoard({
             </span>
           </div>
           <p className="mt-2 font-bold text-slate-700">
-            Sequência fônica: <span className="font-semibold text-slate-600">{plan.phonicSequence}</span>
+            Sequência fônica:{' '}
+            <span className="font-semibold text-slate-600">{plan.phonicSequence}</span>
           </p>
-          <p className="mt-1 font-semibold text-slate-600">{plan.goal}</p>
         </div>
       </section>
 
-      {/* Phoneme Cards Grid */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <LetterStyleBar letterStyle={letterStyle} onChangeLetterStyle={onChangeLetterStyle} compact />
+
+      {/* Phoneme Cards Grid: 1 col phone, 2 cols tablet, 3 cols desktop */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((card) => {
           const hasTeacherVoice = Boolean(voiceClips[card.promptKey]);
           const isActive = activeCardId === card.id;
@@ -109,29 +133,36 @@ export function PhonicsBoard({
             <div
               key={card.id}
               className={`flex flex-col justify-between rounded-3xl border-2 bg-white p-5 shadow-xs transition ${
-                isActive ? 'border-teal-500 ring-2 ring-teal-200' : 'border-slate-200 hover:border-teal-300'
+                isActive
+                  ? 'border-teal-500 bg-teal-50/40 ring-4 ring-teal-200'
+                  : 'border-slate-200 hover:border-teal-300'
               }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-16 min-w-16 items-center justify-center rounded-2xl bg-teal-50 px-3 font-display text-3xl font-bold text-teal-900 shadow-inner">
-                      {card.grapheme}
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      className={`flex h-16 min-w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-100 to-sky-100 px-3 text-3xl font-bold text-teal-950 shadow-inner ${letterClass}`}
+                    >
+                      {formatLiteracyText(card.grapheme, letterStyle)}
                     </div>
                     <div>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold text-slate-700">
-                        Fonema {card.phonemeNotation}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
+                        Som {card.phonemeNotation}
                       </span>
-                      <p className="mt-1 font-display text-lg font-bold text-slate-900">
-                        {card.emoji} {card.exampleWord}
+                      <p className={`mt-1 text-xl font-bold text-slate-900 ${letterClass}`}>
+                        <span aria-hidden="true">{card.emoji}</span>{' '}
+                        {formatLiteracyText(card.exampleWord, letterStyle)}
                       </p>
-                      <p className="text-xs font-extrabold text-sky-700">{card.exampleSyllables}</p>
+                      <p className={`text-xs font-extrabold text-sky-700 ${letterClass}`}>
+                        {formatLiteracyText(card.exampleSyllables, letterStyle)}
+                      </p>
                     </div>
                   </div>
                   {hasTeacherVoice && (
                     <span
                       title="Áudio gravado pela Professora"
-                      className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800"
                     >
                       <CheckCircle2 className="h-3 w-3" />
                       Voz Profª
@@ -139,15 +170,15 @@ export function PhonicsBoard({
                   )}
                 </div>
 
-                <div className="mt-4 space-y-2 rounded-2xl bg-amber-50/70 p-3.5 text-xs">
+                <div className="mt-4 space-y-2 rounded-2xl bg-amber-50/80 p-3.5 text-xs">
                   <p className="font-extrabold text-amber-950">{card.soundCue}</p>
                   <p className="font-semibold text-slate-700">
-                    👄 <strong>Como fazer a boquinha:</strong> {card.articulationTip}
+                    👄 <strong>Boquinha:</strong> {card.articulationTip}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4">
                 <button
                   type="button"
                   onClick={() => {
@@ -159,10 +190,10 @@ export function PhonicsBoard({
                       onEnd: () => setActiveCardId(null),
                     });
                   }}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-teal-700 active:scale-95"
+                  className="btn-playful flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-extrabold text-white hover:bg-teal-700"
                 >
-                  <Volume2 className="h-4 w-4" />
-                  Ouvir Som do Fonema
+                  <Volume2 className="h-5 w-5" />
+                  <span>Ouvir Som</span>
                 </button>
               </div>
             </div>
@@ -173,9 +204,10 @@ export function PhonicsBoard({
       <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-semibold text-amber-950">
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p>
-          <strong>Dica para a Professora Kátia:</strong> no <strong>Painel da Professora → Estúdio de Voz</strong>,
-          você pode gravar o som puro de cada fonema (como <em>"ssss"</em>, <em>"ffff"</em>, <em>"vvvv"</em>) com a
-          sua própria voz — isso deixa a consciência fonêmica ainda mais precisa do que a voz sintetizada!
+          <strong>Dica para a Professora:</strong> no{' '}
+          <strong>Painel do Educador → Voz & Plano 1º Ano</strong>, você pode gravar o som puro de
+          cada fonema com a sua própria voz — e quando ainda não houver gravação, o AlfaMundo usa
+          automaticamente a voz natural em português.
         </p>
       </div>
     </div>

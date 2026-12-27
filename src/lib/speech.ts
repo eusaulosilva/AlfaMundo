@@ -6,6 +6,23 @@ let speechQueueTimers: number[] = [];
 let speechSessionId = 0;
 
 const VOICE_PREF_KEY = 'alfamundo_preferred_voice_uri';
+const MAX_CLIENT_AUDIO_CACHE = 80;
+
+// Bounded client-side LRU cache of synthesized neural TTS Blob URLs (eliminates repeated requests & latency)
+const clientTtsCache = new Map<string, string>();
+
+export interface NeuralTtsStatus {
+  checked: boolean;
+  neuralAvailable: boolean;
+  provider: string;
+}
+
+let neuralTtsStatus: NeuralTtsStatus = {
+  checked: false,
+  neuralAvailable: false,
+  provider: 'browser_fallback',
+};
+let neuralStatusPromise: Promise<NeuralTtsStatus> | null = null;
 
 // Natural accented pronunciation for isolated Brazilian Portuguese syllables
 // Prevents TTS engines from spelling acronyms (e.g. "SA" -> "S.A.") or reading state codes ("PA" -> "Pará", "MA" -> "Maranhão", "BA" -> "Bahia")
@@ -20,6 +37,8 @@ const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   AU: 'au',
   EU: 'eu',
   UI: 'ui',
+  EI: 'ei',
+  OU: 'ou',
   SA: 'sá',
   SE: 'sé',
   SI: 'si',
@@ -41,6 +60,8 @@ const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   BO: 'bó',
   BU: 'bu',
   CA: 'cá',
+  CE: 'cé',
+  CI: 'ci',
   CO: 'có',
   CU: 'cu',
   LA: 'lá',
@@ -69,6 +90,8 @@ const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   VO: 'vó',
   VU: 'vu',
   GA: 'gá',
+  GE: 'gê',
+  GI: 'gi',
   GO: 'gó',
   GU: 'gu',
   NA: 'ná',
@@ -100,10 +123,12 @@ const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   LHE: 'lhê',
   LHI: 'lhi',
   LHO: 'lhô',
+  LHU: 'lhu',
   NHA: 'nhá',
   NHE: 'nhê',
   NHI: 'nhi',
   NHO: 'nhô',
+  NHU: 'nhu',
   PRA: 'prá',
   PRE: 'pré',
   PRI: 'pri',
@@ -128,9 +153,9 @@ function scoreVoiceQuality(voice: SpeechSynthesisVoice): number {
   else return -1000;
 
   // Strongly prefer neural / natural / enhanced / cloud voices
-  if (/natural|neural|online/i.test(name)) score += 90;
+  if (/natural|neural|online|chirp/i.test(name)) score += 95;
   if (/premium|enhanced|aprimorad/i.test(name)) score += 75;
-  if (/google.*portugu/i.test(name) || /pt-br-x-/i.test(name)) score += 70;
+  if (/google.*portugu/i.test(name) || /pt-br-x-/i.test(name)) score += 75;
 
   // Warm female Brazilian voices ideal for "Professora Virtual"
   if (/francisca|thalita|giovanna|leila|brenda|elza|manuela|yara/i.test(name)) score += 55;
@@ -141,7 +166,7 @@ function scoreVoiceQuality(voice: SpeechSynthesisVoice): number {
   if (!voice.localService) score += 20;
 
   // Heavily penalize robotic legacy engines
-  if (/espeak|festival|eloquence|compact|mbrola|speech-dispatcher/i.test(name)) score -= 120;
+  if (/espeak|festival|eloquence|compact|mbrola|speech-dispatcher/i.test(name)) score -= 140;
 
   return score;
 }
@@ -160,6 +185,64 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.addEventListener?.('voiceschanged', () => {
     refreshVoices();
   });
+}
+
+export function getNeuralTtsStatus(): NeuralTtsStatus {
+  return neuralTtsStatus;
+}
+
+export async function checkNeuralTtsStatus(): Promise<NeuralTtsStatus> {
+  if (neuralTtsStatus.checked) return neuralTtsStatus;
+  if (neuralStatusPromise) return neuralStatusPromise;
+
+  neuralStatusPromise = (async () => {
+    try {
+      const res = await fetch('/api/tts/status', { method: 'GET' });
+      if (res.ok) {
+        const data = (await res.json()) as { neuralAvailable?: boolean; provider?: string };
+        neuralTtsStatus = {
+          checked: true,
+          neuralAvailable: Boolean(data.neuralAvailable),
+          provider: typeof data.provider === 'string' ? data.provider : 'browser_fallback',
+        };
+        return neuralTtsStatus;
+      }
+    } catch {
+      // Network/offline fallback to browser Web Speech API
+    }
+    neuralTtsStatus = {
+      checked: true,
+      neuralAvailable: false,
+      provider: 'browser_fallback',
+    };
+    return neuralTtsStatus;
+  })();
+
+  return neuralStatusPromise;
+}
+
+function getClientCachedAudio(key: string): string | null {
+  const url = clientTtsCache.get(key);
+  if (!url) return null;
+  clientTtsCache.delete(key);
+  clientTtsCache.set(key, url);
+  return url;
+}
+
+function setClientCachedAudio(key: string, objectUrl: string): void {
+  if (clientTtsCache.has(key)) {
+    const prev = clientTtsCache.get(key);
+    if (prev && prev !== objectUrl) URL.revokeObjectURL(prev);
+    clientTtsCache.delete(key);
+  }
+  while (clientTtsCache.size >= MAX_CLIENT_AUDIO_CACHE) {
+    const oldestKey = clientTtsCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldestUrl = clientTtsCache.get(oldestKey);
+    if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+    clientTtsCache.delete(oldestKey);
+  }
+  clientTtsCache.set(key, objectUrl);
 }
 
 export interface PortugueseVoiceOption {
@@ -295,6 +378,105 @@ export function stopSpeaking(): void {
   }
 }
 
+function playAudioUrl(
+  url: string,
+  sessionId: number,
+  playbackRate: number,
+  onEnd: (() => void) | undefined,
+  onFailure: () => void
+): void {
+  try {
+    const audio = new Audio(url);
+    audio.playbackRate = playbackRate;
+    currentAudio = audio;
+    audio.onended = () => {
+      if (speechSessionId !== sessionId) return;
+      currentAudio = null;
+      onEnd?.();
+    };
+    audio.onerror = () => {
+      if (speechSessionId !== sessionId) return;
+      currentAudio = null;
+      onFailure();
+    };
+    void audio.play().catch(() => {
+      if (speechSessionId !== sessionId) return;
+      currentAudio = null;
+      onFailure();
+    });
+  } catch {
+    onFailure();
+  }
+}
+
+async function speakViaNeuralOrFallback(
+  rawText: string,
+  sessionId: number,
+  slow?: boolean,
+  onEnd?: () => void
+): Promise<void> {
+  const normalized = normalizeForNaturalSpeech(rawText);
+  if (!normalized) {
+    onEnd?.();
+    return;
+  }
+
+  // If the user explicitly picked a specific local browser voice, honor it directly
+  if (getSelectedVoiceURI()) {
+    speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+    return;
+  }
+
+  const status = await checkNeuralTtsStatus();
+  if (speechSessionId !== sessionId) return;
+
+  if (!status.neuralAvailable) {
+    speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+    return;
+  }
+
+  const cacheKey = `${slow ? 'slow' : 'normal'}:${normalized}`;
+  const cachedUrl = getClientCachedAudio(cacheKey);
+  if (cachedUrl) {
+    playAudioUrl(cachedUrl, sessionId, 1, onEnd, () => {
+      speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+    });
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: normalized, slow: Boolean(slow) }),
+    });
+    if (speechSessionId !== sessionId) return;
+
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.startsWith('audio/')) {
+      const blob = await res.blob();
+      if (speechSessionId !== sessionId) return;
+      const objectUrl = URL.createObjectURL(blob);
+      setClientCachedAudio(cacheKey, objectUrl);
+      playAudioUrl(objectUrl, sessionId, 1, onEnd, () => {
+        speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+      });
+      return;
+    }
+  } catch {
+    // Fall through smoothly to natural browser speech
+  }
+
+  if (speechSessionId !== sessionId) return;
+  speakFluidBrowserTts(normalized, sessionId, slow, onEnd);
+}
+
+/**
+ * Reprodução centralizada de áudio pedagógico (Etapa 2):
+ * 1) Áudio gravado pela professora (se existir para promptKey);
+ * 2) Voz neural natural pt-BR via /api/tts com cache (Google Neural2/Chirp, OpenAI ou ElevenLabs);
+ * 3) Fallback inteligente com a voz pt-BR mais natural disponível no navegador (rate ~0.92).
+ */
 export function speakAsTeacher(
   text: string,
   options?: {
@@ -308,39 +490,28 @@ export function speakAsTeacher(
   stopSpeaking();
   const activeSession = speechSessionId;
 
+  // Priority 1: Teacher's own recorded audio
   const clip =
     options?.promptKey && options.voiceClips ? options.voiceClips[options.promptKey] : undefined;
   if (clip?.audioDataUrl) {
-    try {
-      const audio = new Audio(clip.audioDataUrl);
-      audio.playbackRate = options?.slow ? 0.88 : 1;
-      currentAudio = audio;
-      audio.onended = () => {
-        if (speechSessionId !== activeSession) return;
-        currentAudio = null;
-        options?.onEnd?.();
-      };
-      audio.onerror = () => {
-        if (speechSessionId !== activeSession) return;
-        currentAudio = null;
-        speakFluidTts(text, activeSession, options?.slow, options?.onEnd);
-      };
-      void audio.play().catch(() => {
-        if (speechSessionId !== activeSession) return;
-        currentAudio = null;
-        speakFluidTts(text, activeSession, options?.slow, options?.onEnd);
-      });
-      return;
-    } catch {
-      // Fallback to browser TTS
-    }
+    playAudioUrl(
+      clip.audioDataUrl,
+      activeSession,
+      options?.slow ? 0.88 : 1,
+      options?.onEnd,
+      () => {
+        void speakViaNeuralOrFallback(text, activeSession, options?.slow, options?.onEnd);
+      }
+    );
+    return;
   }
 
-  speakFluidTts(text, activeSession, options?.slow, options?.onEnd);
+  // Priority 2 & 3: Neural API TTS with cache -> Smart browser pt-BR fallback
+  void speakViaNeuralOrFallback(text, activeSession, options?.slow, options?.onEnd);
 }
 
-function speakFluidTts(
-  rawText: string,
+function speakFluidBrowserTts(
+  normalizedText: string,
   sessionId: number,
   slow?: boolean,
   onEnd?: () => void
@@ -350,13 +521,12 @@ function speakFluidTts(
     return;
   }
 
-  const normalized = normalizeForNaturalSpeech(rawText);
-  if (!normalized) {
+  if (!normalizedText) {
     onEnd?.();
     return;
   }
 
-  const sentences = splitIntoNaturalSentences(normalized);
+  const sentences = splitIntoNaturalSentences(normalizedText);
   const voice = pickBestPortugueseVoice();
 
   const speakSentenceAt = (idx: number) => {
@@ -369,16 +539,16 @@ function speakFluidTts(
     try {
       const utterance = new SpeechSynthesisUtterance(sentences[idx]);
       utterance.lang = voice?.lang || 'pt-BR';
-      // Natural pitch (1.0) avoids metallic/synthetic artifacts
-      utterance.pitch = 1.0;
+      // Child-friendly clear rhythm (rate ~0.92 normal, ~0.78 slow) & natural warm pitch
+      utterance.pitch = 1.02;
       utterance.volume = 1.0;
-      utterance.rate = slow ? 0.84 : 0.97;
+      utterance.rate = slow ? 0.78 : 0.92;
       if (voice) utterance.voice = voice;
 
       utterance.onend = () => {
         if (speechSessionId !== sessionId) return;
         if (idx + 1 < sentences.length) {
-          const timerId = window.setTimeout(() => speakSentenceAt(idx + 1), 170);
+          const timerId = window.setTimeout(() => speakSentenceAt(idx + 1), 160);
           speechQueueTimers.push(timerId);
         } else {
           onEnd?.();
@@ -401,6 +571,36 @@ function speakFluidTts(
   speechQueueTimers.push(startTimer);
 }
 
+export function playFriendlyClick(): void {
+  if (typeof window === 'undefined') return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.06);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.06, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 200);
+  } catch {
+    // Ignore audio restrictions
+  }
+}
+
 export function playGentleSound(kind: 'success' | 'try_again' | 'celebrate'): void {
   if (typeof window === 'undefined') return;
   const AudioCtx =
@@ -413,7 +613,7 @@ export function playGentleSound(kind: 'success' | 'try_again' | 'celebrate'): vo
     const now = ctx.currentTime;
     const notes =
       kind === 'celebrate'
-        ? [523.25, 659.25, 783.99, 1046.5]
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
         : kind === 'success'
           ? [523.25, 659.25, 783.99]
           : [349.23, 329.63];
@@ -422,19 +622,19 @@ export function playGentleSound(kind: 'success' | 'try_again' | 'celebrate'): vo
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + index * 0.1);
-      gain.gain.setValueAtTime(0.0001, now + index * 0.1);
-      gain.gain.exponentialRampToValueAtTime(0.1, now + index * 0.1 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.1 + 0.24);
+      osc.frequency.setValueAtTime(freq, now + index * 0.095);
+      gain.gain.setValueAtTime(0.0001, now + index * 0.095);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + index * 0.095 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.095 + 0.24);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + index * 0.1);
-      osc.stop(now + index * 0.1 + 0.26);
+      osc.start(now + index * 0.095);
+      osc.stop(now + index * 0.095 + 0.26);
     });
 
     window.setTimeout(() => {
       void ctx.close().catch(() => undefined);
-    }, 900);
+    }, 1000);
   } catch {
     // Ignore audio context restrictions
   }

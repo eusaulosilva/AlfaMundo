@@ -2,8 +2,16 @@
 
 @layer base {
   :root {
-    --font-display: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
-    --font-body: 'Nunito', ui-rounded, system-ui, sans-serif;
+    --font-display: 'Fredoka', 'Quicksand', 'Nunito', ui-rounded, system-ui, sans-serif;
+    --font-body: 'Nunito', 'Quicksand', ui-rounded, system-ui, sans-serif;
+    --font-literacy-print: 'Quicksand', 'Nunito', ui-rounded, system-ui, sans-serif;
+    --font-literacy-cursive: 'Playwrite BR', 'Kalam', cursive;
+  }
+
+  html,
+  body {
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -12,9 +20,38 @@
     color: #1e293b;
   }
 
-  h1, h2, h3, .font-display {
+  h1,
+  h2,
+  h3,
+  .font-display {
     font-family: var(--font-display);
   }
+}
+
+/* BNCC EF01LP11 & EF01LP12 — Tipografia para Alfabetização do 1º Ano */
+.font-literacy-bastao {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  word-spacing: 0.34em;
+  line-height: 1.45;
+}
+
+.font-literacy-imprensa {
+  font-family: var(--font-literacy-print);
+  text-transform: none;
+  letter-spacing: 0.025em;
+  word-spacing: 0.28em;
+  line-height: 1.5;
+}
+
+.font-literacy-cursiva {
+  font-family: var(--font-literacy-cursive);
+  text-transform: none;
+  letter-spacing: 0.03em;
+  word-spacing: 0.42em;
+  line-height: 1.75;
+  font-weight: 400;
 }
 
 .inclusive-uppercase {
@@ -38,8 +75,30 @@
   background-size: 24px 24px;
 }
 
+/* Playful tactile button shadow for 6-7 year olds (touch & mouse friendly) */
+.btn-playful {
+  min-height: 48px;
+  box-shadow: 0 4px 0 rgba(15, 23, 42, 0.14);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+.btn-playful:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.btn-playful:active:not(:disabled) {
+  transform: translateY(2px) scale(0.98);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+}
+
+/* Safe area helper for iOS/Android bottom navigation bar */
+.safe-bottom-nav {
+  padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
+}
+
 @keyframes floatSlow {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0px);
   }
   50% {
@@ -48,7 +107,7 @@
 }
 
 .animate-float-slow {
-  animation: floatSlow 3.5s ease-in-out infinite;
+  animation: floatSlow 3.4s ease-in-out infinite;
 }
 
 @keyframes popIn {
@@ -64,6 +123,55 @@
 
 .animate-pop-in {
   animation: popIn 0.28s ease-out forwards;
+}
+
+@keyframes starBounce {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  40% {
+    transform: scale(1.22) rotate(-6deg);
+  }
+  70% {
+    transform: scale(1.1) rotate(5deg);
+  }
+}
+
+.animate-star-bounce {
+  animation: starBounce 0.55s ease-out;
+}
+
+@keyframes slideGuideArrow {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+
+.animate-guide-arrow {
+  animation: slideGuideArrow 1.5s ease-in-out infinite;
+}
+
+@keyframes confettiFall {
+  0% {
+    opacity: 1;
+    transform: translateY(-16px) rotate(0deg) scale(0.9);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(260px) rotate(540deg) scale(1.05);
+  }
+}
+
+.animate-confetti-piece {
+  animation: confettiFall 1.8s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
 }
 
 /* Clean A4 printing for Atividades Impressas */
