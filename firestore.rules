@@ -365,8 +365,7 @@ service cloud.firestore {
     }
 
     function isClassroomActivityReleased(studentId, targetOwnerId, targetParentUid, activityKey) {
-      return (targetOwnerId == request.auth.uid && targetParentUid == '' && isAuthorizedTeacher())
-        || (targetOwnerId == request.auth.uid && targetParentUid == request.auth.uid)
+      return targetOwnerId == request.auth.uid
         || (
           targetParentUid == ''
           && exists(/databases/$(database)/documents/bimesterReleases/$(targetOwnerId))
@@ -398,8 +397,7 @@ service cloud.firestore {
     }
 
     function isAnyClassroomNotebookReleased(studentId, targetOwnerId, targetParentUid) {
-      return (targetOwnerId == request.auth.uid && targetParentUid == '' && isAuthorizedTeacher())
-        || (targetOwnerId == request.auth.uid && targetParentUid == request.auth.uid)
+      return targetOwnerId == request.auth.uid
         || (
           targetParentUid == ''
           && exists(/databases/$(database)/documents/bimesterReleases/$(targetOwnerId))
@@ -1398,10 +1396,15 @@ service cloud.firestore {
             && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
             && isFieldUnchangedOrLegacyInit('turno', '')
             && isValidStudent(request.resource.data)
-            && isLinkedFamilyStudentProgressReleased(resource.data, request.resource.data)
+            && (
+              resource.data.ownerId == request.auth.uid
+              || isLinkedFamilyStudentProgressReleased(resource.data, request.resource.data)
+            )
           )
         );
-      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
+      allow delete: if isParentHomeOwner()
+        || (isDocOwner() && isLinkedFamilyDoc())
+        || isAuthorizedTeacherOwner();
     }
 
     match /attemptLogs/{logId} {
@@ -1432,7 +1435,9 @@ service cloud.firestore {
         && isFieldUnchangedOrLegacyInit('parentUid', '')
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidAttemptLog(request.resource.data);
-      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
+      allow delete: if isParentHomeOwner()
+        || (isDocOwner() && isLinkedFamilyDoc())
+        || isAuthorizedTeacherOwner();
     }
 
     match /readingEntries/{entryId} {
@@ -1473,7 +1478,9 @@ service cloud.firestore {
           resource.data.ownerId,
           request.resource.data.parentUid
         );
-      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
+      allow delete: if isParentHomeOwner()
+        || (isDocOwner() && isLinkedFamilyDoc())
+        || isAuthorizedTeacherOwner();
     }
 
     match /voiceClips/{clipId} {
@@ -1546,6 +1553,7 @@ service cloud.firestore {
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.get('familyEmail', ''))
         && isValidFluencyRecord(request.resource.data);
       allow delete: if isParentHomeOwner()
+        || (isDocOwner() && isLinkedFamilyDoc())
         || isAuthorizedTeacherOwner()
         || (
           isLinkedFamilyDoc()
@@ -1582,7 +1590,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyEmail'])
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidFluencyTimedTest(request.resource.data);
-      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
+      allow delete: if isParentHomeOwner()
+        || (isDocOwner() && isLinkedFamilyDoc())
+        || isAuthorizedTeacherOwner();
     }
 
     match /diagnosticSessions/{sessionId} {
@@ -1629,7 +1639,9 @@ service cloud.firestore {
         ])
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidDiagnosticSession(request.resource.data);
-      allow delete: if isParentHomeOwner() || isAuthorizedTeacherOwner();
+      allow delete: if isParentHomeOwner()
+        || (isDocOwner() && isLinkedFamilyDoc())
+        || isAuthorizedTeacherOwner();
     }
 
     match /pedagogicalPlans/{planId} {

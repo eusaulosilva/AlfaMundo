@@ -260,6 +260,12 @@ export async function ensureUserAccountProfile(input: {
       if (needsEmailBackfill) {
         patch.email = verifiedNormalizedEmail;
       }
+      if (!('linkedStudentId' in rawExisting)) {
+        patch.linkedStudentId = existing.linkedStudentId;
+      }
+      if (!('linkedTeacherId' in rawExisting)) {
+        patch.linkedTeacherId = existing.linkedTeacherId;
+      }
       if (needsLegacyBackfill) {
         patch.trialStartedAt = serverTimestamp();
         patch.trialEndsAt = trialEndTs;
@@ -282,7 +288,32 @@ export async function ensureUserAccountProfile(input: {
           teacherDenied,
         };
       } catch {
-        // Non-blocking fallback for legacy documents
+        // Retry once clearing any stale linkedStudentId/linkedTeacherId that might fail isValidLinkedTeacherBinding
+        if ((needsLegacyBackfill || needsEmailBackfill) && (existing.linkedStudentId || existing.linkedTeacherId)) {
+          try {
+            await updateDoc(ref, {
+              ...patch,
+              linkedStudentId: '',
+              linkedTeacherId: '',
+            });
+            return {
+              profile: {
+                ...existing,
+                email: needsEmailBackfill ? verifiedNormalizedEmail : existing.email,
+                linkedStudentId: '',
+                linkedTeacherId: '',
+                trialStartedAt: needsLegacyBackfill ? now : existing.trialStartedAt,
+                trialEndsAt: needsLegacyBackfill ? trialEndTs.toDate().toISOString() : existing.trialEndsAt,
+                subscriptionStatus: needsLegacyBackfill ? backfillStatus : existing.subscriptionStatus,
+                subscriptionPlan: needsLegacyBackfill ? backfillPlan : existing.subscriptionPlan,
+                updatedAt: now,
+              },
+              teacherDenied,
+            };
+          } catch {
+            // Non-blocking fallback for legacy documents
+          }
+        }
       }
     }
 

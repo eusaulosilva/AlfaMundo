@@ -610,8 +610,8 @@ export function App() {
     setPedagogicalPlans([]);
     setPlanAttachments([]);
 
-    // Verified parent linked to a teacher merges parentUid (home records, including pre-verification) + familyEmail (school-linked records)
-    if (user.emailVerified && userEmail && linkedTeacherIdForScope) {
+    // Verified parent merges parentUid (home records) + familyEmail (school-linked and legacy pre-Etapa-1 home records)
+    if (user.emailVerified && userEmail) {
       let logsByParent: AttemptLog[] = [];
       let logsByEmail: AttemptLog[] = [];
       const emitLogs = () => {
