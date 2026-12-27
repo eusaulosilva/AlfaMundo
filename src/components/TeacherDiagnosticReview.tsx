@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardCheck,
+  Pencil,
   Play,
   Send,
   Sparkles,
@@ -78,6 +79,8 @@ export function TeacherDiagnosticReview({
   const [drafts, setDrafts] = useState<
     Record<string, { hypothesis: DiagnosticHypothesis; notes: string; syncPhase: boolean }>
   >({});
+  const [editingIds, setEditingIds] = useState<Record<string, boolean>>({});
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -414,104 +417,198 @@ export function TeacherDiagnosticReview({
                       </div>
 
                       {/* Teacher Manual Phase Validation & Notes */}
-                      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
-                        <label className="block space-y-1">
-                          <span className="text-[11px] font-extrabold text-slate-700">
-                            Validar ou ajustar fase da escrita:
-                          </span>
-                          <select
-                            value={draft.hypothesis}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [sess.id]: {
-                                  ...draft,
-                                  hypothesis: e.target.value as DiagnosticHypothesis,
-                                },
-                              }))
-                            }
-                            className={`w-full rounded-xl border-2 px-3 py-2 text-xs font-extrabold ${validatedMeta.colorBorder} ${validatedMeta.colorBg} ${validatedMeta.colorText}`}
-                          >
-                            {DIAGNOSTIC_LEVEL_ORDER.map((lvl) => (
-                              <option key={lvl} value={lvl}>
-                                {DIAGNOSTIC_LEVEL_META[lvl].emoji} {DIAGNOSTIC_LEVEL_META[lvl].label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                      {sess.validationStatus === 'validado' && !editingIds[sess.id] ? (
+                        <div className="mt-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50/90 p-3.5 sm:p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2.5">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Parecer Validado pela Professora
+                                </span>
+                                <span
+                                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${
+                                    DIAGNOSTIC_LEVEL_META[sess.validatedHypothesis].colorBorder
+                                  } ${DIAGNOSTIC_LEVEL_META[sess.validatedHypothesis].colorBg} ${
+                                    DIAGNOSTIC_LEVEL_META[sess.validatedHypothesis].colorText
+                                  }`}
+                                >
+                                  {DIAGNOSTIC_LEVEL_META[sess.validatedHypothesis].emoji}{' '}
+                                  {DIAGNOSTIC_LEVEL_META[sess.validatedHypothesis].label}
+                                </span>
+                              </div>
+                              {sess.teacherNotes ? (
+                                <p className="text-xs font-semibold text-emerald-950">
+                                  <strong>Observações:</strong> {sess.teacherNotes}
+                                </p>
+                              ) : (
+                                <p className="text-[11px] font-semibold text-emerald-800">
+                                  Fase salva e sincronizada no histórico anual de {sess.studentName}.
+                                </p>
+                              )}
+                            </div>
 
-                        <label className="block space-y-1 lg:col-span-2">
-                          <span className="text-[11px] font-extrabold text-slate-700">
-                            Observações pedagógicas da professora:
-                          </span>
-                          <input
-                            type="text"
-                            maxLength={500}
-                            value={draft.notes}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [sess.id]: { ...draft, notes: e.target.value },
-                              }))
-                            }
-                            placeholder="Ex.: Fez leitura apontada identificando sílabas; reforçar família silábica do S e P..."
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
-                          />
-                        </label>
-                      </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [sess.id]: {
+                                    hypothesis: sess.validatedHypothesis || sess.suggestedHypothesis,
+                                    notes: sess.teacherNotes || '',
+                                    syncPhase: true,
+                                  },
+                                }));
+                                setEditingIds((prev) => ({ ...prev, [sess.id]: true }));
+                              }}
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Editar parecer
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                            <label className="block space-y-1">
+                              <span className="text-[11px] font-extrabold text-slate-700">
+                                Validar ou ajustar fase da escrita:
+                              </span>
+                              <select
+                                value={draft.hypothesis}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [sess.id]: {
+                                      ...draft,
+                                      hypothesis: e.target.value as DiagnosticHypothesis,
+                                    },
+                                  }))
+                                }
+                                className={`w-full rounded-xl border-2 px-3 py-2 text-xs font-extrabold ${validatedMeta.colorBorder} ${validatedMeta.colorBg} ${validatedMeta.colorText}`}
+                              >
+                                {DIAGNOSTIC_LEVEL_ORDER.map((lvl) => (
+                                  <option key={lvl} value={lvl}>
+                                    {DIAGNOSTIC_LEVEL_META[lvl].emoji} {DIAGNOSTIC_LEVEL_META[lvl].label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
 
-                      <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={draft.syncPhase}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [sess.id]: { ...draft, syncPhase: e.target.checked },
-                              }))
-                            }
-                            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                          />
-                          <span>Atualizar também a fase atual no perfil de {sess.studentName}</span>
-                        </label>
+                            <label className="block space-y-1 lg:col-span-2">
+                              <span className="text-[11px] font-extrabold text-slate-700">
+                                Observações pedagógicas da professora:
+                              </span>
+                              <input
+                                type="text"
+                                maxLength={500}
+                                value={draft.notes}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [sess.id]: { ...draft, notes: e.target.value },
+                                  }))
+                                }
+                                placeholder="Ex.: Fez leitura apontada identificando sílabas; reforçar família silábica do S e P..."
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold"
+                              />
+                            </label>
+                          </div>
 
-                        <button
-                          type="button"
-                          disabled={savingId === sess.id}
-                          onClick={async () => {
-                            setSavingId(sess.id);
-                            setNotice(null);
-                            try {
-                              await onValidateSession(sess.id, {
-                                validatedHypothesis: draft.hypothesis,
-                                teacherNotes: draft.notes,
-                                syncStudentId: draft.syncPhase ? sess.studentId : undefined,
-                                syncPhase: draft.syncPhase
-                                  ? hypothesisToLiteracyPhase(draft.hypothesis)
-                                  : undefined,
-                              });
-                              setNotice({
-                                type: 'ok',
-                                text: `Fase de ${sess.studentName} validada como "${DIAGNOSTIC_LEVEL_META[draft.hypothesis].label}"!`,
-                              });
-                            } catch (err) {
-                              setNotice({
-                                type: 'err',
-                                text: formatFriendlyError(err, 'Erro ao validar sondagem.'),
-                              });
-                            } finally {
-                              setSavingId(null);
-                            }
-                          }}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-60"
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          <span>
-                            {savingId === sess.id ? 'Validando...' : 'Validar Fase & Salvar Parecer'}
-                          </span>
-                        </button>
-                      </div>
+                          {cardErrors[sess.id] && (
+                            <p
+                              role="alert"
+                              className="mt-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900"
+                            >
+                              {cardErrors[sess.id]}
+                            </p>
+                          )}
+
+                          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={draft.syncPhase}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [sess.id]: { ...draft, syncPhase: e.target.checked },
+                                  }))
+                                }
+                                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                              />
+                              <span>Atualizar também a fase atual no perfil de {sess.studentName}</span>
+                            </label>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {sess.validationStatus === 'validado' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingIds((prev) => ({ ...prev, [sess.id]: false }))
+                                  }
+                                  className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                                >
+                                  Cancelar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={savingId === sess.id}
+                                onClick={async () => {
+                                  setSavingId(sess.id);
+                                  setNotice(null);
+                                  setCardErrors((prev) => {
+                                    const next = { ...prev };
+                                    delete next[sess.id];
+                                    return next;
+                                  });
+                                  try {
+                                    await onValidateSession(sess.id, {
+                                      validatedHypothesis: draft.hypothesis,
+                                      teacherNotes: draft.notes,
+                                      syncStudentId: draft.syncPhase ? sess.studentId : undefined,
+                                      syncPhase: draft.syncPhase
+                                        ? hypothesisToLiteracyPhase(draft.hypothesis)
+                                        : undefined,
+                                    });
+                                    setEditingIds((prev) => ({ ...prev, [sess.id]: false }));
+                                    setDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[sess.id];
+                                      return next;
+                                    });
+                                    setNotice({
+                                      type: 'ok',
+                                      text: `Fase de ${sess.studentName} validada como "${DIAGNOSTIC_LEVEL_META[draft.hypothesis].label}"!`,
+                                    });
+                                  } catch (err) {
+                                    const friendly = formatFriendlyError(
+                                      err,
+                                      'Erro ao validar sondagem.'
+                                    );
+                                    setCardErrors((prev) => ({ ...prev, [sess.id]: friendly }));
+                                    setNotice({ type: 'err', text: friendly });
+                                  } finally {
+                                    setSavingId(null);
+                                  }
+                                }}
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-60 sm:flex-initial"
+                              >
+                                <Send className="h-3.5 w-3.5" />
+                                <span>
+                                  {savingId === sess.id
+                                    ? 'Validando...'
+                                    : sess.validationStatus === 'validado'
+                                      ? 'Salvar Alteração'
+                                      : 'Validar Fase & Salvar Parecer'}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}
