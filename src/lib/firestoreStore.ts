@@ -824,9 +824,10 @@ export async function updateStudentInCloud(
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const existing = snap.data() as Record<string, unknown>;
-      if (!('parentUid' in existing)) cleanUpdates.parentUid = '';
-      if (!('createdByRole' in existing)) cleanUpdates.createdByRole = 'teacher';
-      if (!('turno' in existing)) cleanUpdates.turno = '';
+      if (!('parentUid' in existing) && !('parentUid' in cleanUpdates)) cleanUpdates.parentUid = '';
+      if (!('createdByRole' in existing) && !('createdByRole' in cleanUpdates)) cleanUpdates.createdByRole = 'teacher';
+      if (!('turno' in existing) && !('turno' in cleanUpdates)) cleanUpdates.turno = '';
+      if (!('familyEmail' in existing) && !('familyEmail' in cleanUpdates)) cleanUpdates.familyEmail = '';
     }
     await updateDoc(ref, {
       ...cleanUpdates,
@@ -1154,8 +1155,14 @@ export async function reviewFluencyRecordInCloud(
       teacherFeedback: input.teacherFeedback.trim().slice(0, 300),
       updatedAt: new Date().toISOString(),
     };
-    if (snap.exists() && !('parentUid' in (snap.data() as Record<string, unknown>))) {
-      payload.parentUid = '';
+    if (snap.exists()) {
+      const existing = snap.data() as Record<string, unknown>;
+      if (!('parentUid' in existing)) {
+        payload.parentUid = '';
+      }
+      if (!('familyEmail' in existing)) {
+        payload.familyEmail = '';
+      }
     }
     await updateDoc(ref, payload);
   } catch (err) {

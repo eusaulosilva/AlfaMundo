@@ -397,7 +397,7 @@ service cloud.firestore {
 
     function isValidStudent(data) {
       return data.keys().hasAll([
-          'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
+          'ownerId', 'parentUid', 'createdByRole', 'name', 'turma', 'turno',
           'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
           'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
         ])
@@ -409,7 +409,7 @@ service cloud.firestore {
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.parentUid is string && data.parentUid.size() <= 128
         && data.createdByRole is string && data.createdByRole in ['teacher', 'parent']
-        && isValidOptionalEmail(data.familyEmail)
+        && (!('familyEmail' in data) || isValidOptionalEmail(data.familyEmail))
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
         && data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']
@@ -539,7 +539,7 @@ service cloud.firestore {
 
     function isValidFluencyRecord(data) {
       return data.keys().hasAll([
-          'ownerId', 'parentUid', 'familyEmail', 'studentId', 'studentName', 'notebookTitle',
+          'ownerId', 'parentUid', 'studentId', 'studentName', 'notebookTitle',
           'promptText', 'mimeType', 'audioDataUrl', 'fluencyLevel', 'wordsCorrect',
           'teacherFeedback', 'createdAt', 'updatedAt'
         ])
@@ -550,7 +550,7 @@ service cloud.firestore {
         ])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && data.parentUid is string && data.parentUid.size() <= 128
-        && isValidOptionalEmail(data.familyEmail)
+        && (!('familyEmail' in data) || isValidOptionalEmail(data.familyEmail))
         && isValidStudentId(data.studentId)
         && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60
         && data.notebookTitle is string && data.notebookTitle.size() >= 1 && data.notebookTitle.size() <= 80
@@ -741,6 +741,7 @@ service cloud.firestore {
         && hasActiveEntitlement()
         && isValidStudentId(studentId)
         && request.resource.data.ownerId == request.auth.uid
+        && ('familyEmail' in request.resource.data)
         && isValidStudent(request.resource.data)
         && (
           (isAuthorizedTeacher()
@@ -761,6 +762,7 @@ service cloud.firestore {
             && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
             && isFieldUnchangedOrLegacyInit('parentUid', '')
             && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
+            && (!('familyEmail' in resource.data) || ('familyEmail' in request.resource.data))
             && isValidStudent(request.resource.data)
           ) || (
             isParentHomeOwner()
@@ -771,6 +773,7 @@ service cloud.firestore {
               || (
                 resource.data.get('familyEmail', '') == ''
                 && isVerifiedEmail()
+                && ('familyEmail' in request.resource.data)
                 && request.resource.data.familyEmail == verifiedEmail()
               )
             )
@@ -887,6 +890,7 @@ service cloud.firestore {
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
       allow create: if isAuthenticated()
         && hasActiveEntitlement()
+        && ('familyEmail' in request.resource.data)
         && isValidFluencyRecord(request.resource.data)
         && request.resource.data.fluencyLevel == 'pendente'
         && request.resource.data.wordsCorrect == 0
@@ -905,7 +909,8 @@ service cloud.firestore {
           'promptText', 'mimeType', 'audioDataUrl', 'createdAt'
         ])
         && isFieldUnchangedOrLegacyInit('parentUid', '')
-        && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
+        && (!('familyEmail' in resource.data) || ('familyEmail' in request.resource.data))
+        && ownsStudentWithFamily(resource.data.studentId, request.resource.data.get('familyEmail', ''))
         && isValidFluencyRecord(request.resource.data);
       allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
     }
