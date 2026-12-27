@@ -57,11 +57,13 @@ import {
   createDiagnosticSessionInCloud,
   createFluencyRecordInCloud,
   createFluencyTimedTestInCloud,
+  createPedagogicalPlanInCloud,
   createReadingBankInCloud,
   createStudentInCloud,
   deleteDiagnosticSessionInCloud,
   deleteFluencyRecordInCloud,
   deleteFluencyTimedTestInCloud,
+  deletePedagogicalPlanInCloud,
   deleteReadingBankInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
@@ -83,15 +85,18 @@ import {
   subscribeFamilyStudents,
   subscribeFluencyRecords,
   subscribeFluencyTimedTests,
+  subscribePedagogicalPlans,
   subscribeReadingBanks,
   subscribeReadingEntries,
   subscribeTeacherStudents,
   subscribeVoiceClips,
   toggleReadingBankActiveInCloud,
+  updatePedagogicalPlanInCloud,
   updateReadingBankInCloud,
   updateStudentFamilyEmailInCloud,
   updateStudentInCloud,
   validateDiagnosticSessionInCloud,
+  type PedagogicalPlanInput,
 } from './lib/firestoreStore';
 import {
   formatFriendlyError,
@@ -132,6 +137,7 @@ import type {
   InclusiveSettings,
   LiteracyPhase,
   MarketItem,
+  PedagogicalPlan,
   ReadingBank,
   ReadingBankCategory,
   ReadingBankItem,
@@ -186,6 +192,7 @@ export function App() {
   const [readingEntries, setReadingEntries] = useState<ReadingEntry[]>([]);
   const [surveys, setSurveys] = useState<DiagnosticSurvey[]>([]);
   const [diagnosticSessions, setDiagnosticSessions] = useState<DiagnosticSession[]>([]);
+  const [pedagogicalPlans, setPedagogicalPlans] = useState<PedagogicalPlan[]>([]);
   const [fluencyRecords, setFluencyRecords] = useState<FluencyRecord[]>([]);
   const [fluencyTimedTests, setFluencyTimedTests] = useState<FluencyTimedTest[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
@@ -300,6 +307,7 @@ export function App() {
         setReadingEntries([]);
         setSurveys([]);
         setDiagnosticSessions([]);
+        setPedagogicalPlans([]);
         setFluencyRecords([]);
         setFluencyTimedTests([]);
         setVoiceClips({});
@@ -545,6 +553,7 @@ export function App() {
       const unsubReading = subscribeReadingEntries('ownerId', user.uid, setReadingEntries);
       const unsubSurveys = subscribeDiagnosticSurveys('ownerId', user.uid, setSurveys);
       const unsubDiagnostics = subscribeDiagnosticSessions('ownerId', user.uid, setDiagnosticSessions);
+      const unsubPlans = subscribePedagogicalPlans(user.uid, setPedagogicalPlans);
       const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
       const unsubTimed = subscribeFluencyTimedTests('ownerId', user.uid, setFluencyTimedTests);
       return () => {
@@ -552,10 +561,12 @@ export function App() {
         unsubReading();
         unsubSurveys();
         unsubDiagnostics();
+        unsubPlans();
         unsubFluency();
         unsubTimed();
       };
     }
+    setPedagogicalPlans([]);
 
     // Verified parent linked to a teacher merges parentUid (home records, including pre-verification) + familyEmail (school-linked records)
     if (user.emailVerified && userEmail && linkedTeacherIdForScope) {
@@ -1234,6 +1245,27 @@ export function App() {
       throw new Error('Apenas contas docentes autorizadas podem excluir bancos.');
     }
     await deleteReadingBankInCloud(bankId);
+  };
+
+  const handleCreatePedagogicalPlan = async (input: PedagogicalPlanInput) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem criar planejamentos.');
+    }
+    await createPedagogicalPlanInCloud(user.uid, input);
+  };
+
+  const handleUpdatePedagogicalPlan = async (planId: string, input: PedagogicalPlanInput) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem editar planejamentos.');
+    }
+    await updatePedagogicalPlanInCloud(planId, input);
+  };
+
+  const handleDeletePedagogicalPlan = async (planId: string) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem excluir planejamentos.');
+    }
+    await deletePedagogicalPlanInCloud(planId);
   };
 
   const handleSaveSurvey = async (input: {
@@ -2173,6 +2205,7 @@ export function App() {
             readingBanks={readingBanks}
             fluencyTimedTests={effectiveTimedTests}
             diagnosticSessions={effectiveDiagnosticSessions}
+            pedagogicalPlans={pedagogicalPlans}
             letterStyle={letterStyle}
             showReadingGuides={showReadingGuides}
             onChangeLetterStyle={handleChangeLetterStyle}
@@ -2204,6 +2237,9 @@ export function App() {
             onUpdateReadingBank={handleUpdateReadingBank}
             onToggleReadingBankActive={handleToggleReadingBankActive}
             onDeleteReadingBank={handleDeleteReadingBank}
+            onCreatePedagogicalPlan={handleCreatePedagogicalPlan}
+            onUpdatePedagogicalPlan={handleUpdatePedagogicalPlan}
+            onDeletePedagogicalPlan={handleDeletePedagogicalPlan}
             onSaveVoiceClip={handleSaveVoiceClip}
             onDeleteVoiceClip={handleDeleteVoiceClip}
             onOpenPrintables={(preset) => {

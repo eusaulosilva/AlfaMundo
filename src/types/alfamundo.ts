@@ -342,6 +342,29 @@ export interface DiagnosticSession {
   updatedAt: string;
 }
 
+export type PedagogicalPlanScope = 'anual' | 'bimestral' | 'semanal';
+export type PedagogicalPlanStatus = 'planejado' | 'em_andamento' | 'concluido';
+
+export interface PedagogicalPlan {
+  id: string;
+  ownerId: string;
+  scope: PedagogicalPlanScope;
+  title: string;
+  bimester: 0 | BimesterNumber;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  bnccCodes: string[];
+  objectives: string;
+  activities: string;
+  linkedBankIds: string[];
+  resourcesNotes: string;
+  notes: string;
+  status: PedagogicalPlanStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type AppView =
   | 'mapa'
   | 'fonico'

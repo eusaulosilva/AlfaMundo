@@ -301,6 +301,34 @@
         "suggestedHypothesis", "suggestedReason", "validatedHypothesis", "validationStatus",
         "teacherNotes", "bnccCodes", "createdAt", "updatedAt"
       ]
+    },
+    "PedagogicalPlan": {
+      "title": "PedagogicalPlan",
+      "description": "Planejamento pedagógico docente (Anual, Bimestral e Semanal) alinhado às habilidades BNCC do 1º ano com vínculo a bancos de palavras e status de acompanhamento.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["anual", "bimestral", "semanal"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "bimester": { "type": "integer" },
+        "periodLabel": { "type": "string", "maxLength": 60 },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "bnccCodes": { "type": "array" },
+        "objectives": { "type": "string", "maxLength": 1000 },
+        "activities": { "type": "string", "maxLength": 1200 },
+        "linkedBankIds": { "type": "array" },
+        "resourcesNotes": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["planejado", "em_andamento", "concluido"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": [
+        "ownerId", "scope", "title", "bimester", "periodLabel", "startDate", "endDate",
+        "bnccCodes", "objectives", "activities", "linkedBankIds", "resourcesNotes",
+        "notes", "status", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -351,6 +379,10 @@
     "/diagnosticSessions/{sessionId}": {
       "schema": "DiagnosticSession",
       "description": "Sondagens diagnósticas interativas da fase de alfabetização com validação docente e histórico anual."
+    },
+    "/pedagogicalPlans/{planId}": {
+      "schema": "PedagogicalPlan",
+      "description": "Planejamento pedagógico BNCC (anual, bimestral e semanal) de uso exclusivo da professora."
     }
   }
 }

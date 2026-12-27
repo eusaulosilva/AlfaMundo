@@ -34,6 +34,9 @@ import type {
   FluencyTimedTest,
   InclusiveSettings,
   LiteracyPhase,
+  PedagogicalPlan,
+  PedagogicalPlanScope,
+  PedagogicalPlanStatus,
   ReadingBank,
   ReadingBankCategory,
   ReadingBankItem,
@@ -1563,5 +1566,146 @@ export async function deleteDiagnosticSessionInCloud(sessionId: string): Promise
     await deleteDoc(doc(db, 'diagnosticSessions', sessionId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `diagnosticSessions/${sessionId}`);
+  }
+}
+
+function sanitizeDateInput(raw: string): string {
+  const trimmed = raw.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : '';
+}
+
+function sanitizeLinkedBankIds(ids: string[]): string[] {
+  return Array.from(
+    new Set(
+      ids
+        .map((id) => id.trim())
+        .filter((id) => /^[a-zA-Z0-9_-]{1,80}$/.test(id))
+    )
+  ).slice(0, 12);
+}
+
+export function subscribePedagogicalPlans(
+  ownerId: string,
+  onData: (plans: PedagogicalPlan[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'pedagogicalPlans'), where('ownerId', '==', ownerId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: PedagogicalPlan[] = snap.docs.map((d) => {
+        const data = d.data() as Omit<PedagogicalPlan, 'id'>;
+        return {
+          ...data,
+          id: d.id,
+          bnccCodes: Array.isArray(data.bnccCodes) ? data.bnccCodes : [],
+          linkedBankIds: Array.isArray(data.linkedBankIds) ? data.linkedBankIds : [],
+        };
+      });
+      list.sort((a, b) => {
+        if (a.bimester !== b.bimester) return a.bimester - b.bimester;
+        if (a.startDate && b.startDate && a.startDate !== b.startDate) {
+          return a.startDate.localeCompare(b.startDate);
+        }
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+      onData(list);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'pedagogicalPlans')
+  );
+}
+
+export interface PedagogicalPlanInput {
+  scope: PedagogicalPlanScope;
+  title: string;
+  bimester: 0 | BimesterNumber;
+  periodLabel: string;
+  startDate: string;
+  endDate: string;
+  bnccCodes: string[];
+  objectives: string;
+  activities: string;
+  linkedBankIds: string[];
+  resourcesNotes: string;
+  notes: string;
+  status: PedagogicalPlanStatus;
+}
+
+export async function createPedagogicalPlanInCloud(
+  ownerId: string,
+  input: PedagogicalPlanInput
+): Promise<string> {
+  const now = new Date().toISOString();
+  const safeStart = sanitizeDateInput(input.startDate);
+  const safeEndRaw = sanitizeDateInput(input.endDate);
+  const safeEnd = safeStart && safeEndRaw && safeStart > safeEndRaw ? safeStart : safeEndRaw;
+  const normalizedBimester: 0 | BimesterNumber =
+    input.scope === 'anual' ? 0 : input.bimester === 0 ? 1 : input.bimester;
+
+  const payload = {
+    ownerId,
+    scope: input.scope,
+    title: input.title.trim().slice(0, 120) || 'Plano Pedagógico 1º Ano',
+    bimester: normalizedBimester,
+    periodLabel: input.periodLabel.trim().slice(0, 60) || 'Período Letivo',
+    startDate: safeStart,
+    endDate: safeEnd,
+    bnccCodes: sanitizeBnccCodes(input.bnccCodes),
+    objectives: input.objectives.trim().slice(0, 1000),
+    activities: input.activities.trim().slice(0, 1200),
+    linkedBankIds: sanitizeLinkedBankIds(input.linkedBankIds),
+    resourcesNotes: input.resourcesNotes.trim().slice(0, 500),
+    notes: input.notes.trim().slice(0, 800),
+    status: input.status,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    const ref = await addDoc(collection(db, 'pedagogicalPlans'), payload);
+    return ref.id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'pedagogicalPlans');
+  }
+}
+
+export async function updatePedagogicalPlanInCloud(
+  planId: string,
+  input: PedagogicalPlanInput
+): Promise<void> {
+  const safeStart = sanitizeDateInput(input.startDate);
+  const safeEndRaw = sanitizeDateInput(input.endDate);
+  const safeEnd = safeStart && safeEndRaw && safeStart > safeEndRaw ? safeStart : safeEndRaw;
+  const normalizedBimester: 0 | BimesterNumber =
+    input.scope === 'anual' ? 0 : input.bimester === 0 ? 1 : input.bimester;
+
+  const payload = {
+    scope: input.scope,
+    title: input.title.trim().slice(0, 120) || 'Plano Pedagógico 1º Ano',
+    bimester: normalizedBimester,
+    periodLabel: input.periodLabel.trim().slice(0, 60) || 'Período Letivo',
+    startDate: safeStart,
+    endDate: safeEnd,
+    bnccCodes: sanitizeBnccCodes(input.bnccCodes),
+    objectives: input.objectives.trim().slice(0, 1000),
+    activities: input.activities.trim().slice(0, 1200),
+    linkedBankIds: sanitizeLinkedBankIds(input.linkedBankIds),
+    resourcesNotes: input.resourcesNotes.trim().slice(0, 500),
+    notes: input.notes.trim().slice(0, 800),
+    status: input.status,
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    await updateDoc(doc(db, 'pedagogicalPlans', planId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `pedagogicalPlans/${planId}`);
+  }
+}
+
+export async function deletePedagogicalPlanInCloud(planId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'pedagogicalPlans', planId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `pedagogicalPlans/${planId}`);
   }
 }

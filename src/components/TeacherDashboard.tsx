@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   BookMarked,
+  CalendarRange,
   CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
@@ -41,6 +42,7 @@ import {
   SONDAGEM_TEMPLATES,
   type DescriptorMastery,
 } from '../data/pedagogy';
+import type { PedagogicalPlanInput } from '../lib/firestoreStore';
 import type { LetterStyle } from '../lib/literacyFormat';
 import { DIAGNOSTIC_DICTATION_DECKS } from '../lib/psychogenesisClassifier';
 import { speakAsTeacher } from '../lib/speech';
@@ -56,6 +58,7 @@ import type {
   FluencyRecord,
   FluencyTimedTest,
   LiteracyPhase,
+  PedagogicalPlan,
   ReadingBank,
   ReadingBankCategory,
   ReadingBankItem,
@@ -64,6 +67,7 @@ import type {
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
+import { PedagogicalPlanner } from './PedagogicalPlanner';
 import { TeacherDiagnosticReview } from './TeacherDiagnosticReview';
 import { TimedFluencyTest } from './TimedFluencyTest';
 import { WordBankManager } from './WordBankManager';
@@ -186,6 +190,10 @@ interface TeacherDashboardProps {
   ) => Promise<void>;
   onToggleReadingBankActive: (bankId: string, active: boolean) => Promise<void>;
   onDeleteReadingBank: (bankId: string) => Promise<void>;
+  pedagogicalPlans: PedagogicalPlan[];
+  onCreatePedagogicalPlan: (input: PedagogicalPlanInput) => Promise<void>;
+  onUpdatePedagogicalPlan: (planId: string, input: PedagogicalPlanInput) => Promise<void>;
+  onDeletePedagogicalPlan: (planId: string) => Promise<void>;
   onSaveVoiceClip: (input: {
     promptKey: string;
     label: string;
@@ -198,7 +206,7 @@ interface TeacherDashboardProps {
   onRequireSignIn: () => Promise<void>;
 }
 
-type TabId = 'turma' | 'bancos' | 'fluencia' | 'saeb' | 'sondagem' | 'voz';
+type TabId = 'turma' | 'planejamento' | 'bancos' | 'fluencia' | 'saeb' | 'sondagem' | 'voz';
 
 const MASTERY_STYLE: Record<DescriptorMastery, { bg: string; label: string; dot: string }> = {
   consolidado: { bg: 'bg-emerald-100 text-emerald-900 border-emerald-300', label: 'Consolidado', dot: '🟢' },
@@ -218,6 +226,7 @@ export function TeacherDashboard({
   readingBanks,
   fluencyTimedTests,
   diagnosticSessions,
+  pedagogicalPlans,
   letterStyle,
   showReadingGuides,
   onChangeLetterStyle,
@@ -249,6 +258,9 @@ export function TeacherDashboard({
   onUpdateReadingBank,
   onToggleReadingBankActive,
   onDeleteReadingBank,
+  onCreatePedagogicalPlan,
+  onUpdatePedagogicalPlan,
+  onDeletePedagogicalPlan,
   onSaveVoiceClip,
   onDeleteVoiceClip,
   onOpenPrintables,
@@ -597,10 +609,15 @@ export function TeacherDashboard({
           </div>
         </div>
 
-        {/* 6 Clean Educator Tabs */}
+        {/* 7 Clean Educator Tabs */}
         <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
           {[
             { id: 'turma', label: 'Turma & Intervenções', icon: BarChart3 },
+            {
+              id: 'planejamento',
+              label: `Planejamento BNCC (${pedagogicalPlans.length})`,
+              icon: CalendarRange,
+            },
             { id: 'bancos', label: `Bancos de Palavras (${readingBanks.length})`, icon: BookMarked },
             {
               id: 'fluencia',
@@ -1503,6 +1520,18 @@ export function TeacherDashboard({
             </div>
           )}
         </section>
+      )}
+
+      {/* TAB: PLANEJAMENTO PEDAGÓGICO BNCC (Etapa 5) */}
+      {tab === 'planejamento' && (
+        <PedagogicalPlanner
+          bnccSkills={bnccSkills}
+          readingBanks={readingBanks}
+          plans={pedagogicalPlans}
+          onCreatePlan={onCreatePedagogicalPlan}
+          onUpdatePlan={onUpdatePedagogicalPlan}
+          onDeletePlan={onDeletePedagogicalPlan}
+        />
       )}
 
       {/* TAB: BANCOS DE PALAVRAS, FRASES E TEXTOS (Etapa 3) */}

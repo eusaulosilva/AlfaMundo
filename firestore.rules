@@ -655,6 +655,73 @@ service cloud.firestore {
         && isValidIsoString(data.updatedAt);
     }
 
+    function isValidBankIdItem(v) {
+      return v is string && v.size() >= 1 && v.size() <= 80 && v.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidLinkedBankIds(ids) {
+      return ids is list
+        && ids.size() <= 12
+        && ids.toSet().size() == ids.size()
+        && (ids.size() <= 0 || isValidBankIdItem(ids[0]))
+        && (ids.size() <= 1 || isValidBankIdItem(ids[1]))
+        && (ids.size() <= 2 || isValidBankIdItem(ids[2]))
+        && (ids.size() <= 3 || isValidBankIdItem(ids[3]))
+        && (ids.size() <= 4 || isValidBankIdItem(ids[4]))
+        && (ids.size() <= 5 || isValidBankIdItem(ids[5]))
+        && (ids.size() <= 6 || isValidBankIdItem(ids[6]))
+        && (ids.size() <= 7 || isValidBankIdItem(ids[7]))
+        && (ids.size() <= 8 || isValidBankIdItem(ids[8]))
+        && (ids.size() <= 9 || isValidBankIdItem(ids[9]))
+        && (ids.size() <= 10 || isValidBankIdItem(ids[10]))
+        && (ids.size() <= 11 || isValidBankIdItem(ids[11]));
+    }
+
+    function isValidOptionalDateString(v) {
+      return v is string
+        && (v == '' || (v.size() == 10 && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+    }
+
+    function isValidPedagogicalPlan(data) {
+      return data.keys().hasAll([
+          'ownerId', 'scope', 'title', 'bimester', 'periodLabel', 'startDate', 'endDate',
+          'bnccCodes', 'objectives', 'activities', 'linkedBankIds', 'resourcesNotes',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'scope', 'title', 'bimester', 'periodLabel', 'startDate', 'endDate',
+          'bnccCodes', 'objectives', 'activities', 'linkedBankIds', 'resourcesNotes',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.scope is string && data.scope in ['anual', 'bimestral', 'semanal']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.bimester is int
+        && (
+          (data.scope == 'anual' && data.bimester == 0)
+          || (data.scope != 'anual' && data.bimester >= 1 && data.bimester <= 4)
+        )
+        && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 60
+        && isValidOptionalDateString(data.startDate)
+        && isValidOptionalDateString(data.endDate)
+        && (data.startDate == '' || data.endDate == '' || data.startDate <= data.endDate)
+        && data.bnccCodes is list && data.bnccCodes.size() >= 1 && data.bnccCodes.size() <= 17
+        && data.bnccCodes.toSet().size() == data.bnccCodes.size()
+        && data.bnccCodes.hasOnly([
+          'EF01LP01', 'EF01LP02', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06',
+          'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12',
+          'EF01LP13', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'
+        ])
+        && data.objectives is string && data.objectives.size() <= 1000
+        && data.activities is string && data.activities.size() <= 1200
+        && isValidLinkedBankIds(data.linkedBankIds)
+        && data.resourcesNotes is string && data.resourcesNotes.size() <= 500
+        && data.notes is string && data.notes.size() <= 800
+        && data.status is string && data.status in ['planejado', 'em_andamento', 'concluido']
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
     match /bnccSkills/{skillCode} {
       allow get, list: if isAuthenticated();
       allow create, update: if isAdmin()
@@ -1074,6 +1141,19 @@ service cloud.firestore {
         && ownsStudentWithFamily(resource.data.studentId, request.resource.data.familyEmail)
         && isValidDiagnosticSession(request.resource.data);
       allow delete: if isAuthorizedTeacherOwner() || isParentHomeOwner();
+    }
+
+    match /pedagogicalPlans/{planId} {
+      allow get, list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthorizedTeacher()
+        && hasActiveEntitlement()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidPedagogicalPlan(request.resource.data);
+      allow update: if isAuthorizedTeacherOwner()
+        && hasActiveEntitlement()
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidPedagogicalPlan(request.resource.data);
+      allow delete: if isAuthorizedTeacherOwner();
     }
 
     match /{document=**} {
