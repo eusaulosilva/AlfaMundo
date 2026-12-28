@@ -84,9 +84,9 @@ let neuralStatusPromise: Promise<NeuralTtsStatus> | null = null;
 // Prevents TTS engines from spelling acronyms ("SA" -> "S.A.") or reading state codes ("PA" -> "Pará", "BA" -> "Bahia")
 export const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   A: 'á',
-  E: 'ê',
+  E: 'é',
   I: 'i',
-  O: 'ô',
+  O: 'ó',
   U: 'u',
   OI: 'oi',
   AI: 'ai',
@@ -521,20 +521,42 @@ export function normalizeForNaturalSpeech(rawText: string): string {
     .replace(/\b[Ôô]{2,}\b/g, 'ô')
     .replace(/\b[Uu]{2,}\b/g, 'u')
     .replace(/•/g, ', ')
+    .replace(/Esquerda\s*➜\s*Direita/gi, 'Esquerda para a Direita')
+    .replace(/Direita\s*➜\s*Esquerda/gi, 'Direita para a Esquerda')
+    .replace(/Baixo\s*➜\s*Cima/gi, 'Baixo para Cima')
     .replace(/\s*➜\s*/g, ' vira ')
     .replace(/\s*=\s*/g, ' faz ')
     .replace(/\s*\+\s*/g, ' com ');
 
   // Unicode-aware ALL-CAPS word/syllable replacement (fixes JS ASCII \b failing on accented letters!)
-  // Only expand 2-letter uppercase tokens via SYLLABLE_PRONUNCIATION inside syllable/phonics drills;
+  // Expand 2-letter uppercase tokens via SYLLABLE_PRONUNCIATION inside syllable/phonics drills & answers;
   // in normal sentences, keep Portuguese prepositions ("NO", "NA", "DA", "DE", "DO") naturally lowercase.
-  const isSyllableDrill = /em sílabas:| vira | faz | com | - /i.test(text);
+  const isSyllableDrill = /em sílabas:|resposta certa:| vira | faz | com | - /i.test(text);
   text = text.replace(/(^|[^\p{L}])([\p{Lu}]{2,})(?=[^\p{L}]|$)/gu, (_, prefix: string, word: string) => {
     if (isSyllableDrill && SYLLABLE_PRONUNCIATION[word]) {
       return `${prefix}${SYLLABLE_PRONUNCIATION[word]}`;
     }
     return `${prefix}${word.toLowerCase()}`;
   });
+
+  // Fix Brazilian Portuguese TTS vowel reduction where isolated "O" sounds like "U" and "E" sounds like "I"
+  // in pedagogical letter/vowel references (without affecting normal articles/conjunctions in stories)
+  text = text
+    .replace(/(^|[^\p{L}])(vogal|letra)\s+[oO](?=[^\p{L}]|$)/giu, '$1$2 ó')
+    .replace(/(^|[^\p{L}])(vogal|letra)\s+[eE](?=[^\p{L}]|$)/giu, '$1$2 é')
+    .replace(/(^|[^\p{L}])(vogal|letra)\s+[aA](?=[^\p{L}]|$)/giu, '$1$2 á')
+    .replace(/(Resposta certa:\s*)O(?=[!?.]|$)/gi, '$1ó')
+    .replace(/(Resposta certa:\s*)E(?=[!?.]|$)/gi, '$1é')
+    .replace(/(Resposta certa:\s*)A(?=[!?.]|$)/gi, '$1á')
+    .replace(/(Resposta certa:\s*)b(?=[!?.]|$)/g, '$1bê')
+    .replace(/(Resposta certa:\s*)d(?=[!?.]|$)/g, '$1dê')
+    .replace(/(^|[:\s])O(?=\s+(?:de|e\s+termina)\b)/gu, '$1Ó')
+    .replace(/(^|[:\s])E(?=\s+(?:de|e\s+termina)\b)/gu, '$1É')
+    .replace(/(^|[:\s])A(?=\s+(?:de|e\s+termina)\b)/gu, '$1Á')
+    .replace(/(^|\s)(Com|com)\s+[oO](?=\s+forma\b)/gu, '$1$2 a vogal ó,')
+    .replace(/(^|\s)(Com|com)\s+[eE](?=\s+forma\b)/gu, '$1$2 a vogal é,')
+    .replace(/(^|\s)(Com|com)\s+[aA](?=\s+forma\b)/gu, '$1$2 a vogal á,')
+    .replace(/(^|\s)(Com|com)\s+[uU](?=\s+forma\b)/gu, '$1$2 a vogal u,');
 
   // Clean extra punctuation for smoother rhythm
   text = text.replace(/\.\.\./g, ', ').replace(/\s{2,}/g, ' ').trim();

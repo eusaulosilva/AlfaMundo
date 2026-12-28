@@ -41,13 +41,22 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
     expect(normalizeForNaturalSpeech('MA')).toBe('má');
   });
 
-  test('normalizes mixed uppercase literacy sentences while preserving natural Portuguese prepositions', () => {
+  test('normalizes mixed uppercase literacy sentences while preserving natural Portuguese prepositions and crisp vowel O/E names', () => {
     const out = normalizeForNaturalSpeech('BOLA, CASA, RÃ, MAÇÃ E SOL!');
     expect(out).toBe('bola, casa, rã, maçã E sol!');
     expect(normalizeForNaturalSpeech('O SAPO PULA NO LAGO.')).toBe('O sapo pula no lago.');
     expect(normalizeForNaturalSpeech('A BOLA ROLA NA SALA.')).toBe('A bola rola na sala.');
     expect(normalizeForNaturalSpeech('B + A = BA')).toContain('com');
     expect(normalizeForNaturalSpeech('B + A = BA')).toContain('faz');
+    // Crisp vowel O ('ó') and E ('é') so pt-BR TTS never pronounces O as U or E as I
+    expect(normalizeForNaturalSpeech('O')).toBe('ó');
+    expect(normalizeForNaturalSpeech('E')).toBe('é');
+    expect(normalizeForNaturalSpeech('Letra O de ovo!')).toBe('Letra ó de ovo!');
+    expect(normalizeForNaturalSpeech('Som da vogal o, com a boquinha redonda, como em ovo.')).toContain('vogal ó');
+    expect(normalizeForNaturalSpeech('Muito bem! Resposta certa: O!')).toBe('Muito bem! Resposta certa: ó!');
+    expect(normalizeForNaturalSpeech('Muito bem! Resposta certa: E!')).toBe('Muito bem! Resposta certa: é!');
+    expect(normalizeForNaturalSpeech('Muito bem! Resposta certa: PA!')).toBe('Muito bem! Resposta certa: pá!');
+    expect(normalizeForNaturalSpeech('Esquerda ➜ Direita')).toBe('Esquerda para a Direita');
   });
 
   test('strictly prioritizes teacher recordings over AI voice, and falls back to offline Chirp3-HD across 100% of site activities', async () => {

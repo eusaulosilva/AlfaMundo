@@ -1237,39 +1237,55 @@ service cloud.firestore {
         && isValidIsoString(data.updatedAt);
     }
 
-    function isMatchingClassCodeJoin(codeDoc, studentData) {
+    function isMatchingClassCodeJoin(codeDoc, data) {
       return codeDoc.active == true
         && codeDoc.ownerId != request.auth.uid
         && isTeacherUidAuthorized(codeDoc.ownerId)
-        && studentData.ownerId == codeDoc.ownerId
-        && studentData.turma == codeDoc.turma
-        && studentData.turno == codeDoc.turno
-        && studentData.createdByRole == 'teacher'
-        && studentData.parentUid == ''
-        && studentData.familyEmail == verifiedEmail()
-        && studentData.phase == 'silabico'
-        && studentData.stars == 5
-        && studentData.totalStarsEarned == 5
-        && studentData.avatarId == 'avatar_coruja'
-        && studentData.ownedItems == ['avatar_coruja']
-        && studentData.badges.size() == 0
-        && studentData.worldStars == {'floresta': 0, 'ilha': 0, 'reino': 0, 'trem': 0, 'vila': 0, 'castelo': 0}
-        && studentData.difficultyLevel == 1;
+        && data.keys().hasOnly([
+          'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
+          'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
+          'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == codeDoc.ownerId
+        && data.turma == codeDoc.turma
+        && data.turno == codeDoc.turno
+        && data.createdByRole == 'teacher'
+        && data.parentUid == ''
+        && data.familyEmail == verifiedEmail()
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.phase == 'silabico'
+        && data.stars is int && data.stars == 5
+        && data.totalStarsEarned is int && data.totalStarsEarned == 5
+        && data.avatarId == 'avatar_coruja'
+        && data.ownedItems == ['avatar_coruja']
+        && data.badges == []
+        && data.worldStars == {'floresta': 0, 'ilha': 0, 'reino': 0, 'trem': 0, 'vila': 0, 'castelo': 0}
+        && data.worldStars.floresta is int && data.worldStars.ilha is int && data.worldStars.reino is int
+        && data.worldStars.trem is int && data.worldStars.vila is int && data.worldStars.castelo is int
+        && data.difficultyLevel is int && data.difficultyLevel == 1
+        && isValidInclusiveSettings(data.inclusiveSettings)
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isEntitledStudentProfile(profileData) {
+      return profileData.accountRole == 'student' && isProfileEntitled(profileData);
     }
 
     function isValidClassCodeStudentJoin(studentId, studentData) {
+      let parts = studentId.split('_');
       return isVerifiedEmail()
-        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
-        && get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.accountRole == 'student'
         && studentId.size() >= 12
         && studentId.size() <= 80
-        && studentId.split('_').size() == 3
-        && studentId.split('_')[0] == 'join'
-        && isValidClassCodeId(studentId.split('_')[1])
-        && studentId.split('_')[2] == request.auth.uid
-        && exists(/databases/$(database)/documents/classCodes/$(studentId.split('_')[1]))
+        && parts.size() == 3
+        && parts[0] == 'join'
+        && isValidClassCodeId(parts[1])
+        && parts[2] == request.auth.uid
+        && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid))
+        && isEntitledStudentProfile(get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data)
+        && exists(/databases/$(database)/documents/classCodes/$(parts[1]))
         && isMatchingClassCodeJoin(
-          get(/databases/$(database)/documents/classCodes/$(studentId.split('_')[1])).data,
+          get(/databases/$(database)/documents/classCodes/$(parts[1])).data,
           studentData
         );
     }
@@ -1457,25 +1473,35 @@ service cloud.firestore {
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
-      allow create: if isAuthenticated()
-        && hasActiveEntitlement()
-        && isValidStudentId(studentId)
-        && ('familyEmail' in request.resource.data)
-        && isValidStudent(request.resource.data)
-        && (
-          (isAuthorizedTeacher()
-            && request.resource.data.ownerId == request.auth.uid
-            && request.resource.data.createdByRole == 'teacher'
-            && request.resource.data.parentUid == '')
-          || (request.resource.data.ownerId == request.auth.uid
-            && request.resource.data.createdByRole == 'parent'
-            && request.resource.data.parentUid == request.auth.uid
-            && (
-              (isVerifiedEmail() && request.resource.data.familyEmail == verifiedEmail())
-              || (!isVerifiedEmail() && request.resource.data.familyEmail == '')
-            ))
-          || isValidClassCodeStudentJoin(studentId, request.resource.data)
-        );
+      function canCreateStudent(studentId) {
+        let data = request.resource.data;
+        return request.auth != null
+          && isValidStudentId(studentId)
+          && ('familyEmail' in data)
+          && (
+            (
+              data.ownerId == request.auth.uid
+              && hasActiveEntitlement()
+              && isValidStudent(data)
+              && (
+                (isAuthorizedTeacher()
+                  && data.createdByRole == 'teacher'
+                  && data.parentUid == '')
+                || (data.createdByRole == 'parent'
+                  && data.parentUid == request.auth.uid
+                  && (
+                    (isVerifiedEmail() && data.familyEmail == verifiedEmail())
+                    || (!isVerifiedEmail() && data.familyEmail == '')
+                  ))
+              )
+            )
+            || (
+              data.ownerId != request.auth.uid
+              && isValidClassCodeStudentJoin(studentId, data)
+            )
+          );
+      }
+      allow create: if canCreateStudent(studentId);
       function canUpdateStudent() {
         let prev = resource.data;
         let next = request.resource.data;
