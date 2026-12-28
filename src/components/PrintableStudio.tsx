@@ -431,22 +431,22 @@ export function PrintableStudio({
 
       {/* Printable A4 Sheet */}
       <article
-        className={`print-only-sheet mx-auto max-w-[210mm] rounded-3xl border-2 border-slate-300 bg-white p-8 shadow-md ${
+        className={`print-only-sheet mx-auto max-w-[210mm] overflow-x-hidden rounded-3xl border-2 border-slate-300 bg-white p-4 shadow-md sm:p-8 print:overflow-visible print:p-0 ${
           !isReport && uppercaseSheet ? 'uppercase tracking-wide' : ''
         }`}
       >
         {/* Official School Header with AlfaMundo + Lumi Owl Logo */}
         <header className="border-b-2 border-slate-800 pb-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3.5">
+          <div className="flex flex-col items-start justify-between gap-3 sm:flex-row print:flex-row">
+            <div className="flex items-center gap-3">
               <img
                 src="/logo-alfamundo.png?v=3"
                 alt="Logo Oficial AlfaMundo — Coruja Lumi"
-                className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300 sm:h-20 sm:w-20"
+                className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300 sm:h-20 sm:w-20 print:h-16 print:w-16"
               />
-              <div>
-                <p className="text-xs font-extrabold text-slate-600">{schoolName}</p>
-                <h1 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold text-slate-600 sm:text-xs">{schoolName}</p>
+                <h1 className="font-display text-lg font-bold leading-tight text-slate-900 sm:text-2xl print:text-xl">
                   {isReport
                     ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
                     : sheetKind === 'simulado_saeb'
@@ -456,13 +456,13 @@ export function PrintableStudio({
                 <p className="text-xs font-bold text-slate-700">{teacherLabel}</p>
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 px-3 py-1.5 text-right text-[11px] font-extrabold">
+            <div className="shrink-0 self-start rounded-xl border border-slate-800 px-3 py-1.5 text-left text-[11px] font-extrabold sm:text-right print:text-right">
               <p>BNCC + SAEB / CNCA</p>
               <p>DATA: {todayBr}</p>
             </div>
           </div>
 
-          <div className="mt-3 grid gap-3 text-xs font-bold sm:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-2 text-xs font-bold sm:grid-cols-3 print:grid-cols-3">
             <div className="border-b border-slate-400 pb-1">
               ESTUDANTE: <span className="text-slate-900">{student.name}</span>
             </div>
@@ -479,7 +479,7 @@ export function PrintableStudio({
           {/* 1. BOLETIM PEDAGÓGICO INDIVIDUAL BNCC/SAEB */}
           {sheetKind === 'boletim' && (
             <>
-              <div className="grid grid-cols-4 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-center text-xs">
+              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-center text-xs sm:grid-cols-4 print:grid-cols-4">
                 <div>
                   <p className="font-bold text-slate-500">Estrelas</p>
                   <p className="font-display text-lg font-bold">{student.totalStarsEarned}</p>
@@ -510,37 +510,39 @@ export function PrintableStudio({
                 <h2 className="font-display text-sm font-bold text-slate-900 sm:text-base">
                   1. Matriz de Domínio — Descritores SAEB / CNCA (1º Ano)
                 </h2>
-                <table className="mt-1.5 w-full border-collapse border border-slate-300 text-left text-[10.5px]">
-                  <thead className="bg-slate-100">
-                    <tr>
-                      <th className="border border-slate-300 px-2 py-1 font-extrabold">Código</th>
-                      <th className="border border-slate-300 px-2 py-1 font-extrabold">Habilidade / BNCC</th>
-                      <th className="border border-slate-300 px-2 py-1 font-extrabold">Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {SAEB_DESCRIPTORS_1ANO.map((d) => (
-                      <tr key={d.code}>
-                        <td className="border border-slate-300 px-2 py-1 font-extrabold">
-                          {d.code} ({d.bimester}ºB)
-                        </td>
-                        <td className="border border-slate-300 px-2 py-1">
-                          <strong>{d.shortTitle}</strong> ({d.bncc}) — {d.description}
-                        </td>
-                        <td className="border border-slate-300 px-2 py-1 font-bold">
-                          {MASTERY_TEXT[masteryMap[d.code]]}
-                        </td>
+                <div className="mt-1.5 overflow-x-auto print:overflow-visible">
+                  <table className="w-full border-collapse border border-slate-300 text-left text-[10.5px]">
+                    <thead className="bg-slate-100">
+                      <tr>
+                        <th className="border border-slate-300 px-2 py-1 font-extrabold">Código</th>
+                        <th className="border border-slate-300 px-2 py-1 font-extrabold">Habilidade / BNCC</th>
+                        <th className="border border-slate-300 px-2 py-1 font-extrabold">Situação</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {SAEB_DESCRIPTORS_1ANO.map((d) => (
+                        <tr key={d.code}>
+                          <td className="border border-slate-300 px-2 py-1 font-extrabold">
+                            {d.code} ({d.bimester}ºB)
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1">
+                            <strong>{d.shortTitle}</strong> ({d.bncc}) — {d.description}
+                          </td>
+                          <td className="border border-slate-300 px-2 py-1 font-bold">
+                            {MASTERY_TEXT[masteryMap[d.code]]}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div>
                 <h2 className="font-display text-sm font-bold text-slate-900 sm:text-base">
                   2. Evolução da Sondagem Diagnóstica Bimestral (Emília Ferreiro)
                 </h2>
-                <div className="mt-1.5 grid grid-cols-4 gap-2 text-[10.5px]">
+                <div className="mt-1.5 grid grid-cols-2 gap-2 text-[10.5px] sm:grid-cols-4 print:grid-cols-4">
                   {[1, 2, 3, 4].map((b) => {
                     const diag = studentDiagnostics.find((item) => item.bimester === b);
                     const survey = studentSurveys.find((item) => item.bimester === b);
@@ -585,7 +587,7 @@ export function PrintableStudio({
                 </ul>
               </div>
 
-              <div className="mt-6 grid grid-cols-2 gap-8 pt-4 text-center text-xs font-bold">
+              <div className="mt-6 grid grid-cols-1 gap-6 pt-4 text-center text-xs font-bold sm:grid-cols-2 sm:gap-8 print:grid-cols-2 print:gap-8">
                 <div className="border-t border-slate-700 pt-1.5">
                   {teacherLabel}
                   <span className="block text-[10px] font-normal text-slate-500">
@@ -615,7 +617,7 @@ export function PrintableStudio({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 print:grid-cols-2">
                 {SAEB_SIMULADO_WORKSHEET.map((q) => {
                   const letters = ['A', 'B', 'C', 'D'] as const;
                   const preserveCase = q.saebCode === 'H02';
@@ -640,7 +642,7 @@ export function PrintableStudio({
                         </p>
                       )}
                       <div
-                        className={`mt-1.5 grid grid-cols-2 gap-1 font-bold text-slate-800 ${
+                        className={`mt-1.5 grid grid-cols-1 gap-1 font-bold text-slate-800 sm:grid-cols-2 print:grid-cols-2 ${
                           preserveCase ? 'normal-case tracking-normal' : ''
                         }`}
                       >
@@ -649,16 +651,16 @@ export function PrintableStudio({
                           return (
                             <div
                               key={idx}
-                              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 ${
+                              className={`flex items-start gap-1 rounded-md border px-1.5 py-0.5 ${
                                 isCorrect
                                   ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
                                   : 'border-slate-300'
                               }`}
                             >
-                              <span className="font-mono text-[10px] font-black">
+                              <span className="shrink-0 font-mono text-[10px] font-black">
                                 ({letters[idx]})
                               </span>
-                              <span className="truncate">{opt}</span>
+                              <span className="break-words">{opt}</span>
                             </div>
                           );
                         })}
@@ -671,7 +673,7 @@ export function PrintableStudio({
               {showSaebAnswerKey && (
                 <div className="rounded-xl border-2 border-indigo-300 bg-indigo-50/70 p-2.5 text-[10px] font-bold text-indigo-950">
                   <p className="font-extrabold">GABARITO OFICIAL DA PROFESSORA (SAEB / CNCA + BNCC):</p>
-                  <div className="mt-1 grid grid-cols-5 gap-1.5">
+                  <div className="mt-1 grid grid-cols-2 gap-1.5 sm:grid-cols-5 print:grid-cols-5">
                     {SAEB_SIMULADO_WORKSHEET.map((q) => (
                       <span
                         key={q.number}
@@ -690,7 +692,7 @@ export function PrintableStudio({
           {sheetKind === 'letras' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   FLORESTA DAS LETRAS — LETRAS × SÍMBOLOS, MAIÚSCULA/MINÚSCULA E DIREÇÃO (H01–H03)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -703,7 +705,7 @@ export function PrintableStudio({
                 <p className="text-xs font-extrabold text-slate-900">
                   1. (H01) CIRCULE APENAS AS <strong>LETRAS DO ALFABETO</strong> (NÃO CIRCULE NÚMEROS NEM SÍMBOLOS):
                 </p>
-                <div className="mt-2.5 grid grid-cols-5 gap-2">
+                <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-5 print:grid-cols-5">
                   {LETTERS_H01_H03_WORKSHEET.symbolGrid.map((cell, idx) => (
                     <div
                       key={idx}
@@ -720,15 +722,15 @@ export function PrintableStudio({
                 <p className="text-xs font-extrabold text-slate-900">
                   2. (H02) LIGUE CADA LETRA <strong>MAIÚSCULA</strong> À MESMA LETRA <strong>MINÚSCULA</strong>:
                 </p>
-                <div className="mt-2.5 grid grid-cols-2 gap-x-10 gap-y-2 px-4">
+                <div className="mt-2.5 space-y-2 px-1 sm:px-4 print:px-4">
                   {LETTERS_H01_H03_WORKSHEET.casePairs.map((pair) => (
-                    <div key={pair.upper} className="col-span-2 flex items-center justify-between gap-8">
-                      <div className="flex w-28 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-1.5 font-display text-lg font-bold">
+                    <div key={pair.upper} className="flex items-center justify-between gap-4 sm:gap-8 print:gap-8">
+                      <div className="flex w-24 items-center justify-between rounded-xl border-2 border-slate-700 px-3 py-1.5 font-display text-lg font-bold sm:w-28 sm:px-4 print:w-28 print:px-4">
                         <span>{pair.upper}</span>
                         <span aria-hidden="true">●</span>
                       </div>
                       <div className="flex-1" aria-hidden="true" />
-                      <div className="flex w-28 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-1.5 font-display text-lg font-bold normal-case tracking-normal">
+                      <div className="flex w-24 items-center justify-between rounded-xl border-2 border-slate-700 px-3 py-1.5 font-display text-lg font-bold normal-case tracking-normal sm:w-28 sm:px-4 print:w-28 print:px-4">
                         <span aria-hidden="true">●</span>
                         <span>{pair.lowerRight}</span>
                       </div>
@@ -742,8 +744,8 @@ export function PrintableStudio({
                 <p className="text-xs font-extrabold text-slate-900">
                   3. (H03) PASSE O LÁPIS NA SETA MOSTRANDO POR ONDE COMEÇAMOS A LER A PARLENDA:
                 </p>
-                <div className="mt-2 flex items-center gap-3 text-sm font-bold text-slate-800">
-                  <span className="rounded-lg border-2 border-slate-800 bg-white px-2.5 py-1 text-xs font-extrabold">
+                <div className="mt-2 flex flex-col items-start gap-2 text-sm font-bold text-slate-800 sm:flex-row sm:items-center sm:gap-3 print:flex-row print:items-center">
+                  <span className="shrink-0 rounded-lg border-2 border-slate-800 bg-white px-2.5 py-1 text-xs font-extrabold">
                     ESQUERDA ➜ DIREITA
                   </span>
                   <span>UM, DOIS, FEIJÃO COM ARROZ. TRÊS, QUATRO, FEIJÃO NO PRATO!</span>
@@ -756,7 +758,7 @@ export function PrintableStudio({
           {sheetKind === 'silabas' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   ILHA DAS SÍLABAS — CIRCULE A SÍLABA INICIAL E ESCREVA A PALAVRA (EF01LP06 • H06)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -764,14 +766,14 @@ export function PrintableStudio({
                   PALAVRA NA LINHA.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 print:grid-cols-2">
                 {INITIAL_SYLLABLE_WORKSHEET.map((item) => (
-                  <div key={item.id} className="rounded-2xl border-2 border-slate-300 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
+                  <div key={item.id} className="overflow-hidden rounded-2xl border-2 border-slate-300 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-4xl" role="img" aria-label={item.word}>
                         {item.emoji}
                       </span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {item.options.map((opt) => (
                           <span
                             key={opt}
@@ -795,7 +797,7 @@ export function PrintableStudio({
           {sheetKind === 'rimas' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   RODA DAS RIMAS — LIGUE AS FIGURAS QUE TERMINAM COM O MESMO SOM (EF01LP08 • H05)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -803,19 +805,19 @@ export function PrintableStudio({
                   QUE RIMA À DIREITA.
                 </p>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {RHYME_PAIRS_WORKSHEET.map((pair) => (
-                  <div key={pair.id} className="flex items-center justify-between gap-8 px-4">
-                    <div className="flex w-52 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-3 font-display text-lg font-bold">
-                      <span>
+                  <div key={pair.id} className="flex items-center justify-between gap-3 px-0 sm:gap-8 sm:px-4 print:gap-8 print:px-4">
+                    <div className="flex w-[44%] items-center justify-between rounded-xl border-2 border-slate-700 px-2.5 py-2.5 font-display text-sm font-bold sm:w-52 sm:px-4 sm:py-3 sm:text-lg print:w-52 print:px-4 print:py-3 print:text-lg">
+                      <span className="truncate">
                         {pair.leftEmoji} {pair.leftWord}
                       </span>
-                      <span aria-hidden="true">●</span>
+                      <span className="shrink-0" aria-hidden="true">●</span>
                     </div>
                     <div className="flex-1" aria-hidden="true" />
-                    <div className="flex w-52 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-3 font-display text-lg font-bold">
-                      <span aria-hidden="true">●</span>
-                      <span>
+                    <div className="flex w-[44%] items-center justify-between rounded-xl border-2 border-slate-700 px-2.5 py-2.5 font-display text-sm font-bold sm:w-52 sm:px-4 sm:py-3 sm:text-lg print:w-52 print:px-4 print:py-3 print:text-lg">
+                      <span className="shrink-0" aria-hidden="true">●</span>
+                      <span className="truncate">
                         {pair.rightEmoji} {pair.rightWord}
                       </span>
                     </div>
@@ -829,7 +831,7 @@ export function PrintableStudio({
           {sheetKind === 'pares' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   OFICINA FÔNICA — PARES MÍNIMOS F/V, P/B E T/D (EF01LP09 • H07)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -837,14 +839,14 @@ export function PrintableStudio({
                   CADA FIGURA E COPIE NA LINHA.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
                 {MINIMAL_PAIRS_WORKSHEET.map((item) => (
-                  <div key={item.id} className="rounded-2xl border-2 border-slate-300 p-4">
-                    <div className="flex items-center justify-between">
+                  <div key={item.id} className="overflow-hidden rounded-2xl border-2 border-slate-300 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-4xl" role="img" aria-label={item.correct}>
                         {item.emoji}
                       </span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <span className="rounded-xl border-2 border-slate-800 px-3 py-1.5 font-display text-base font-bold">
                           {item.a}
                         </span>
@@ -867,7 +869,7 @@ export function PrintableStudio({
           {sheetKind === 'palavras' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   REINO DAS PALAVRAS — JUNTE AS SÍLABAS E FORME A PALAVRA (EF01LP08 • H07/H08)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -879,25 +881,25 @@ export function PrintableStudio({
                 {WORD_BUILD_WORKSHEET.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="flex items-center justify-between gap-4 rounded-2xl border-2 border-slate-300 p-3.5"
+                    className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border-2 border-slate-300 p-3.5 sm:flex-row sm:items-center print:flex-row print:items-center"
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-3">
                       <span className="text-xs font-extrabold">{idx + 1}.</span>
-                      <span className="text-4xl" role="img" aria-label={q.word}>
+                      <span className="text-3xl sm:text-4xl print:text-4xl" role="img" aria-label={q.word}>
                         {q.emoji}
                       </span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {q.scrambled.map((syl, sIdx) => (
                           <span
                             key={sIdx}
-                            className="rounded-xl border-2 border-slate-700 px-3 py-1.5 font-display text-lg font-bold"
+                            className="rounded-xl border-2 border-slate-700 px-3 py-1.5 font-display text-base font-bold sm:text-lg print:text-lg"
                           >
                             {syl}
                           </span>
                         ))}
                       </div>
                     </div>
-                    <div className="w-52 border-b-2 border-slate-700 pt-4 text-[10px] text-slate-400">
+                    <div className="w-full border-b-2 border-slate-700 pt-4 text-[10px] text-slate-400 sm:w-52 print:w-52">
                       ESCREVA A PALAVRA:
                     </div>
                   </div>
@@ -910,7 +912,7 @@ export function PrintableStudio({
           {sheetKind === 'tesourinha' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   TESOURINHA DAS FRASES — SEPARE AS PALAVRAS COM UM TRAÇO E COPIE (EF01LP12 • H04)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -921,9 +923,9 @@ export function PrintableStudio({
               <div className="space-y-4">
                 {GLUED_SENTENCES_WORKSHEET.map((item) => (
                   <div key={item.id} className="rounded-2xl border-2 border-slate-300 p-4">
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">{item.emoji}</span>
-                      <p className="font-display text-2xl font-bold tracking-[0.2em]">
+                    <div className="flex items-center gap-2.5 sm:gap-3">
+                      <span className="shrink-0 text-2xl">{item.emoji}</span>
+                      <p className="break-all font-display text-base font-bold tracking-[0.12em] sm:text-2xl sm:tracking-[0.2em] print:text-2xl print:tracking-[0.2em]">
                         {item.glued}
                       </p>
                     </div>
@@ -940,7 +942,7 @@ export function PrintableStudio({
           {sheetKind === 'frases' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   TREM DAS FRASES — ORGANIZE AS PALAVRAS E ESCREVA A FRASE (EF01LP12 • H09)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -956,7 +958,7 @@ export function PrintableStudio({
                       {q.scrambled.map((w, i) => (
                         <span
                           key={i}
-                          className="rounded-lg border-2 border-slate-700 px-3 py-1 font-display text-sm font-bold"
+                          className="rounded-lg border-2 border-slate-700 px-2.5 py-1 font-display text-xs font-bold sm:px-3 sm:text-sm print:px-3 print:text-sm"
                         >
                           {w}
                         </span>
@@ -975,7 +977,7 @@ export function PrintableStudio({
           {sheetKind === 'generos' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   VILA DAS HISTÓRIAS — LEITURA DE BILHETE E CONVITE (EF01LP16 • H10 / H11)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -983,7 +985,7 @@ export function PrintableStudio({
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2">
                 <div className="rounded-2xl border-2 border-slate-700 bg-slate-50 p-4 text-xs font-bold">
                   <p className="mb-1.5 text-[10px] font-extrabold text-slate-500">TEXTO 1</p>
                   <p>QUERIDA TURMA DO 1º ANO,</p>
@@ -1005,19 +1007,27 @@ export function PrintableStudio({
               <div className="space-y-3.5 text-xs font-bold">
                 <div>
                   <p>1. O TEXTO 1 É UM:</p>
-                  <p className="mt-1">( ) BILHETE &nbsp;&nbsp;&nbsp; ( ) RECEITA DE BOLO &nbsp;&nbsp;&nbsp; ( ) LISTA DE COMPRAS</p>
+                  <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>( ) BILHETE</span>
+                    <span>( ) RECEITA DE BOLO</span>
+                    <span>( ) LISTA DE COMPRAS</span>
+                  </p>
                 </div>
                 <div>
                   <p>2. O QUE AS CRIANÇAS DEVEM LEVAR AMANHÃ (TEXTO 1)?</p>
-                  <div className="mt-4 w-80 border-b-2 border-slate-700" />
+                  <div className="mt-4 w-full max-w-80 border-b-2 border-slate-700" />
                 </div>
                 <div>
                   <p>3. O TEXTO 2 É UM:</p>
-                  <p className="mt-1">( ) CONVITE DE ANIVERSÁRIO &nbsp;&nbsp;&nbsp; ( ) CONTO DE FADAS &nbsp;&nbsp;&nbsp; ( ) POEMA</p>
+                  <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                    <span>( ) CONVITE DE ANIVERSÁRIO</span>
+                    <span>( ) CONTO DE FADAS</span>
+                    <span>( ) POEMA</span>
+                  </p>
                 </div>
                 <div>
                   <p>4. ONDE E QUE DIA VAI SER A FESTA DO LUCAS (TEXTO 2)?</p>
-                  <div className="mt-4 w-80 border-b-2 border-slate-700" />
+                  <div className="mt-4 w-full max-w-80 border-b-2 border-slate-700" />
                 </div>
                 <div>
                   <p>5. DESENHE O SEU CADERNO DE LEITURA OU A FESTA NO PARQUE:</p>
@@ -1031,7 +1041,7 @@ export function PrintableStudio({
           {sheetKind === 'caderno' && (
             <>
               <div>
-                <h2 className="font-display text-lg font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-slate-900 sm:text-lg print:text-lg">
                   CADERNO DE LEITURA — {READING_NOTEBOOK_DAYS[notebookBimesterIdx].title} (EF01LP05)
                 </h2>
                 <p className="text-xs text-slate-600">
@@ -1039,7 +1049,7 @@ export function PrintableStudio({
                   ALTA, SEPARE AS SÍLABAS E PINTE A ESTRELA!
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2">
                 {READING_NOTEBOOK_DAYS[notebookBimesterIdx].words.map((w, idx) => (
                   <div
                     key={w.word}
@@ -1066,16 +1076,16 @@ export function PrintableStudio({
           )}
         </div>
 
-        <footer className="mt-6 flex items-center justify-between gap-3 border-t border-slate-300 pt-3 text-[10px] font-bold text-slate-500 print:mt-4">
+        <footer className="mt-6 flex flex-col items-start justify-between gap-2 border-t border-slate-300 pt-3 text-[10px] font-bold text-slate-500 sm:flex-row sm:items-center print:mt-4 print:flex-row print:items-center">
           <div className="flex items-center gap-2">
             <img
               src="/icon-192.png?v=3"
               alt="Logo AlfaMundo — Coruja Lumi"
-              className="h-6 w-6 rounded-md object-cover"
+              className="h-6 w-6 shrink-0 rounded-md object-cover"
             />
             <span>ALFAMUNDO • MASCOTE LUMI — PROJETO PEDAGÓGICO AUTORAL • 1º ANO EF</span>
           </div>
-          <span>
+          <span className="shrink-0">
             {isReport
               ? 'ALINHADO À BNCC, SAEB E CNCA (MEC)'
               : 'CONQUISTA DO DIA: ( ) ⭐ ( ) ⭐⭐ ( ) ⭐⭐⭐'}

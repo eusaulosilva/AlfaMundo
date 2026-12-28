@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alfamundo-v5';
+const CACHE_NAME = 'alfamundo-v6';
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest?v=3',
