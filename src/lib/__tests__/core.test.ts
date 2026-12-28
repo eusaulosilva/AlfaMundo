@@ -305,21 +305,62 @@ describe('Literacy Letter Style (EF01LP11) & Friendly Errors', () => {
   });
 });
 
-describe('Expanded Reading Banks Seed & Printable Syllable Accuracy', () => {
-  test('provides 26 enriched BNCC reading banks totaling 244 items within the safe 10-item rule limit', async () => {
+describe('Expanded Reading Banks Seed & Printable Worksheet Accuracy', () => {
+  test('provides 50 enriched BNCC reading banks totaling 476 items with accurate syllable counts and no duplicates per category', async () => {
     const { READING_BANKS_SEED } = await import('../../data/readingBanksSeed');
-    expect(READING_BANKS_SEED.length).toBe(26);
+    expect(READING_BANKS_SEED.length).toBe(50);
+
+    const seenByCategory = new Map<string, Set<string>>();
+    const expectedSyllableCount: Record<string, number> = {
+      monossilabas: 1,
+      dissilabas: 2,
+      trissilabas: 3,
+      polissilabas: 4,
+    };
+
     let total = 0;
     for (const bank of READING_BANKS_SEED) {
       expect(bank.items.length).toBeGreaterThanOrEqual(8);
       expect(bank.items.length).toBeLessThanOrEqual(10);
       total += bank.items.length;
+
+      if (!seenByCategory.has(bank.category)) {
+        seenByCategory.set(bank.category, new Set());
+      }
+      const seen = seenByCategory.get(bank.category)!;
+
+      for (const item of bank.items) {
+        expect(seen.has(item.text)).toBe(false);
+        seen.add(item.text);
+
+        if (item.syllables) {
+          expect(item.syllables.replace(/-/g, '')).toBe(item.text);
+          const count = item.syllables.split('-').length;
+          if (bank.category in expectedSyllableCount) {
+            expect(count).toBe(expectedSyllableCount[bank.category]);
+          }
+          if (bank.category === 'silabas_simples') {
+            for (const syl of item.syllables.split('-')) {
+              expect(syl).toMatch(/^[BCDFGHJKLMNPQRSTVWXYZ][AEIOUÁÉÍÓÚÂÊÔÃÕ]$/);
+            }
+          }
+        }
+      }
     }
-    expect(total).toBe(244);
+    expect(total).toBe(476);
   });
 
-  test('every Ilha das Sílabas printable card starts with its correct initial syllable option', async () => {
-    const { INITIAL_SYLLABLE_WORKSHEET } = await import('../../components/PrintableStudio');
+  test('every printable worksheet (Sílabas, Rimas, Pares Mínimos, Montar Palavras, Tesourinha e Trem das Frases) is pedagogically valid', async () => {
+    const {
+      INITIAL_SYLLABLE_WORKSHEET,
+      RHYME_PAIRS_WORKSHEET,
+      MINIMAL_PAIRS_WORKSHEET,
+      WORD_BUILD_WORKSHEET,
+      GLUED_SENTENCES_WORKSHEET,
+      SENTENCE_TRAIN_WORKSHEET,
+    } = await import('../../components/PrintableStudio');
+
+    // 1. Ilha das Sílabas (8 cards)
     expect(INITIAL_SYLLABLE_WORKSHEET.length).toBe(8);
     for (const item of INITIAL_SYLLABLE_WORKSHEET) {
       expect(item.options).toContain(item.correctSyllable);
@@ -328,5 +369,57 @@ describe('Expanded Reading Banks Seed & Printable Syllable Accuracy', () => {
         expect(opt.length).toBeLessThanOrEqual(3);
       }
     }
+
+    // 2. Roda das Rimas (6 pairs, none aligned horizontally, exact bijection)
+    expect(RHYME_PAIRS_WORKSHEET.length).toBe(6);
+    const rightWords = new Set(RHYME_PAIRS_WORKSHEET.map((p) => p.rightWord));
+    expect(rightWords.size).toBe(6);
+    for (const pair of RHYME_PAIRS_WORKSHEET) {
+      expect(pair.correctRightWord).not.toBe(pair.rightWord);
+      expect(rightWords.has(pair.correctRightWord)).toBe(true);
+    }
+
+    // 3. Pares Mínimos (6 real minimal pairs differing by exactly 1 consonant)
+    expect(MINIMAL_PAIRS_WORKSHEET.length).toBe(6);
+    for (const pair of MINIMAL_PAIRS_WORKSHEET) {
+      expect([pair.a, pair.b]).toContain(pair.correct);
+      expect(pair.a.length).toBe(pair.b.length);
+      let diffs = 0;
+      for (let i = 0; i < pair.a.length; i += 1) {
+        if (pair.a[i] !== pair.b[i]) diffs += 1;
+      }
+      expect(diffs).toBe(1);
+    }
+
+    // 4. Montar Palavras (6 words, genuinely scrambled)
+    expect(WORD_BUILD_WORKSHEET.length).toBe(6);
+    for (const q of WORD_BUILD_WORKSHEET) {
+      expect(q.syllables.join('')).toBe(q.word);
+      expect(q.scrambled.join('')).not.toBe(q.word);
+      expect([...q.scrambled].sort()).toEqual([...q.syllables].sort());
+    }
+
+    // 5. Tesourinha das Frases (5 glued sentences)
+    expect(GLUED_SENTENCES_WORKSHEET.length).toBe(5);
+    for (const item of GLUED_SENTENCES_WORKSHEET) {
+      expect(item.words.join('')).toBe(item.glued);
+    }
+
+    // 6. Trem das Frases (5 full sentences, genuinely scrambled & not simple reverse)
+    expect(SENTENCE_TRAIN_WORKSHEET.length).toBe(5);
+    for (const q of SENTENCE_TRAIN_WORKSHEET) {
+      expect(q.scrambled).not.toEqual(q.words);
+      expect(q.scrambled).not.toEqual([...q.words].reverse());
+      expect([...q.scrambled].sort()).toEqual([...q.words].sort());
+    }
+  });
+
+  test('4th bimester SONDAGEM_TEMPLATES uses a true 2-syllable word (LAGO) instead of FLOR', async () => {
+    const { SONDAGEM_TEMPLATES } = await import('../../data/pedagogy');
+    const bim4 = SONDAGEM_TEMPLATES.find((t) => t.bimester === 4);
+    expect(bim4).toBeDefined();
+    expect(bim4?.dissilaba).toBe('LAGO');
+    expect(bim4?.sentence).toBe('O SOL BRILHA NO LAGO.');
   });
 });
+

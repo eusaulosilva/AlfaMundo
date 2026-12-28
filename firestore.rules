@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Assumed Data Model & Strict Role Separation (Etapas 1–5 — Hardened):
 // - /bnccSkills/{skillCode}: pre-seeded 1st-grade BNCC Portuguese Language skills catalog (17 official codes; read by authenticated users; write restricted strictly to bootstrapped admin).
-// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (26 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 10 items).
+// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (50 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 10 items).
 // - /authorizedTeachers/{teacherEmail}: emails authorized by bootstrapped coordinator/admin for Educator access.
 // - /userProfiles/{uid}: accountRole ('teacher' | 'student'), server-validated Timestamp trialStartedAt (== request.time) & trialEndsAt (request.time + 7d ± 10m), immutable subscriptionStatus/subscriptionPlan, childOnboardingDone, linkedStudentId, linkedTeacherId.
 //   Teacher-to-student downgrade revokes docente_isento entitlement (requires subscriptionStatus == 'expired' && subscriptionPlan == 'mensal_familia').
@@ -102,24 +102,25 @@ service cloud.firestore {
     }
 
     function isReservedSeedBankId(bankId) {
-      return bankId in [
-        'seed_silabas_simples', 'seed_silabas_simples_2', 'seed_silabas_simples_3', 'seed_silabas_simples_4',
-        'seed_monossilabas', 'seed_monossilabas_2', 'seed_monossilabas_3', 'seed_monossilabas_4',
-        'seed_dissilabas', 'seed_dissilabas_2', 'seed_dissilabas_3', 'seed_dissilabas_4',
-        'seed_trissilabas', 'seed_trissilabas_2', 'seed_trissilabas_3', 'seed_trissilabas_4',
-        'seed_polissilabas', 'seed_polissilabas_2', 'seed_polissilabas_3', 'seed_polissilabas_4',
-        'seed_frases_curtas', 'seed_frases_curtas_2', 'seed_frases_curtas_3', 'seed_frases_curtas_4',
-        'seed_pequenos_textos', 'seed_pequenos_textos_2'
-      ];
+      return bankId is string
+        && (
+          bankId.matches('^seed_(silabas_simples|dissilabas|trissilabas|polissilabas|frases_curtas)(_[2-8])?$')
+          || bankId.matches('^seed_monossilabas(_[2-6])?$')
+          || bankId.matches('^seed_pequenos_textos(_[2-4])?$')
+        );
     }
 
     function isMatchingSeedBankIdForCategory(bankId, category) {
-      return isReservedSeedBankId(bankId)
+      return bankId is string
+        && category is string
         && (
-          bankId == 'seed_' + category
-          || bankId == 'seed_' + category + '_2'
-          || bankId == 'seed_' + category + '_3'
-          || bankId == 'seed_' + category + '_4'
+          (category == 'silabas_simples' && bankId.matches('^seed_silabas_simples(_[2-8])?$'))
+          || (category == 'monossilabas' && bankId.matches('^seed_monossilabas(_[2-6])?$'))
+          || (category == 'dissilabas' && bankId.matches('^seed_dissilabas(_[2-8])?$'))
+          || (category == 'trissilabas' && bankId.matches('^seed_trissilabas(_[2-8])?$'))
+          || (category == 'polissilabas' && bankId.matches('^seed_polissilabas(_[2-8])?$'))
+          || (category == 'frases_curtas' && bankId.matches('^seed_frases_curtas(_[2-8])?$'))
+          || (category == 'pequenos_textos' && bankId.matches('^seed_pequenos_textos(_[2-4])?$'))
         );
     }
 

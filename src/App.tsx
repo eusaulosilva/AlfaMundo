@@ -2970,7 +2970,9 @@ export function App() {
                 attemptLogs={effectiveLogs}
                 readingEntries={effectiveReading}
                 surveys={effectiveSurveys}
+                diagnosticSessions={effectiveDiagnosticSessions}
                 fluencyRecords={effectiveFluency}
+                timedTests={effectiveTimedTests}
                 initialSheet={printPreset}
               />
             )}

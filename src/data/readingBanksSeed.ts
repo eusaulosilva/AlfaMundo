@@ -44,12 +44,12 @@ export const READING_BANK_CATEGORY_LABELS: Record<
     label: 'Pequenos Textos (BNCC)',
     shortLabel: 'Textos',
     emoji: '📚',
-    description: 'Parlendas, quadrinhas, cantigas, trava-línguas, bilhetes, listas e mini-histórias do 1º ano.',
+    description: 'Parlendas, quadrinhas, cantigas, trava-línguas, adivinhas, bilhetes, listas e mini-histórias do 1º ano.',
   },
 };
 
 const SEED_TIMESTAMP = '2026-01-15T12:00:00.000Z';
-const SEED_UPDATED_TIMESTAMP = '2026-12-28T01:00:00.000Z';
+const SEED_UPDATED_TIMESTAMP = '2026-12-28T02:00:00.000Z';
 
 function makeWordItems(
   prefix: string,
@@ -65,11 +65,18 @@ function makeWordItems(
 }
 
 /**
- * Seed ampliado e organizado em 26 bancos temáticos oficiais do 1º ano (<= 10 itens por banco).
- * Total: 244 itens pedagógicos alinhados à BNCC (EF01LP05–EF01LP16, EF12LP01).
+ * Seed ampliado e organizado em 50 bancos temáticos oficiais do 1º ano (<= 10 itens por banco).
+ * Total: 476 itens pedagógicos alinhados à BNCC (EF01LP05–EF01LP16, EF12LP01):
+ * - 80 Sílabas Simples (CV) em 8 blocos
+ * - 60 Monossílabas (1 sílaba) em 6 blocos
+ * - 80 Dissílabas (2 sílabas) em 8 blocos
+ * - 80 Trissílabas (3 sílabas) em 8 blocos
+ * - 80 Polissílabas (4 sílabas) em 8 blocos
+ * - 64 Frases Curtas em 8 blocos
+ * - 32 Pequenos Textos BNCC em 4 blocos
  */
 export const READING_BANKS_SEED: ReadingBank[] = [
-  // 1. Sílabas Simples (CV) — 4 bancos x 10 = 40 palavras
+  // 1. Sílabas Simples (CV) — 8 blocos x 10 = 80 palavras
   {
     id: 'seed_silabas_simples',
     ownerId: 'system',
@@ -174,8 +181,116 @@ export const READING_BANKS_SEED: ReadingBank[] = [
       31
     ),
   },
+  {
+    id: 'seed_silabas_simples_5',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Sílabas Simples (CV) — Bloco 5 (Objetos)',
+    category: 'silabas_simples',
+    bnccCodes: ['EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'cv',
+      [
+        { text: 'FACA', syllables: 'FA-CA' },
+        { text: 'FILA', syllables: 'FI-LA' },
+        { text: 'FOTO', syllables: 'FO-TO' },
+        { text: 'FITA', syllables: 'FI-TA' },
+        { text: 'SALA', syllables: 'SA-LA' },
+        { text: 'SOPA', syllables: 'SO-PA' },
+        { text: 'SELO', syllables: 'SE-LO' },
+        { text: 'SOFÁ', syllables: 'SO-FÁ' },
+        { text: 'SACO', syllables: 'SA-CO' },
+        { text: 'BICO', syllables: 'BI-CO' },
+      ],
+      41
+    ),
+  },
+  {
+    id: 'seed_silabas_simples_6',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Sílabas Simples (CV) — Bloco 6 (Cotidiano)',
+    category: 'silabas_simples',
+    bnccCodes: ['EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'cv',
+      [
+        { text: 'PANO', syllables: 'PA-NO' },
+        { text: 'PENA', syllables: 'PE-NA' },
+        { text: 'PERA', syllables: 'PE-RA' },
+        { text: 'POTE', syllables: 'PO-TE' },
+        { text: 'PULO', syllables: 'PU-LO' },
+        { text: 'CAPA', syllables: 'CA-PA' },
+        { text: 'COLA', syllables: 'CO-LA' },
+        { text: 'CUBO', syllables: 'CU-BO' },
+        { text: 'GOLA', syllables: 'GO-LA' },
+        { text: 'GOTA', syllables: 'GO-TA' },
+      ],
+      51
+    ),
+  },
+  {
+    id: 'seed_silabas_simples_7',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Sílabas Simples (CV) — Bloco 7 (Exploração)',
+    category: 'silabas_simples',
+    bnccCodes: ['EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'cv',
+      [
+        { text: 'GELO', syllables: 'GE-LO' },
+        { text: 'GEMA', syllables: 'GE-MA' },
+        { text: 'LUVA', syllables: 'LU-VA' },
+        { text: 'LIMA', syllables: 'LI-MA' },
+        { text: 'LUPA', syllables: 'LU-PA' },
+        { text: 'MATO', syllables: 'MA-TO' },
+        { text: 'MURO', syllables: 'MU-RO' },
+        { text: 'NAVE', syllables: 'NA-VE' },
+        { text: 'NETO', syllables: 'NE-TO' },
+        { text: 'NOVE', syllables: 'NO-VE' },
+      ],
+      61
+    ),
+  },
+  {
+    id: 'seed_silabas_simples_8',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Sílabas Simples (CV) — Bloco 8 (Trissílabas CV)',
+    category: 'silabas_simples',
+    bnccCodes: ['EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'cv',
+      [
+        { text: 'CANECA', syllables: 'CA-NE-CA' },
+        { text: 'CANETA', syllables: 'CA-NE-TA' },
+        { text: 'CORUJA', syllables: 'CO-RU-JA' },
+        { text: 'GIRAFA', syllables: 'GI-RA-FA' },
+        { text: 'JANELA', syllables: 'JA-NE-LA' },
+        { text: 'MENINA', syllables: 'ME-NI-NA' },
+        { text: 'MENINO', syllables: 'ME-NI-NO' },
+        { text: 'PETECA', syllables: 'PE-TE-CA' },
+        { text: 'SALADA', syllables: 'SA-LA-DA' },
+        { text: 'TUCANO', syllables: 'TU-CA-NO' },
+      ],
+      71
+    ),
+  },
 
-  // 2. 1 Sílaba (Monossílabas) — 4 bancos (10+10+8+8 = 36 palavras)
+  // 2. 1 Sílaba (Monossílabas) — 6 blocos x 10 = 60 palavras
   {
     id: 'seed_monossilabas',
     ownerId: 'system',
@@ -247,6 +362,8 @@ export const READING_BANKS_SEED: ReadingBank[] = [
         { text: 'MÊS', syllables: 'MÊS' },
         { text: 'VEZ', syllables: 'VEZ' },
         { text: 'VOZ', syllables: 'VOZ' },
+        { text: 'GIZ', syllables: 'GIZ' },
+        { text: 'FÉ', syllables: 'FÉ' },
       ],
       21
     ),
@@ -272,12 +389,68 @@ export const READING_BANKS_SEED: ReadingBank[] = [
         { text: 'FIM', syllables: 'FIM' },
         { text: 'SOM', syllables: 'SOM' },
         { text: 'BEM', syllables: 'BEM' },
+        { text: 'BOM', syllables: 'BOM' },
+        { text: 'TOM', syllables: 'TOM' },
       ],
-      29
+      31
+    ),
+  },
+  {
+    id: 'seed_monossilabas_5',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '1 Sílaba (Monossílabas) — Bloco 5 (Números e Ações)',
+    category: 'monossilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP07', 'EF01LP08', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'mono',
+      [
+        { text: 'UM', syllables: 'UM' },
+        { text: 'DOIS', syllables: 'DOIS' },
+        { text: 'TRÊS', syllables: 'TRÊS' },
+        { text: 'SEIS', syllables: 'SEIS' },
+        { text: 'DEZ', syllables: 'DEZ' },
+        { text: 'CEM', syllables: 'CEM' },
+        { text: 'MIL', syllables: 'MIL' },
+        { text: 'LER', syllables: 'LER' },
+        { text: 'VER', syllables: 'VER' },
+        { text: 'RIR', syllables: 'RIR' },
+      ],
+      41
+    ),
+  },
+  {
+    id: 'seed_monossilabas_6',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '1 Sílaba (Monossílabas) — Bloco 6 (Cotidiano)',
+    category: 'monossilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP07', 'EF01LP08', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'mono',
+      [
+        { text: 'CHÃO', syllables: 'CHÃO' },
+        { text: 'GRÃO', syllables: 'GRÃO' },
+        { text: 'VÓ', syllables: 'VÓ' },
+        { text: 'VÔ', syllables: 'VÔ' },
+        { text: 'SUL', syllables: 'SUL' },
+        { text: 'GOL', syllables: 'GOL' },
+        { text: 'GEL', syllables: 'GEL' },
+        { text: 'VÉU', syllables: 'VÉU' },
+        { text: 'CRUZ', syllables: 'CRUZ' },
+        { text: 'SIM', syllables: 'SIM' },
+      ],
+      51
     ),
   },
 
-  // 3. 2 Sílabas (Dissílabas) — 4 bancos x 10 = 40 palavras
+  // 3. 2 Sílabas (Dissílabas) — 8 blocos x 10 = 80 palavras
   {
     id: 'seed_dissilabas',
     ownerId: 'system',
@@ -382,8 +555,116 @@ export const READING_BANKS_SEED: ReadingBank[] = [
       31
     ),
   },
+  {
+    id: 'seed_dissilabas_5',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '2 Sílabas (Dissílabas) — Bloco 5 (Frutas e Comidas)',
+    category: 'dissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'di',
+      [
+        { text: 'UVA', syllables: 'U-VA' },
+        { text: 'PERA', syllables: 'PE-RA' },
+        { text: 'CAJU', syllables: 'CA-JU' },
+        { text: 'COCO', syllables: 'CO-CO' },
+        { text: 'FIGO', syllables: 'FI-GO' },
+        { text: 'QUEIJO', syllables: 'QUEI-JO' },
+        { text: 'LEITE', syllables: 'LEI-TE' },
+        { text: 'ARROZ', syllables: 'AR-ROZ' },
+        { text: 'CARNE', syllables: 'CAR-NE' },
+        { text: 'SOPA', syllables: 'SO-PA' },
+      ],
+      41
+    ),
+  },
+  {
+    id: 'seed_dissilabas_6',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '2 Sílabas (Dissílabas) — Bloco 6 (Animais)',
+    category: 'dissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'di',
+      [
+        { text: 'COBRA', syllables: 'CO-BRA' },
+        { text: 'PORCO', syllables: 'POR-CO' },
+        { text: 'GALO', syllables: 'GA-LO' },
+        { text: 'ONÇA', syllables: 'ON-ÇA' },
+        { text: 'TATU', syllables: 'TA-TU' },
+        { text: 'FOCA', syllables: 'FO-CA' },
+        { text: 'GRILO', syllables: 'GRI-LO' },
+        { text: 'LESMA', syllables: 'LES-MA' },
+        { text: 'MOSCA', syllables: 'MOS-CA' },
+        { text: 'PULGA', syllables: 'PUL-GA' },
+      ],
+      51
+    ),
+  },
+  {
+    id: 'seed_dissilabas_7',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '2 Sílabas (Dissílabas) — Bloco 7 (Escola e Casa)',
+    category: 'dissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'di',
+      [
+        { text: 'LOUSA', syllables: 'LOU-SA' },
+        { text: 'RÉGUA', syllables: 'RÉ-GUA' },
+        { text: 'COLA', syllables: 'CO-LA' },
+        { text: 'TINTA', syllables: 'TIN-TA' },
+        { text: 'PASTA', syllables: 'PAS-TA' },
+        { text: 'BOLSA', syllables: 'BOL-SA' },
+        { text: 'PRATO', syllables: 'PRA-TO' },
+        { text: 'GARFO', syllables: 'GAR-FO' },
+        { text: 'JARRA', syllables: 'JAR-RA' },
+        { text: 'PENTE', syllables: 'PEN-TE' },
+      ],
+      61
+    ),
+  },
+  {
+    id: 'seed_dissilabas_8',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '2 Sílabas (Dissílabas) — Bloco 8 (Natureza e Lazer)',
+    category: 'dissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'di',
+      [
+        { text: 'VENTO', syllables: 'VEN-TO' },
+        { text: 'TERRA', syllables: 'TER-RA' },
+        { text: 'MATO', syllables: 'MA-TO' },
+        { text: 'CAMPO', syllables: 'CAM-PO' },
+        { text: 'PRAIA', syllables: 'PRAI-A' },
+        { text: 'ILHA', syllables: 'I-LHA' },
+        { text: 'MORRO', syllables: 'MOR-RO' },
+        { text: 'FESTA', syllables: 'FES-TA' },
+        { text: 'PIPA', syllables: 'PI-PA' },
+        { text: 'CORDA', syllables: 'COR-DA' },
+      ],
+      71
+    ),
+  },
 
-  // 4. 3 Sílabas (Trissílabas) — 4 bancos x 10 = 40 palavras
+  // 4. 3 Sílabas (Trissílabas) — 8 blocos x 10 = 80 palavras
   {
     id: 'seed_trissilabas',
     ownerId: 'system',
@@ -488,8 +769,116 @@ export const READING_BANKS_SEED: ReadingBank[] = [
       31
     ),
   },
+  {
+    id: 'seed_trissilabas_5',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '3 Sílabas (Trissílabas) — Bloco 5 (Frutas e Alimentos)',
+    category: 'trissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'tri',
+      [
+        { text: 'GOIABA', syllables: 'GOI-A-BA' },
+        { text: 'AMEIXA', syllables: 'A-MEI-XA' },
+        { text: 'CEREJA', syllables: 'CE-RE-JA' },
+        { text: 'PÊSSEGO', syllables: 'PÊS-SE-GO' },
+        { text: 'PEPINO', syllables: 'PE-PI-NO' },
+        { text: 'CEBOLA', syllables: 'CE-BO-LA' },
+        { text: 'ALFACE', syllables: 'AL-FA-CE' },
+        { text: 'BOLACHA', syllables: 'BO-LA-CHA' },
+        { text: 'BISCOITO', syllables: 'BIS-COI-TO' },
+        { text: 'FARINHA', syllables: 'FA-RI-NHA' },
+      ],
+      41
+    ),
+  },
+  {
+    id: 'seed_trissilabas_6',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '3 Sílabas (Trissílabas) — Bloco 6 (Animais)',
+    category: 'trissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'tri',
+      [
+        { text: 'CAMELO', syllables: 'CA-ME-LO' },
+        { text: 'CANGURU', syllables: 'CAN-GU-RU' },
+        { text: 'GOLFINHO', syllables: 'GOL-FI-NHO' },
+        { text: 'TUBARÃO', syllables: 'TU-BA-RÃO' },
+        { text: 'GAIVOTA', syllables: 'GAI-VO-TA' },
+        { text: 'LAGARTO', syllables: 'LA-GAR-TO' },
+        { text: 'JABUTI', syllables: 'JA-BU-TI' },
+        { text: 'OVELHA', syllables: 'O-VE-LHA' },
+        { text: 'BESOURO', syllables: 'BE-SOU-RO' },
+        { text: 'ARARA', syllables: 'A-RA-RA' },
+      ],
+      51
+    ),
+  },
+  {
+    id: 'seed_trissilabas_7',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '3 Sílabas (Trissílabas) — Bloco 7 (Escola e Casa)',
+    category: 'trissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'tri',
+      [
+        { text: 'BORRACHA', syllables: 'BOR-RA-CHA' },
+        { text: 'TESOURA', syllables: 'TE-SOU-RA' },
+        { text: 'CANETA', syllables: 'CA-NE-TA' },
+        { text: 'ESTOJO', syllables: 'ES-TO-JO' },
+        { text: 'MERENDA', syllables: 'ME-REN-DA' },
+        { text: 'RECREIO', syllables: 'RE-CREI-O' },
+        { text: 'COZINHA', syllables: 'CO-ZI-NHA' },
+        { text: 'VARANDA', syllables: 'VA-RAN-DA' },
+        { text: 'TAPETE', syllables: 'TA-PE-TE' },
+        { text: 'CORTINA', syllables: 'COR-TI-NA' },
+      ],
+      61
+    ),
+  },
+  {
+    id: 'seed_trissilabas_8',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '3 Sílabas (Trissílabas) — Bloco 8 (Corpo e Mundo)',
+    category: 'trissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP09', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'tri',
+      [
+        { text: 'CABELO', syllables: 'CA-BE-LO' },
+        { text: 'ORELHA', syllables: 'O-RE-LHA' },
+        { text: 'JOELHO', syllables: 'JO-E-LHO' },
+        { text: 'BARRIGA', syllables: 'BAR-RI-GA' },
+        { text: 'CORAÇÃO', syllables: 'CO-RA-ÇÃO' },
+        { text: 'FLORESTA', syllables: 'FLO-RES-TA' },
+        { text: 'MONTANHA', syllables: 'MON-TA-NHA' },
+        { text: 'CIDADE', syllables: 'CI-DA-DE' },
+        { text: 'PALHAÇO', syllables: 'PA-LHA-ÇO' },
+        { text: 'VIOLÃO', syllables: 'VI-O-LÃO' },
+      ],
+      71
+    ),
+  },
 
-  // 5. 4 Sílabas (Polissílabas) — 4 bancos x 10 = 40 palavras
+  // 5. 4 Sílabas (Polissílabas) — 8 blocos x 10 = 80 palavras
   {
     id: 'seed_polissilabas',
     ownerId: 'system',
@@ -594,8 +983,116 @@ export const READING_BANKS_SEED: ReadingBank[] = [
       31
     ),
   },
+  {
+    id: 'seed_polissilabas_5',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '4 Sílabas (Polissílabas) — Bloco 5 (Animais e Natureza)',
+    category: 'polissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'poli',
+      [
+        { text: 'JOANINHA', syllables: 'JO-A-NI-NHA' },
+        { text: 'CAMALEÃO', syllables: 'CA-MA-LE-ÃO' },
+        { text: 'CAPIVARA', syllables: 'CA-PI-VA-RA' },
+        { text: 'ESCORPIÃO', syllables: 'ES-COR-PI-ÃO' },
+        { text: 'TUCANINHO', syllables: 'TU-CA-NI-NHO' },
+        { text: 'VAGALUME', syllables: 'VA-GA-LU-ME' },
+        { text: 'CALOPSITA', syllables: 'CA-LOP-SI-TA' },
+        { text: 'PRIMAVERA', syllables: 'PRI-MA-VE-RA' },
+        { text: 'AMANHECER', syllables: 'A-MA-NHE-CER' },
+        { text: 'TEMPESTADE', syllables: 'TEM-PES-TA-DE' },
+      ],
+      41
+    ),
+  },
+  {
+    id: 'seed_polissilabas_6',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '4 Sílabas (Polissílabas) — Bloco 6 (Frutas e Culinária)',
+    category: 'polissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'poli',
+      [
+        { text: 'ABÓBORA', syllables: 'A-BÓ-BO-RA' },
+        { text: 'MARACUJÁ', syllables: 'MA-RA-CU-JÁ' },
+        { text: 'TANGERINA', syllables: 'TAN-GE-RI-NA' },
+        { text: 'BERINJELA', syllables: 'BE-RIN-JE-LA' },
+        { text: 'BETERRABA', syllables: 'BE-TER-RA-BA' },
+        { text: 'LIMONADA', syllables: 'LI-MO-NA-DA' },
+        { text: 'PANQUEQUINHA', syllables: 'PAN-QUE-QUI-NHA' },
+        { text: 'CHURRASQUEIRA', syllables: 'CHUR-RAS-QUEI-RA' },
+        { text: 'MERENDINHA', syllables: 'ME-REN-DI-NHA' },
+        { text: 'MAMADEIRA', syllables: 'MA-MA-DEI-RA' },
+      ],
+      51
+    ),
+  },
+  {
+    id: 'seed_polissilabas_7',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '4 Sílabas (Polissílabas) — Bloco 7 (Escola e Profissões)',
+    category: 'polissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'poli',
+      [
+        { text: 'APONTADOR', syllables: 'A-PON-TA-DOR' },
+        { text: 'CADERNETA', syllables: 'CA-DER-NE-TA' },
+        { text: 'EDUCAÇÃO', syllables: 'E-DU-CA-ÇÃO' },
+        { text: 'EXERCÍCIO', syllables: 'E-XER-CÍ-CIO' },
+        { text: 'AVENTURA', syllables: 'A-VEN-TU-RA' },
+        { text: 'ENFERMEIRA', syllables: 'EN-FER-MEI-RA' },
+        { text: 'COZINHEIRO', syllables: 'CO-ZI-NHEI-RO' },
+        { text: 'JARDINEIRO', syllables: 'JAR-DI-NEI-RO' },
+        { text: 'MOTORISTA', syllables: 'MO-TO-RIS-TA' },
+        { text: 'ASTRONAUTA', syllables: 'AS-TRO-NAU-TA' },
+      ],
+      61
+    ),
+  },
+  {
+    id: 'seed_polissilabas_8',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: '4 Sílabas (Polissílabas) — Bloco 8 (Brinquedos e Casa)',
+    category: 'polissilabas',
+    bnccCodes: ['EF01LP06', 'EF01LP08', 'EF01LP13', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: makeWordItems(
+      'poli',
+      [
+        { text: 'PATINETE', syllables: 'PA-TI-NE-TE' },
+        { text: 'ESCORREGA', syllables: 'ES-COR-RE-GA' },
+        { text: 'AMIGUINHO', syllables: 'A-MI-GUI-NHO' },
+        { text: 'BRINCADEIRA', syllables: 'BRIN-CA-DEI-RA' },
+        { text: 'COBERTURA', syllables: 'CO-BER-TU-RA' },
+        { text: 'VENTILADOR', syllables: 'VEN-TI-LA-DOR' },
+        { text: 'ASPIRADOR', syllables: 'AS-PI-RA-DOR' },
+        { text: 'DESPERTADOR', syllables: 'DES-PER-TA-DOR' },
+        { text: 'ALMOFADA', syllables: 'AL-MO-FA-DA' },
+        { text: 'CARAMUJO', syllables: 'CA-RA-MU-JO' },
+      ],
+      71
+    ),
+  },
 
-  // 6. Frases Curtas — 4 bancos x 8 = 32 frases
+  // 6. Frases Curtas — 8 blocos x 8 = 64 frases
   {
     id: 'seed_frases_curtas',
     ownerId: 'system',
@@ -680,8 +1177,92 @@ export const READING_BANKS_SEED: ReadingBank[] = [
       { id: 'frase_32', text: 'O ELEFANTE BEBE ÁGUA COM A TROMBA.', promptKey: 'bank_frase_32' },
     ],
   },
+  {
+    id: 'seed_frases_curtas_5',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Frases Curtas — Bloco 5 (Família e Casa)',
+    category: 'frases_curtas',
+    bnccCodes: ['EF01LP01', 'EF01LP12', 'EF01LP14', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: [
+      { id: 'frase_33', text: 'A VOVÓ CONTA HISTÓRIAS NA SALA.', promptKey: 'bank_frase_33' },
+      { id: 'frase_34', text: 'O PAPAI FEZ SUCO DE LARANJA.', promptKey: 'bank_frase_34' },
+      { id: 'frase_35', text: 'A MAMÃE REGOU AS PLANTINHAS.', promptKey: 'bank_frase_35' },
+      { id: 'frase_36', text: 'MEU CACHORRINHO ABANA O RABO.', promptKey: 'bank_frase_36' },
+      { id: 'frase_37', text: 'A CASA ESTÁ CHEIA DE ALEGRIA!', promptKey: 'bank_frase_37' },
+      { id: 'frase_38', text: 'EU ARRUMEI OS MEUS BRINQUEDOS.', promptKey: 'bank_frase_38' },
+      { id: 'frase_39', text: 'VAMOS JANTAR SOPA QUENTINHA?', promptKey: 'bank_frase_39' },
+      { id: 'frase_40', text: 'O BEBÊ SORRI NO BERÇO.', promptKey: 'bank_frase_40' },
+    ],
+  },
+  {
+    id: 'seed_frases_curtas_6',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Frases Curtas — Bloco 6 (Frutas e Pomar)',
+    category: 'frases_curtas',
+    bnccCodes: ['EF01LP01', 'EF01LP12', 'EF01LP14', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: [
+      { id: 'frase_41', text: 'A UVA ROXA ESTÁ MUITO DOCE.', promptKey: 'bank_frase_41' },
+      { id: 'frase_42', text: 'O MORANGO VERMELHO CHEIRA BEM.', promptKey: 'bank_frase_42' },
+      { id: 'frase_43', text: 'COMI SALADA DE ALFACE E TOMATE.', promptKey: 'bank_frase_43' },
+      { id: 'frase_44', text: 'O ABACAXI TEM UMA COROA VERDE.', promptKey: 'bank_frase_44' },
+      { id: 'frase_45', text: 'QUAL É A SUA FRUTA FAVORITA?', promptKey: 'bank_frase_45' },
+      { id: 'frase_46', text: 'A GOIABA MADURA CAIU NO CHÃO.', promptKey: 'bank_frase_46' },
+      { id: 'frase_47', text: 'TOMAMOS VITAMINA DE BANANA.', promptKey: 'bank_frase_47' },
+      { id: 'frase_48', text: 'A MAÇÃ CROCANTE FAZ CRAC!', promptKey: 'bank_frase_48' },
+    ],
+  },
+  {
+    id: 'seed_frases_curtas_7',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Frases Curtas — Bloco 7 (Sala de Aula e Amizade)',
+    category: 'frases_curtas',
+    bnccCodes: ['EF01LP01', 'EF01LP12', 'EF01LP14', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: [
+      { id: 'frase_49', text: 'A PROFESSORA ESCREVEU NA LOUSA.', promptKey: 'bank_frase_49' },
+      { id: 'frase_50', text: 'EU EMPRESTEI MEU LÁPIS AZUL.', promptKey: 'bank_frase_50' },
+      { id: 'frase_51', text: 'NO RECREIO BRINCAMOS DE PEGA-PEGA.', promptKey: 'bank_frase_51' },
+      { id: 'frase_52', text: 'A TURMA DO PRIMEIRO ANO CANTA!', promptKey: 'bank_frase_52' },
+      { id: 'frase_53', text: 'NOSSO CADERNO FICOU CAPRICHADO.', promptKey: 'bank_frase_53' },
+      { id: 'frase_54', text: 'BONS AMIGOS SE AJUDAM SEMPRE.', promptKey: 'bank_frase_54' },
+      { id: 'frase_55', text: 'VAMOS DESENHAR COM TINTA GUACHE?', promptKey: 'bank_frase_55' },
+      { id: 'frase_56', text: 'HOJE APRENDI A LER MAIS RÁPIDO!', promptKey: 'bank_frase_56' },
+    ],
+  },
+  {
+    id: 'seed_frases_curtas_8',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Frases Curtas — Bloco 8 (Aventuras da Lumi)',
+    category: 'frases_curtas',
+    bnccCodes: ['EF01LP01', 'EF01LP12', 'EF01LP14', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: [
+      { id: 'frase_57', text: 'LUMI VOOU ATÉ A ILHA DAS SÍLABAS.', promptKey: 'bank_frase_57' },
+      { id: 'frase_58', text: 'AS ESTRELAS BRILHAM NO CASTELO.', promptKey: 'bank_frase_58' },
+      { id: 'frase_59', text: 'A JOANINHA POUSOU NA FOLHA VERDE.', promptKey: 'bank_frase_59' },
+      { id: 'frase_60', text: 'O VAGALUME ACENDE SUA LUZINHA.', promptKey: 'bank_frase_60' },
+      { id: 'frase_61', text: 'O BARCO NAVEGA NO MAR AZUL.', promptKey: 'bank_frase_61' },
+      { id: 'frase_62', text: 'CADA PALAVRA NOVA É UM TESOURO!', promptKey: 'bank_frase_62' },
+      { id: 'frase_63', text: 'O VENTO BALANÇA OS GALHOS ALTOS.', promptKey: 'bank_frase_63' },
+      { id: 'frase_64', text: 'LER COM A LUMI É MUITO DIVERTIDO!', promptKey: 'bank_frase_64' },
+    ],
+  },
 
-  // 7. Pequenos Textos (BNCC EF01LP16) — 2 bancos x 8 = 16 textos
+  // 7. Pequenos Textos (BNCC EF01LP16) — 4 blocos x 8 = 32 textos
   {
     id: 'seed_pequenos_textos',
     ownerId: 'system',
@@ -801,6 +1382,128 @@ export const READING_BANKS_SEED: ReadingBank[] = [
         genre: 'Bilhete',
         text: 'OI, MAMÃE! HOJE EU LI MUITAS PALAVRAS NOVAS NA ESCOLA E GANHEI ESTRELAS COM A CORUJA LUMI. VAMOS LER JUNTOS ANTES DE DORMIR?',
         promptKey: 'bank_texto_16',
+      },
+    ],
+  },
+  {
+    id: 'seed_pequenos_textos_3',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Pequenos Textos (Adivinhas, Parlendas e Convites) — Bloco 3',
+    category: 'pequenos_textos',
+    bnccCodes: ['EF01LP01', 'EF01LP12', 'EF01LP16', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: [
+      {
+        id: 'texto_17',
+        genre: 'Adivinha',
+        text: 'O QUE É, O QUE É? TEM COROA, MAS NÃO É REI. TEM ESCAMAS, MAS NÃO É PEIXE. É UMA FRUTA BEM DOCINHA: O ABACAXI!',
+        promptKey: 'bank_texto_17',
+      },
+      {
+        id: 'texto_18',
+        genre: 'Adivinha',
+        text: 'O QUE É, O QUE É? CAI EM PÉ E CORRE DEITADA. MOLHA AS FLORES DO JARDIM E FAZ POÇAS NO CHÃO: A CHUVA!',
+        promptKey: 'bank_texto_18',
+      },
+      {
+        id: 'texto_19',
+        genre: 'Parlenda',
+        text: 'MEIO-DIA, MACACO ASSOBIA, PANELA NO FOGO, BARRIGA VAZIA! MEIO-DIA, MACACO SOFIA FAZENDO CARETA PRA DONA MARIA.',
+        promptKey: 'bank_texto_19',
+      },
+      {
+        id: 'texto_20',
+        genre: 'Parlenda',
+        text: 'DEDO MINDINHO, SEU VIZINHO, PAI DE TODOS, FURA-BOLO, MATA-PIOLHO!',
+        promptKey: 'bank_texto_20',
+      },
+      {
+        id: 'texto_21',
+        genre: 'Cantiga',
+        text: 'A DONA ARANHA SUBIU PELA PAREDE, VEIO A CHUVA FORTE E A DERRUBOU. JÁ PASSOU A CHUVA, O SOL JÁ VAI SURGINDO, E A DONA ARANHA CONTINUA A SUBIR!',
+        promptKey: 'bank_texto_21',
+      },
+      {
+        id: 'texto_22',
+        genre: 'Convite',
+        text: 'CONVITE ESPECIAL! VENHA PARA O PIQUENIQUE DA TURMA DO PRIMEIRO ANO. DIA: SEXTA-FEIRA, ÀS 10 HORAS, NO JARDIM DA ESCOLA. TRAGA UMA FRUTA!',
+        promptKey: 'bank_texto_22',
+      },
+      {
+        id: 'texto_23',
+        genre: 'Trava-língua',
+        text: 'TRÊS PRATOS DE TRIGO PARA TRÊS TIGRES TRISTES.',
+        promptKey: 'bank_texto_23',
+      },
+      {
+        id: 'texto_24',
+        genre: 'Quadrinha',
+        text: 'LÁ NO CÉU TEM MIL ESTRELAS, TODAS BRILHAM SEM PARAR. MAS A ESTRELA MAIS BONITA É QUEM GOSTA DE ESTUDAR!',
+        promptKey: 'bank_texto_24',
+      },
+    ],
+  },
+  {
+    id: 'seed_pequenos_textos_4',
+    ownerId: 'system',
+    isSystemSeed: true,
+    name: 'Pequenos Textos (Receitas, Listas e Mini-histórias) — Bloco 4',
+    category: 'pequenos_textos',
+    bnccCodes: ['EF01LP01', 'EF01LP12', 'EF01LP16', 'EF12LP01'],
+    active: true,
+    createdAt: SEED_UPDATED_TIMESTAMP,
+    updatedAt: SEED_UPDATED_TIMESTAMP,
+    items: [
+      {
+        id: 'texto_25',
+        genre: 'Receita',
+        text: 'SALADA DE FRUTAS DA LUMI: LAVE UMA MAÇÃ, UMA BANANA E SEIS MORANGOS. PEÇA A UM ADULTO PARA PICAR, MISTURE COM SUCO DE LARANJA E BOM APETITE!',
+        promptKey: 'bank_texto_25',
+      },
+      {
+        id: 'texto_26',
+        genre: 'Lista',
+        text: 'LISTA DE ANIMAIS DO JARDIM: JOANINHA VERMELHA, BORBOLETA AZUL, FORMIGA TRABALHADORA, ABELHA DOURADA E CARAMUJO DEVAGAR.',
+        promptKey: 'bank_texto_26',
+      },
+      {
+        id: 'texto_27',
+        genre: 'Mini-história',
+        text: 'PEDRO GANHOU UMA PIPA COLORIDA DO VOVÔ. ELE CORREU PARA O CAMPO EM UM DIA DE VENTO SUAVE. A PIPA SUBIU BEM ALTO PERTO DAS NUVENS BRANCAS!',
+        promptKey: 'bank_texto_27',
+      },
+      {
+        id: 'texto_28',
+        genre: 'Mini-história',
+        text: 'A TARTARUGA TINA QUERIA VER O MAR. ELA CAMINHOU COM CALMA PELA AREIA DOURADA, OUVIU AS ONDAS E FEZ AMIZADE COM UM PEIXINHO ALEGRE.',
+        promptKey: 'bank_texto_28',
+      },
+      {
+        id: 'texto_29',
+        genre: 'Mini-história',
+        text: 'NA BIBLIOTECA DA ESCOLA, SOFIA ESCOLHEU UM LIVRO SOBRE DINOSSAUROS. ELA LEU CADA PÁGINA COM ATENÇÃO E CONTOU TUDO PARA OS COLEGAS.',
+        promptKey: 'bank_texto_29',
+      },
+      {
+        id: 'texto_30',
+        genre: 'Trava-língua',
+        text: 'OLHA O SAPO DENTRO DO SACO, O SACO COM O SAPO DENTRO, O SAPO BATENDO PAPO E O PAPO SOLTANDO VENTO.',
+        promptKey: 'bank_texto_30',
+      },
+      {
+        id: 'texto_31',
+        genre: 'Cantiga',
+        text: 'BRILHA, BRILHA, ESTRELINHA, QUERO VER VOCÊ BRILHAR. LÁ NO ALTO, LÁ NO CÉU, NUM DESENHO DE CORDEL.',
+        promptKey: 'bank_texto_31',
+      },
+      {
+        id: 'texto_32',
+        genre: 'Bilhete',
+        text: 'QUERIDA CORUJA LUMI, OBRIGADO POR ME AJUDAR A LER PALAVRAS, FRASES E HISTÓRIAS TODOS OS DIAS. JÁ ESTOU QUASE NA META DE 60 PALAVRAS POR MINUTO!',
+        promptKey: 'bank_texto_32',
       },
     ],
   },

@@ -4,9 +4,7 @@ import {
   generatePedagogicalInterventions,
   PHASE_LABELS,
   READING_NOTEBOOK_DAYS,
-  SENTENCE_QUESTIONS,
   TERRITORIES,
-  WORD_BUILD_QUESTIONS,
 } from '../data/curriculum';
 import {
   computeStudentDescriptorMastery,
@@ -16,8 +14,10 @@ import {
 } from '../data/pedagogy';
 import type {
   AttemptLog,
+  DiagnosticSession,
   DiagnosticSurvey,
   FluencyRecord,
+  FluencyTimedTest,
   ReadingEntry,
   StudentProfile,
 } from '../types/alfamundo';
@@ -39,6 +39,79 @@ export const INITIAL_SYLLABLE_WORKSHEET: ReadonlyArray<{
   { id: 'syl_casa', emoji: '🏠', word: 'CASA', correctSyllable: 'CA', options: ['CA', 'SA', 'VA'] },
 ];
 
+export const RHYME_PAIRS_WORKSHEET: ReadonlyArray<{
+  id: string;
+  leftEmoji: string;
+  leftWord: string;
+  correctRightWord: string;
+  rightEmoji: string;
+  rightWord: string;
+}> = [
+  { id: 'rima_1', leftEmoji: '🦆', leftWord: 'PATO', correctRightWord: 'GATO', rightEmoji: '🌀', rightWord: 'MOLA' },
+  { id: 'rima_2', leftEmoji: '⚽', leftWord: 'BOLA', correctRightWord: 'MOLA', rightEmoji: '🍞', rightWord: 'PÃO' },
+  { id: 'rima_3', leftEmoji: '🧳', leftWord: 'MALA', correctRightWord: 'SALA', rightEmoji: '🐱', rightWord: 'GATO' },
+  { id: 'rima_4', leftEmoji: '🪽', leftWord: 'ASA', correctRightWord: 'CASA', rightEmoji: '🦁', rightWord: 'LEÃO' },
+  { id: 'rima_5', leftEmoji: '✋', leftWord: 'MÃO', correctRightWord: 'PÃO', rightEmoji: '🛋️', rightWord: 'SALA' },
+  { id: 'rima_6', leftEmoji: '🎈', leftWord: 'BALÃO', correctRightWord: 'LEÃO', rightEmoji: '🏠', rightWord: 'CASA' },
+];
+
+export const MINIMAL_PAIRS_WORKSHEET: ReadonlyArray<{
+  id: string;
+  emoji: string;
+  a: string;
+  b: string;
+  correct: string;
+  cue: string;
+}> = [
+  { id: 'par_fv_1', emoji: '🐄', a: 'FACA', b: 'VACA', correct: 'VACA', cue: 'F (VENTO) × V (VIBRA)' },
+  { id: 'par_fv_2', emoji: '📸', a: 'FOTO', b: 'VOTO', correct: 'FOTO', cue: 'F (VENTO) × V (VIBRA)' },
+  { id: 'par_pb_1', emoji: '🦆', a: 'PATO', b: 'BATO', correct: 'PATO', cue: 'P (SUAVE) × B (FORTE)' },
+  { id: 'par_pb_2', emoji: '🍰', a: 'POLO', b: 'BOLO', correct: 'BOLO', cue: 'P (SUAVE) × B (FORTE)' },
+  { id: 'par_td_1', emoji: '☀️', a: 'TIA', b: 'DIA', correct: 'DIA', cue: 'T (SUAVE) × D (VIBRA)' },
+  { id: 'par_td_2', emoji: '🏍️', a: 'MOTO', b: 'MODO', correct: 'MOTO', cue: 'T (SUAVE) × D (VIBRA)' },
+];
+
+export const WORD_BUILD_WORKSHEET: ReadonlyArray<{
+  id: string;
+  emoji: string;
+  word: string;
+  syllables: string[];
+  scrambled: string[];
+}> = [
+  { id: 'wb_sapo', emoji: '🐸', word: 'SAPO', syllables: ['SA', 'PO'], scrambled: ['PO', 'SA'] },
+  { id: 'wb_pipoca', emoji: '🍿', word: 'PIPOCA', syllables: ['PI', 'PO', 'CA'], scrambled: ['CA', 'PI', 'PO'] },
+  { id: 'wb_boneca', emoji: '🪆', word: 'BONECA', syllables: ['BO', 'NE', 'CA'], scrambled: ['NE', 'CA', 'BO'] },
+  { id: 'wb_panela', emoji: '🥘', word: 'PANELA', syllables: ['PA', 'NE', 'LA'], scrambled: ['LA', 'PA', 'NE'] },
+  { id: 'wb_chave', emoji: '🔑', word: 'CHAVE', syllables: ['CHA', 'VE'], scrambled: ['VE', 'CHA'] },
+  { id: 'wb_prato', emoji: '🍽️', word: 'PRATO', syllables: ['PRA', 'TO'], scrambled: ['TO', 'PRA'] },
+];
+
+export const GLUED_SENTENCES_WORKSHEET: ReadonlyArray<{
+  id: string;
+  emoji: string;
+  words: string[];
+  glued: string;
+}> = [
+  { id: 'glue_1', emoji: '🐸', words: ['O', 'SAPO', 'PULA', 'NO', 'LAGO'], glued: 'OSAPOPULANOLAGO' },
+  { id: 'glue_2', emoji: '⚽', words: ['A', 'BOLA', 'ROLA', 'NA', 'SALA'], glued: 'ABOLAROLANASALA' },
+  { id: 'glue_3', emoji: '🐱', words: ['O', 'GATO', 'BEBE', 'LEITE'], glued: 'OGATOBEBELEITE' },
+  { id: 'glue_4', emoji: '🦆', words: ['O', 'PATO', 'NADA', 'BEM'], glued: 'OPATONADABEM' },
+  { id: 'glue_5', emoji: '📖', words: ['ANA', 'LÊ', 'O', 'LIVRO'], glued: 'ANALÊOLIVRO' },
+];
+
+export const SENTENCE_TRAIN_WORKSHEET: ReadonlyArray<{
+  id: string;
+  emoji: string;
+  words: string[];
+  scrambled: string[];
+}> = [
+  { id: 'tr_ws_1', emoji: '🐱', words: ['O', 'GATO', 'BEBE', 'LEITE.'], scrambled: ['BEBE', 'O', 'LEITE.', 'GATO'] },
+  { id: 'tr_ws_2', emoji: '📖', words: ['ANA', 'LÊ', 'O', 'LIVRO.'], scrambled: ['LIVRO.', 'ANA', 'O', 'LÊ'] },
+  { id: 'tr_ws_3', emoji: '🐸', words: ['O', 'SAPO', 'PULA', 'NO', 'LAGO.'], scrambled: ['NO', 'PULA', 'O', 'LAGO.', 'SAPO'] },
+  { id: 'tr_ws_4', emoji: '⚽', words: ['A', 'BOLA', 'ROLA', 'NA', 'SALA.'], scrambled: ['ROLA', 'A', 'SALA.', 'BOLA', 'NA'] },
+  { id: 'tr_ws_5', emoji: '🦉', words: ['A', 'CORUJA', 'LUMI', 'AMA', 'LER!'], scrambled: ['AMA', 'LUMI', 'A', 'LER!', 'CORUJA'] },
+];
+
 export type SheetKind =
   | 'boletim'
   | 'silabas'
@@ -55,7 +128,9 @@ interface PrintableStudioProps {
   attemptLogs: AttemptLog[];
   readingEntries: ReadingEntry[];
   surveys: DiagnosticSurvey[];
+  diagnosticSessions?: DiagnosticSession[];
   fluencyRecords: FluencyRecord[];
+  timedTests?: FluencyTimedTest[];
   initialSheet?: SheetKind;
 }
 
@@ -71,7 +146,9 @@ export function PrintableStudio({
   attemptLogs,
   readingEntries,
   surveys,
+  diagnosticSessions = [],
   fluencyRecords,
+  timedTests = [],
   initialSheet = 'boletim',
 }: PrintableStudioProps) {
   const [sheetKind, setSheetKind] = useState<SheetKind>(initialSheet);
@@ -87,8 +164,11 @@ export function PrintableStudio({
   const todayBr = new Date().toLocaleDateString('pt-BR');
   const masteryMap = computeStudentDescriptorMastery(student, attemptLogs, surveys);
   const studentSurveys = surveys.filter((s) => s.studentId === student.id);
+  const studentDiagnostics = diagnosticSessions.filter((d) => d.studentId === student.id);
   const studentFluency = fluencyRecords.filter((f) => f.studentId === student.id);
+  const studentTimedTests = timedTests.filter((t) => t.studentId === student.id);
   const latestFluency = studentFluency[0];
+  const bestPpm = studentTimedTests.reduce((max, t) => Math.max(max, t.ppm), 0);
   const totalWordsRead = readingEntries
     .filter((e) => e.studentId === student.id)
     .reduce((acc, e) => acc + e.completedCount, 0);
@@ -153,7 +233,7 @@ export function PrintableStudio({
           ))}
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input
             type="text"
             value={schoolName}
@@ -168,7 +248,7 @@ export function PrintableStudio({
             placeholder="Nome da professora"
             className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold"
           />
-          {sheetKind === 'caderno' ? (
+          {sheetKind === 'caderno' && (
             <select
               value={notebookBimesterIdx}
               onChange={(e) => setNotebookBimesterIdx(Number(e.target.value))}
@@ -180,17 +260,16 @@ export function PrintableStudio({
                 </option>
               ))}
             </select>
-          ) : (
-            <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700">
-              <input
-                type="checkbox"
-                checked={uppercaseSheet}
-                onChange={(e) => setUppercaseSheet(e.target.checked)}
-                className="h-4 w-4 accent-sky-600"
-              />
-              Usar LETRA BASTÃO nas fichas
-            </label>
           )}
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700">
+            <input
+              type="checkbox"
+              checked={uppercaseSheet}
+              onChange={(e) => setUppercaseSheet(e.target.checked)}
+              className="h-4 w-4 accent-sky-600"
+            />
+            Usar LETRA BASTÃO nas fichas
+          </label>
         </div>
       </section>
 
@@ -201,17 +280,17 @@ export function PrintableStudio({
         }`}
       >
         {/* Official School Header with AlfaMundo + Lumi Owl Logo */}
-        <header className="border-b-2 border-slate-800 pb-4">
+        <header className="border-b-2 border-slate-800 pb-3">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <img
                 src="/logo-alfamundo.png?v=3"
                 alt="Logo Oficial AlfaMundo — Coruja Lumi"
-                className="h-20 w-20 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300"
+                className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300 sm:h-20 sm:w-20"
               />
               <div>
                 <p className="text-xs font-extrabold text-slate-600">{schoolName}</p>
-                <h1 className="font-display text-2xl font-bold text-slate-900">
+                <h1 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
                   {isReport
                     ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
                     : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
@@ -225,7 +304,7 @@ export function PrintableStudio({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 text-xs font-bold sm:grid-cols-3">
+          <div className="mt-3 grid gap-3 text-xs font-bold sm:grid-cols-3">
             <div className="border-b border-slate-400 pb-1">
               ESTUDANTE: <span className="text-slate-900">{student.name}</span>
             </div>
@@ -238,11 +317,11 @@ export function PrintableStudio({
           </div>
         </header>
 
-        <div className="mt-6 space-y-6">
+        <div className="mt-5 space-y-5 print:mt-4 print:space-y-3.5">
           {/* 1. BOLETIM PEDAGÓGICO INDIVIDUAL BNCC/SAEB */}
           {sheetKind === 'boletim' && (
             <>
-              <div className="grid grid-cols-4 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-3 text-center text-xs">
+              <div className="grid grid-cols-4 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-center text-xs">
                 <div>
                   <p className="font-bold text-slate-500">Estrelas</p>
                   <p className="font-display text-lg font-bold">{student.totalStarsEarned}</p>
@@ -260,21 +339,25 @@ export function PrintableStudio({
                 <div>
                   <p className="font-bold text-slate-500">Fluência Leitora</p>
                   <p className="text-[11px] font-extrabold text-slate-800">
-                    {latestFluency ? FLUENCY_LABELS[latestFluency.fluencyLevel] : 'Em avaliação'}
+                    {bestPpm > 0
+                      ? `${bestPpm} PPM (meta 60)`
+                      : latestFluency
+                        ? FLUENCY_LABELS[latestFluency.fluencyLevel]
+                        : 'Em avaliação'}
                   </p>
                 </div>
               </div>
 
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-sm font-bold text-slate-900 sm:text-base">
                   1. Matriz de Domínio — Descritores SAEB / CNCA (1º Ano)
                 </h2>
-                <table className="mt-2 w-full border-collapse border border-slate-300 text-left text-[11px]">
+                <table className="mt-1.5 w-full border-collapse border border-slate-300 text-left text-[10.5px]">
                   <thead className="bg-slate-100">
                     <tr>
-                      <th className="border border-slate-300 px-2 py-1.5 font-extrabold">Código</th>
-                      <th className="border border-slate-300 px-2 py-1.5 font-extrabold">Habilidade / BNCC</th>
-                      <th className="border border-slate-300 px-2 py-1.5 font-extrabold">Situação</th>
+                      <th className="border border-slate-300 px-2 py-1 font-extrabold">Código</th>
+                      <th className="border border-slate-300 px-2 py-1 font-extrabold">Habilidade / BNCC</th>
+                      <th className="border border-slate-300 px-2 py-1 font-extrabold">Situação</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -296,20 +379,28 @@ export function PrintableStudio({
               </div>
 
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-sm font-bold text-slate-900 sm:text-base">
                   2. Evolução da Sondagem Diagnóstica Bimestral (Emília Ferreiro)
                 </h2>
-                <div className="mt-2 grid grid-cols-4 gap-2 text-[11px]">
+                <div className="mt-1.5 grid grid-cols-4 gap-2 text-[10.5px]">
                   {[1, 2, 3, 4].map((b) => {
-                    const s = studentSurveys.find((item) => item.bimester === b);
+                    const diag = studentDiagnostics.find((item) => item.bimester === b);
+                    const survey = studentSurveys.find((item) => item.bimester === b);
+                    const hyp = diag?.validatedHypothesis || survey?.hypothesis;
+                    const sentence = diag?.sentenceWritten || survey?.sentenceWritten;
                     return (
-                      <div key={b} className="rounded-xl border border-slate-300 p-2.5">
+                      <div key={b} className="rounded-xl border border-slate-300 p-2">
                         <p className="font-extrabold">{b}º Bimestre</p>
-                        <p className="mt-1 font-bold text-slate-800">
-                          {s ? HYPOTHESIS_LABELS[s.hypothesis] : 'Não registrado'}
+                        <p className="mt-0.5 font-bold text-slate-800">
+                          {hyp ? HYPOTHESIS_LABELS[hyp] : 'Não registrado'}
                         </p>
-                        {s?.sentenceWritten && (
-                          <p className="mt-1 text-[10px] text-slate-600">"{s.sentenceWritten}"</p>
+                        {diag && (
+                          <p className="text-[9.5px] font-bold text-emerald-700">
+                            {diag.validationStatus === 'validado' ? '✓ Validado' : 'Sugestão'}
+                          </p>
+                        )}
+                        {sentence && (
+                          <p className="mt-0.5 truncate text-[9.5px] text-slate-600">"{sentence}"</p>
                         )}
                       </div>
                     );
@@ -318,10 +409,10 @@ export function PrintableStudio({
               </div>
 
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-sm font-bold text-slate-900 sm:text-base">
                   3. Recomendações Pedagógicas e Parceria com a Família
                 </h2>
-                <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-slate-700">
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-[11px] text-slate-700">
                   {interventions.slice(0, 3).map((item, i) => (
                     <li key={i}>
                       <strong>{item.title}:</strong> {item.recommendation}
@@ -336,14 +427,14 @@ export function PrintableStudio({
                 </ul>
               </div>
 
-              <div className="mt-8 grid grid-cols-2 gap-8 pt-6 text-center text-xs font-bold">
-                <div className="border-t border-slate-700 pt-2">
+              <div className="mt-6 grid grid-cols-2 gap-8 pt-4 text-center text-xs font-bold">
+                <div className="border-t border-slate-700 pt-1.5">
                   {teacherLabel}
                   <span className="block text-[10px] font-normal text-slate-500">
                     Professora Regente — 1º Ano
                   </span>
                 </div>
-                <div className="border-t border-slate-700 pt-2">
+                <div className="border-t border-slate-700 pt-1.5">
                   Assinatura do(a) Responsável
                   <span className="block text-[10px] font-normal text-slate-500">
                     Ciente do acompanhamento pedagógico
@@ -358,10 +449,10 @@ export function PrintableStudio({
             <>
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  ILHA DAS SÍLABAS — CIRCULE A SÍLABA INICIAL E COPIE A PALAVRA (EF01LP06 • H06)
+                  ILHA DAS SÍLABAS — CIRCULE A SÍLABA INICIAL E ESCREVA A PALAVRA (EF01LP06 • H06)
                 </h2>
                 <p className="text-xs text-slate-600">
-                  FALE O SOM DE CADA FIGURA DEVAGAR, CIRCULE A SÍLABA INICIAL CERTA E ESCREVA A
+                  FALE O NOME DE CADA FIGURA DEVAGAR, CIRCULE A SÍLABA INICIAL CERTA E ESCREVA A
                   PALAVRA NA LINHA.
                 </p>
               </div>
@@ -392,7 +483,7 @@ export function PrintableStudio({
             </>
           )}
 
-          {/* 3. RODA DAS RIMAS (H05) */}
+          {/* 3. RODA DAS RIMAS (H05) — 6 pares reais embaralhados, sem linha pontilhada enganosa */}
           {sheetKind === 'rimas' && (
             <>
               <div>
@@ -400,27 +491,25 @@ export function PrintableStudio({
                   RODA DAS RIMAS — LIGUE AS FIGURAS QUE TERMINAM COM O MESMO SOM (EF01LP08 • H05)
                 </h2>
                 <p className="text-xs text-slate-600">
-                  FALE EM VOZ ALTA OS NOMES DA COLUNA DA ESQUERDA E LIGUE COM A PALAVRA QUE RIMA À
-                  DIREITA.
+                  FALE EM VOZ ALTA OS NOMES DA COLUNA DA ESQUERDA E TRACE UMA LINHA ATÉ A PALAVRA
+                  QUE RIMA À DIREITA.
                 </p>
               </div>
               <div className="space-y-4">
-                {[
-                  { left: '🦆 PATO', right: '🌀 MOLA' },
-                  { left: '⚽ BOLA', right: '🐱 GATO' },
-                  { left: '🧳 MALA', right: '🏠 CASA' },
-                  { left: '🪽 ASA', right: '🛋️ SALA' },
-                  { left: '🐸 SAPO', right: '🧣 TRAPO' },
-                ].map((pair, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-6 px-4">
-                    <div className="flex w-48 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-3 font-display text-lg font-bold">
-                      <span>{pair.left}</span>
-                      <span>●</span>
+                {RHYME_PAIRS_WORKSHEET.map((pair) => (
+                  <div key={pair.id} className="flex items-center justify-between gap-8 px-4">
+                    <div className="flex w-52 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-3 font-display text-lg font-bold">
+                      <span>
+                        {pair.leftEmoji} {pair.leftWord}
+                      </span>
+                      <span aria-hidden="true">●</span>
                     </div>
-                    <div className="flex-1 border-b border-dotted border-slate-300" />
-                    <div className="flex w-48 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-3 font-display text-lg font-bold">
-                      <span>●</span>
-                      <span>{pair.right}</span>
+                    <div className="flex-1" aria-hidden="true" />
+                    <div className="flex w-52 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-3 font-display text-lg font-bold">
+                      <span aria-hidden="true">●</span>
+                      <span>
+                        {pair.rightEmoji} {pair.rightWord}
+                      </span>
                     </div>
                   </div>
                 ))}
@@ -428,7 +517,7 @@ export function PrintableStudio({
             </>
           )}
 
-          {/* 4. PARES MÍNIMOS (MÉTODO FÔNICO — EF01LP09) */}
+          {/* 4. PARES MÍNIMOS (MÉTODO FÔNICO — EF01LP09) — 6 pares reais F/V, P/B e T/D */}
           {sheetKind === 'pares' && (
             <>
               <div>
@@ -437,21 +526,16 @@ export function PrintableStudio({
                 </h2>
                 <p className="text-xs text-slate-600">
                   COLOQUE A MÃO NA GARGANTA PARA SENTIR SE O SOM VIBRA! PINTE A PALAVRA CERTA PARA
-                  CADA FIGURA.
+                  CADA FIGURA E COPIE NA LINHA.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-4">
-                {[
-                  { emoji: '🐄', a: 'FACA', b: 'VACA', cue: 'F (VENTO) × V (VIBRA)' },
-                  { emoji: '🦆', a: 'PATO', b: 'BATO', cue: 'P (SUAVE) × B (FORTE)' },
-                  { emoji: '🎲', a: 'TADO', b: 'DADO', cue: 'T (SUAVE) × D (VIBRA)' },
-                  { emoji: '🦭', a: 'FOCA', b: 'VOCA', cue: 'F (VENTO) × V (VIBRA)' },
-                  { emoji: '⚽', a: 'POLA', b: 'BOLA', cue: 'P (SUAVE) × B (FORTE)' },
-                  { emoji: '🦔', a: 'TATU', b: 'DATU', cue: 'T (SUAVE) × D (VIBRA)' },
-                ].map((item, idx) => (
-                  <div key={idx} className="rounded-2xl border-2 border-slate-300 p-4">
+                {MINIMAL_PAIRS_WORKSHEET.map((item) => (
+                  <div key={item.id} className="rounded-2xl border-2 border-slate-300 p-4">
                     <div className="flex items-center justify-between">
-                      <span className="text-4xl">{item.emoji}</span>
+                      <span className="text-4xl" role="img" aria-label={item.correct}>
+                        {item.emoji}
+                      </span>
                       <div className="flex gap-2">
                         <span className="rounded-xl border-2 border-slate-800 px-3 py-1.5 font-display text-base font-bold">
                           {item.a}
@@ -462,14 +546,16 @@ export function PrintableStudio({
                       </div>
                     </div>
                     <p className="mt-2 text-[10px] font-bold text-slate-500">PISTA: {item.cue}</p>
-                    <div className="mt-3 border-b-2 border-dashed border-slate-500 pt-3" />
+                    <div className="mt-3 border-b-2 border-dashed border-slate-500 pt-3 text-[10px] text-slate-400">
+                      ESCREVA A PALAVRA CERTA:
+                    </div>
                   </div>
                 ))}
               </div>
             </>
           )}
 
-          {/* 5. MONTAR PALAVRAS */}
+          {/* 5. MONTAR PALAVRAS — 6 palavras progressivas (CV, trissílabas, dígrafo CH e encontro PR) */}
           {sheetKind === 'palavras' && (
             <>
               <div>
@@ -477,20 +563,23 @@ export function PrintableStudio({
                   REINO DAS PALAVRAS — JUNTE AS SÍLABAS E FORME A PALAVRA (EF01LP08 • H07/H08)
                 </h2>
                 <p className="text-xs text-slate-600">
-                  LEIA AS SÍLABAS EMBARALHADAS, DESCUBRA A PALAVRA E ESCREVA NO ESPAÇO AO LADO.
+                  LEIA AS SÍLABAS EMBARALHADAS, DESCUBRA A PALAVRA DA FIGURA E ESCREVA NO ESPAÇO AO
+                  LADO.
                 </p>
               </div>
-              <div className="space-y-4">
-                {WORD_BUILD_QUESTIONS.slice(0, 5).map((q, idx) => (
+              <div className="space-y-3.5">
+                {WORD_BUILD_WORKSHEET.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="flex items-center justify-between gap-4 rounded-2xl border-2 border-slate-300 p-4"
+                    className="flex items-center justify-between gap-4 rounded-2xl border-2 border-slate-300 p-3.5"
                   >
                     <div className="flex items-center gap-4">
                       <span className="text-xs font-extrabold">{idx + 1}.</span>
-                      <span className="text-4xl">{q.emoji}</span>
+                      <span className="text-4xl" role="img" aria-label={q.word}>
+                        {q.emoji}
+                      </span>
                       <div className="flex gap-2">
-                        {[...q.syllables].reverse().map((syl, sIdx) => (
+                        {q.scrambled.map((syl, sIdx) => (
                           <span
                             key={sIdx}
                             className="rounded-xl border-2 border-slate-700 px-3 py-1.5 font-display text-lg font-bold"
@@ -500,7 +589,9 @@ export function PrintableStudio({
                         ))}
                       </div>
                     </div>
-                    <div className="w-48 border-b-2 border-slate-700 pt-5" />
+                    <div className="w-52 border-b-2 border-slate-700 pt-4 text-[10px] text-slate-400">
+                      ESCREVA A PALAVRA:
+                    </div>
                   </div>
                 ))}
               </div>
@@ -519,29 +610,25 @@ export function PrintableStudio({
                   ABAIXO.
                 </p>
               </div>
-              <div className="space-y-5">
-                {[
-                  { emoji: '🐸', glued: 'OSAPOPULANOLAGO' },
-                  { emoji: '⚽', glued: 'ABOLAROLANASALA' },
-                  { emoji: '🐱', glued: 'OGATOBEBELEITE' },
-                  { emoji: '🦆', glued: 'OPATONADABEM' },
-                  { emoji: '📖', glued: 'ANALÊOLIVRO' },
-                ].map((item, idx) => (
-                  <div key={idx} className="rounded-2xl border-2 border-slate-300 p-4">
+              <div className="space-y-4">
+                {GLUED_SENTENCES_WORKSHEET.map((item) => (
+                  <div key={item.id} className="rounded-2xl border-2 border-slate-300 p-4">
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">{item.emoji}</span>
                       <p className="font-display text-2xl font-bold tracking-[0.2em]">
                         {item.glued}
                       </p>
                     </div>
-                    <div className="mt-6 border-b-2 border-slate-700" />
+                    <div className="mt-5 border-b-2 border-slate-700 pt-2 text-[10px] text-slate-400">
+                      REESCREVA A FRASE COM ESPAÇOS:
+                    </div>
                   </div>
                 ))}
               </div>
             </>
           )}
 
-          {/* 7. TREM DAS FRASES (H09) */}
+          {/* 7. TREM DAS FRASES (H09) — 5 frases completas genuinamente embaralhadas */}
           {sheetKind === 'frases' && (
             <>
               <div>
@@ -552,13 +639,13 @@ export function PrintableStudio({
                   COLOQUE OS VAGÕES NA ORDEM CORRETA, DEIXANDO ESPAÇO ENTRE AS PALAVRAS.
                 </p>
               </div>
-              <div className="space-y-5">
-                {SENTENCE_QUESTIONS.slice(0, 4).map((q, idx) => (
-                  <div key={q.id} className="rounded-2xl border-2 border-slate-300 p-4">
+              <div className="space-y-4">
+                {SENTENCE_TRAIN_WORKSHEET.map((q, idx) => (
+                  <div key={q.id} className="rounded-2xl border-2 border-slate-300 p-3.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-extrabold">{idx + 1}. 🚂</span>
                       <span className="text-2xl">{q.emoji}</span>
-                      {[...q.words].reverse().map((w, i) => (
+                      {q.scrambled.map((w, i) => (
                         <span
                           key={i}
                           className="rounded-lg border-2 border-slate-700 px-3 py-1 font-display text-sm font-bold"
@@ -567,15 +654,16 @@ export function PrintableStudio({
                         </span>
                       ))}
                     </div>
-                    <div className="mt-6 border-b-2 border-slate-700" />
-                    <div className="mt-5 border-b border-dashed border-slate-400" />
+                    <div className="mt-5 border-b-2 border-slate-700 pt-2 text-[10px] text-slate-400">
+                      ESCREVA A FRASE NA ORDEM CERTA:
+                    </div>
                   </div>
                 ))}
               </div>
             </>
           )}
 
-          {/* 8. GÊNEROS TEXTUAIS: BILHETE & CONVITE (H10/H11) */}
+          {/* 8. GÊNEROS TEXTUAIS: BILHETE & CONVITE (H10/H11) — Agora inclui os DOIS gêneros! */}
           {sheetKind === 'generos' && (
             <>
               <div>
@@ -583,34 +671,49 @@ export function PrintableStudio({
                   VILA DAS HISTÓRIAS — LEITURA DE BILHETE E CONVITE (EF01LP16 • H10 / H11)
                 </h2>
                 <p className="text-xs text-slate-600">
-                  LEIA O TEXTO COM ATENÇÃO E MARQUE UM X NA RESPOSTA CORRETA.
+                  LEIA OS DOIS TEXTOS COM ATENÇÃO E RESPONDA ÀS PERGUNTAS.
                 </p>
               </div>
 
-              <div className="rounded-2xl border-2 border-slate-700 bg-slate-50 p-5 text-sm font-bold">
-                <p>QUERIDA TURMA DO 1º ANO,</p>
-                <p className="mt-2">
-                  AMANHÃ TRAGAM O CADERNO DE LEITURA PARA A NOSSA RODA DE HISTÓRIAS!
-                </p>
-                <p className="mt-2">UM ABRAÇO, PROFESSORA KÁTIA.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border-2 border-slate-700 bg-slate-50 p-4 text-xs font-bold">
+                  <p className="mb-1.5 text-[10px] font-extrabold text-slate-500">TEXTO 1</p>
+                  <p>QUERIDA TURMA DO 1º ANO,</p>
+                  <p className="mt-1.5">
+                    AMANHÃ TRAGAM O CADERNO DE LEITURA PARA A NOSSA RODA DE HISTÓRIAS!
+                  </p>
+                  <p className="mt-2">UM ABRAÇO, {teacherLabel}.</p>
+                </div>
+
+                <div className="rounded-2xl border-2 border-slate-700 bg-amber-50/50 p-4 text-xs font-bold">
+                  <p className="mb-1.5 text-[10px] font-extrabold text-slate-500">TEXTO 2</p>
+                  <p>🎂 VENHA COMEMORAR MEUS 7 ANOS!</p>
+                  <p className="mt-1.5">LOCAL: PARQUE DAS FLORES.</p>
+                  <p className="mt-1">DIA: SÁBADO, ÀS 15 HORAS.</p>
+                  <p className="mt-1.5">COM CARINHO, LUCAS.</p>
+                </div>
               </div>
 
-              <div className="space-y-4 text-xs font-bold">
+              <div className="space-y-3.5 text-xs font-bold">
                 <div>
-                  <p>1. ESTE TEXTO É UM:</p>
-                  <p className="mt-1.5">( ) BILHETE &nbsp;&nbsp;&nbsp; ( ) RECEITA DE BOLO &nbsp;&nbsp;&nbsp; ( ) LISTA DE COMPRAS</p>
+                  <p>1. O TEXTO 1 É UM:</p>
+                  <p className="mt-1">( ) BILHETE &nbsp;&nbsp;&nbsp; ( ) RECEITA DE BOLO &nbsp;&nbsp;&nbsp; ( ) LISTA DE COMPRAS</p>
                 </div>
                 <div>
-                  <p>2. QUEM ESCREVEU O BILHETE?</p>
-                  <div className="mt-4 w-72 border-b-2 border-slate-700" />
+                  <p>2. O QUE AS CRIANÇAS DEVEM LEVAR AMANHÃ (TEXTO 1)?</p>
+                  <div className="mt-4 w-80 border-b-2 border-slate-700" />
                 </div>
                 <div>
-                  <p>3. O QUE AS CRIANÇAS DEVEM LEVAR AMANHÃ?</p>
-                  <div className="mt-4 w-72 border-b-2 border-slate-700" />
+                  <p>3. O TEXTO 2 É UM:</p>
+                  <p className="mt-1">( ) CONVITE DE ANIVERSÁRIO &nbsp;&nbsp;&nbsp; ( ) CONTO DE FADAS &nbsp;&nbsp;&nbsp; ( ) POEMA</p>
                 </div>
                 <div>
-                  <p>4. DESENHE O SEU CADERNO DE LEITURA NO QUADRO ABAIXO:</p>
-                  <div className="mt-2 h-28 rounded-2xl border-2 border-dashed border-slate-500" />
+                  <p>4. ONDE E QUE DIA VAI SER A FESTA DO LUCAS (TEXTO 2)?</p>
+                  <div className="mt-4 w-80 border-b-2 border-slate-700" />
+                </div>
+                <div>
+                  <p>5. DESENHE O SEU CADERNO DE LEITURA OU A FESTA NO PARQUE:</p>
+                  <div className="mt-2 h-24 rounded-2xl border-2 border-dashed border-slate-500" />
                 </div>
               </div>
             </>
@@ -655,7 +758,7 @@ export function PrintableStudio({
           )}
         </div>
 
-        <footer className="mt-8 flex items-center justify-between gap-3 border-t border-slate-300 pt-3 text-[10px] font-bold text-slate-500">
+        <footer className="mt-6 flex items-center justify-between gap-3 border-t border-slate-300 pt-3 text-[10px] font-bold text-slate-500 print:mt-4">
           <div className="flex items-center gap-2">
             <img
               src="/icon-192.png?v=3"

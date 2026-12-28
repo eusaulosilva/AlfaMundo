@@ -202,9 +202,9 @@ export const SONDAGEM_TEMPLATES: {
     semanticField: 'Natureza',
     polissilaba: 'BORBOLETA',
     trissilaba: 'ÁRVORE',
-    dissilaba: 'FLOR',
+    dissilaba: 'LAGO',
     monossilaba: 'SOL',
-    sentence: 'O SOL BRILHA NA FLOR.',
+    sentence: 'O SOL BRILHA NO LAGO.',
   },
 ];
 
