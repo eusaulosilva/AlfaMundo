@@ -304,3 +304,29 @@ describe('Literacy Letter Style (EF01LP11) & Friendly Errors', () => {
     expect(friendly).toContain('Não foi possível salvar agora');
   });
 });
+
+describe('Expanded Reading Banks Seed & Printable Syllable Accuracy', () => {
+  test('provides 26 enriched BNCC reading banks totaling 244 items within the safe 10-item rule limit', async () => {
+    const { READING_BANKS_SEED } = await import('../../data/readingBanksSeed');
+    expect(READING_BANKS_SEED.length).toBe(26);
+    let total = 0;
+    for (const bank of READING_BANKS_SEED) {
+      expect(bank.items.length).toBeGreaterThanOrEqual(8);
+      expect(bank.items.length).toBeLessThanOrEqual(10);
+      total += bank.items.length;
+    }
+    expect(total).toBe(244);
+  });
+
+  test('every Ilha das Sílabas printable card starts with its correct initial syllable option', async () => {
+    const { INITIAL_SYLLABLE_WORKSHEET } = await import('../../components/PrintableStudio');
+    expect(INITIAL_SYLLABLE_WORKSHEET.length).toBe(8);
+    for (const item of INITIAL_SYLLABLE_WORKSHEET) {
+      expect(item.options).toContain(item.correctSyllable);
+      expect(item.word.startsWith(item.correctSyllable)).toBe(true);
+      for (const opt of item.options) {
+        expect(opt.length).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+});

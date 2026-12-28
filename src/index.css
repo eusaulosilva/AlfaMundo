@@ -197,9 +197,20 @@
     print-color-adjust: exact !important;
   }
 
-  body {
+  html,
+  body,
+  .app-shell-root {
     background: #ffffff !important;
     color: #000000 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding-bottom: 0 !important;
+    overflow: visible !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   .no-print {

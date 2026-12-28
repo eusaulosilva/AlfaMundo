@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Assumed Data Model & Strict Role Separation (Etapas 1–5 — Hardened):
 // - /bnccSkills/{skillCode}: pre-seeded 1st-grade BNCC Portuguese Language skills catalog (17 official codes; read by authenticated users; write restricted strictly to bootstrapped admin).
-// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (7 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 20 items).
+// - /readingBanks/{bankId}: 7-category 1st-grade reading banks (26 official system seeds writable strictly by admin; custom teacher banks scoped to authorized teacher owner + live-linked students; every item strictly schema-validated up to 10 items).
 // - /authorizedTeachers/{teacherEmail}: emails authorized by bootstrapped coordinator/admin for Educator access.
 // - /userProfiles/{uid}: accountRole ('teacher' | 'student'), server-validated Timestamp trialStartedAt (== request.time) & trialEndsAt (request.time + 7d ± 10m), immutable subscriptionStatus/subscriptionPlan, childOnboardingDone, linkedStudentId, linkedTeacherId.
 //   Teacher-to-student downgrade revokes docente_isento entitlement (requires subscriptionStatus == 'expired' && subscriptionPlan == 'mensal_familia').
@@ -103,9 +103,24 @@ service cloud.firestore {
 
     function isReservedSeedBankId(bankId) {
       return bankId in [
-        'seed_silabas_simples', 'seed_monossilabas', 'seed_dissilabas',
-        'seed_trissilabas', 'seed_polissilabas', 'seed_frases_curtas', 'seed_pequenos_textos'
+        'seed_silabas_simples', 'seed_silabas_simples_2', 'seed_silabas_simples_3', 'seed_silabas_simples_4',
+        'seed_monossilabas', 'seed_monossilabas_2', 'seed_monossilabas_3', 'seed_monossilabas_4',
+        'seed_dissilabas', 'seed_dissilabas_2', 'seed_dissilabas_3', 'seed_dissilabas_4',
+        'seed_trissilabas', 'seed_trissilabas_2', 'seed_trissilabas_3', 'seed_trissilabas_4',
+        'seed_polissilabas', 'seed_polissilabas_2', 'seed_polissilabas_3', 'seed_polissilabas_4',
+        'seed_frases_curtas', 'seed_frases_curtas_2', 'seed_frases_curtas_3', 'seed_frases_curtas_4',
+        'seed_pequenos_textos', 'seed_pequenos_textos_2'
       ];
+    }
+
+    function isMatchingSeedBankIdForCategory(bankId, category) {
+      return isReservedSeedBankId(bankId)
+        && (
+          bankId == 'seed_' + category
+          || bankId == 'seed_' + category + '_2'
+          || bankId == 'seed_' + category + '_3'
+          || bankId == 'seed_' + category + '_4'
+        );
     }
 
     function isValidEmail(val) {
@@ -159,44 +174,29 @@ service cloud.firestore {
         && isValidTopicItem(list, 9);
     }
 
-    function isOptStr(val, maxLen) {
-      return val is string && val.size() <= maxLen;
-    }
-
     function isValidBankItemMap(item) {
       return item is map
+        && item.keys().hasAll(['id', 'text', 'promptKey'])
         && item.keys().hasOnly(['id', 'text', 'syllables', 'genre', 'promptKey'])
-        && item.get('id', 0) is string && item.id.matches('^[a-zA-Z0-9_-]{1,60}$')
-        && item.get('text', 0) is string && item.text.size() >= 1 && item.text.size() <= 300
-        && item.get('promptKey', 0) is string && item.promptKey.matches('^[a-zA-Z0-9_-]{1,60}$')
-        && isOptStr(item.get('syllables', ''), 80)
-        && isOptStr(item.get('genre', ''), 40);
+        && item.id is string && item.id.matches('^[a-zA-Z0-9_-]{1,60}$')
+        && item.text is string && item.text.size() >= 1 && item.text.size() <= 300
+        && item.promptKey is string && item.promptKey.matches('^[a-zA-Z0-9_-]{1,60}$')
+        && (!('syllables' in item) || (item.syllables is string && item.syllables.size() <= 80))
+        && (!('genre' in item) || (item.genre is string && item.genre.size() <= 40));
     }
 
     function isValidBankItem(list, idx) {
       return list.size() <= idx || isValidBankItemMap(list[idx]);
     }
 
-    function isValidBankItemsBatchA(list) {
-      return isValidBankItem(list, 0) && isValidBankItem(list, 1) && isValidBankItem(list, 2)
-        && isValidBankItem(list, 3) && isValidBankItem(list, 4) && isValidBankItem(list, 5)
-        && isValidBankItem(list, 6) && isValidBankItem(list, 7) && isValidBankItem(list, 8)
-        && isValidBankItem(list, 9);
-    }
-
-    function isValidBankItemsBatchB(list) {
-      return isValidBankItem(list, 10) && isValidBankItem(list, 11) && isValidBankItem(list, 12)
-        && isValidBankItem(list, 13) && isValidBankItem(list, 14) && isValidBankItem(list, 15)
-        && isValidBankItem(list, 16) && isValidBankItem(list, 17) && isValidBankItem(list, 18)
-        && isValidBankItem(list, 19);
-    }
-
     function isValidReadingBankItems(list) {
       return list is list
         && list.size() >= 1
-        && list.size() <= 20
-        && isValidBankItemsBatchA(list)
-        && isValidBankItemsBatchB(list);
+        && list.size() <= 10
+        && isValidBankItem(list, 0) && isValidBankItem(list, 1) && isValidBankItem(list, 2)
+        && isValidBankItem(list, 3) && isValidBankItem(list, 4) && isValidBankItem(list, 5)
+        && isValidBankItem(list, 6) && isValidBankItem(list, 7) && isValidBankItem(list, 8)
+        && isValidBankItem(list, 9);
     }
 
     function isValidWorldStars(ws) {
@@ -348,7 +348,7 @@ service cloud.firestore {
     }
 
     function isValidFluencyBankReference(data) {
-      return (isReservedSeedBankId(data.bankId) && data.bankId == 'seed_' + data.category)
+      return isMatchingSeedBankIdForCategory(data.bankId, data.category)
         || (
           exists(/databases/$(database)/documents/readingBanks/$(data.bankId))
           && isMatchingReadingBankData(
@@ -1253,30 +1253,30 @@ service cloud.firestore {
         || isAuthorizedTeacherOwner()
         || isLiveLinkedStudentForTeacherOwner();
       allow create: if (
-          isAdmin()
-          && request.resource.data.ownerId == 'system'
+          request.resource.data.ownerId == 'system'
           && request.resource.data.isSystemSeed == true
+          && isAdmin()
           && bankId == request.resource.data.id
-          && isReservedSeedBankId(bankId)
+          && isMatchingSeedBankIdForCategory(bankId, request.resource.data.category)
           && isValidReadingBank(request.resource.data)
         ) || (
-          isAuthorizedTeacher()
+          request.resource.data.isSystemSeed == false
+          && isAuthorizedTeacher()
           && request.resource.data.ownerId == request.auth.uid
-          && request.resource.data.isSystemSeed == false
           && bankId == request.resource.data.id
           && !isReservedSeedBankId(bankId)
           && !bankId.matches('^seed_.*')
           && isValidReadingBank(request.resource.data)
         );
       allow update: if (
-          isAdmin()
-          && resource.data.ownerId == 'system'
+          resource.data.ownerId == 'system'
           && resource.data.isSystemSeed == true
-          && areImmutableFieldsUnchanged(['id', 'ownerId', 'isSystemSeed', 'createdAt'])
+          && isAdmin()
+          && areImmutableFieldsUnchanged(['id', 'ownerId', 'isSystemSeed', 'category', 'createdAt'])
           && isValidReadingBank(request.resource.data)
         ) || (
-          isAuthorizedTeacherOwner()
-          && resource.data.isSystemSeed == false
+          resource.data.isSystemSeed == false
+          && isAuthorizedTeacherOwner()
           && areImmutableFieldsUnchanged(['id', 'ownerId', 'isSystemSeed', 'createdAt'])
           && isValidReadingBank(request.resource.data)
         );

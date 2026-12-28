@@ -424,16 +424,35 @@ export async function ensureSystemSeedsInCloud(): Promise<{
     const existingBanks = await getDocs(
       query(collection(db, 'readingBanks'), where('ownerId', '==', 'system'))
     );
-    const existingBankIds = new Set(existingBanks.docs.map((d) => d.id));
-    const missingBanks = READING_BANKS_SEED.filter((b) => !existingBankIds.has(b.id));
+    const existingById = new Map(
+      existingBanks.docs.map((d) => [d.id, d.data() as ReadingBank])
+    );
+    const missingBanks = READING_BANKS_SEED.filter((b) => !existingById.has(b.id));
+    const outdatedBanks = READING_BANKS_SEED.filter((b) => {
+      const current = existingById.get(b.id);
+      return current && (!Array.isArray(current.items) || current.items.length !== b.items.length);
+    });
 
-    if (missingBanks.length > 0) {
-      const batch = writeBatch(db);
-      missingBanks.forEach((bank) => {
-        batch.set(doc(db, 'readingBanks', bank.id), bank);
-      });
-      await batch.commit();
-      banksSeeded = missingBanks.length;
+    for (const bank of missingBanks) {
+      try {
+        await setDoc(doc(db, 'readingBanks', bank.id), bank);
+        banksSeeded += 1;
+      } catch {
+        // Continua sem bloquear os demais bancos
+      }
+    }
+    for (const bank of outdatedBanks) {
+      try {
+        await updateDoc(doc(db, 'readingBanks', bank.id), {
+          name: bank.name,
+          bnccCodes: bank.bnccCodes,
+          items: bank.items,
+          updatedAt: bank.updatedAt,
+        });
+        banksSeeded += 1;
+      } catch {
+        // Continua sem bloquear os demais bancos
+      }
     }
   } catch {
     // Fallback local permanece ativo mesmo se o seed não rodar
@@ -464,6 +483,7 @@ export function subscribeReadingBanks(
   teacherOwnerId: string | null,
   onData: (banks: ReadingBank[]) => void
 ): Unsubscribe {
+  const seedById = new Map(READING_BANKS_SEED.map((b) => [b.id, b]));
   let systemBanks: ReadingBank[] = READING_BANKS_SEED;
   let teacherBanks: ReadingBank[] = [];
 
@@ -480,9 +500,24 @@ export function subscribeReadingBanks(
   const unsubSystem = onSnapshot(
     query(collection(db, 'readingBanks'), where('ownerId', '==', 'system')),
     (snap) => {
-      systemBanks = snap.empty
-        ? READING_BANKS_SEED
-        : snap.docs.map((d) => ({ ...(d.data() as Omit<ReadingBank, 'id'>), id: d.id }));
+      if (snap.empty) {
+        systemBanks = READING_BANKS_SEED;
+      } else {
+        const cloudById = new Map<string, ReadingBank>();
+        snap.docs.forEach((d) => {
+          const cloudBank = { ...(d.data() as Omit<ReadingBank, 'id'>), id: d.id };
+          const localSeed = seedById.get(d.id);
+          if (localSeed && cloudBank.items.length !== localSeed.items.length) {
+            cloudById.set(d.id, { ...cloudBank, items: localSeed.items, name: localSeed.name });
+          } else {
+            cloudById.set(d.id, cloudBank);
+          }
+        });
+        READING_BANKS_SEED.forEach((seed) => {
+          if (!cloudById.has(seed.id)) cloudById.set(seed.id, seed);
+        });
+        systemBanks = Array.from(cloudById.values());
+      }
       emitMerged();
     },
     () => {
@@ -553,7 +588,7 @@ function sanitizeReadingBankItems(items: ReadingBankItem[]): ReadingBankItem[] {
       return clean;
     })
     .filter((x): x is ReadingBankItem => x !== null)
-    .slice(0, 20);
+    .slice(0, 10);
 }
 
 function sanitizeBnccCodes(codes: string[]): string[] {

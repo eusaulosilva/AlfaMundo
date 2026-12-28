@@ -5,7 +5,6 @@ import {
   PHASE_LABELS,
   READING_NOTEBOOK_DAYS,
   SENTENCE_QUESTIONS,
-  SYLLABLE_QUESTIONS,
   TERRITORIES,
   WORD_BUILD_QUESTIONS,
 } from '../data/curriculum';
@@ -22,6 +21,23 @@ import type {
   ReadingEntry,
   StudentProfile,
 } from '../types/alfamundo';
+
+export const INITIAL_SYLLABLE_WORKSHEET: ReadonlyArray<{
+  id: string;
+  emoji: string;
+  word: string;
+  correctSyllable: string;
+  options: [string, string, string];
+}> = [
+  { id: 'syl_sapo', emoji: '🐸', word: 'SAPO', correctSyllable: 'SA', options: ['SA', 'PA', 'MA'] },
+  { id: 'syl_pato', emoji: '🦆', word: 'PATO', correctSyllable: 'PA', options: ['BA', 'PA', 'MA'] },
+  { id: 'syl_bola', emoji: '⚽', word: 'BOLA', correctSyllable: 'BO', options: ['PO', 'BO', 'LO'] },
+  { id: 'syl_foca', emoji: '🦭', word: 'FOCA', correctSyllable: 'FO', options: ['FO', 'VO', 'FA'] },
+  { id: 'syl_banana', emoji: '🍌', word: 'BANANA', correctSyllable: 'BA', options: ['MA', 'BA', 'NA'] },
+  { id: 'syl_mala', emoji: '🧳', word: 'MALA', correctSyllable: 'MA', options: ['MA', 'LA', 'PA'] },
+  { id: 'syl_gato', emoji: '🐱', word: 'GATO', correctSyllable: 'GA', options: ['CA', 'TA', 'GA'] },
+  { id: 'syl_casa', emoji: '🏠', word: 'CASA', correctSyllable: 'CA', options: ['CA', 'SA', 'VA'] },
+];
 
 export type SheetKind =
   | 'boletim'
@@ -337,7 +353,7 @@ export function PrintableStudio({
             </>
           )}
 
-          {/* 2. SÍLABAS (H06) */}
+          {/* 2. SÍLABAS (H06) — Somente sílabas iniciais reais correspondentes a cada figura */}
           {sheetKind === 'silabas' && (
             <>
               <div>
@@ -345,26 +361,29 @@ export function PrintableStudio({
                   ILHA DAS SÍLABAS — CIRCULE A SÍLABA INICIAL E COPIE A PALAVRA (EF01LP06 • H06)
                 </h2>
                 <p className="text-xs text-slate-600">
-                  FALE O SOM DE CADA FIGURA DEVAGAR, CIRCULE A SÍLABA CERTA E ESCREVA NA LINHA.
+                  FALE O SOM DE CADA FIGURA DEVAGAR, CIRCULE A SÍLABA INICIAL CERTA E ESCREVA A
+                  PALAVRA NA LINHA.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                {SYLLABLE_QUESTIONS.slice(0, 6).map((q) => (
-                  <div key={q.id} className="rounded-2xl border-2 border-slate-300 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-4xl">{q.emoji}</span>
+              <div className="grid grid-cols-2 gap-3.5">
+                {INITIAL_SYLLABLE_WORKSHEET.map((item) => (
+                  <div key={item.id} className="rounded-2xl border-2 border-slate-300 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-4xl" role="img" aria-label={item.word}>
+                        {item.emoji}
+                      </span>
                       <div className="flex gap-2">
-                        {q.options.map((opt) => (
+                        {item.options.map((opt) => (
                           <span
                             key={opt}
-                            className="flex h-10 min-w-10 items-center justify-center rounded-xl border-2 border-slate-800 px-2 font-display text-sm font-bold"
+                            className="flex h-10 min-w-10 items-center justify-center rounded-xl border-2 border-slate-800 px-2.5 font-display text-sm font-bold"
                           >
                             {opt}
                           </span>
                         ))}
                       </div>
                     </div>
-                    <div className="mt-4 border-b-2 border-dashed border-slate-500 pt-4 text-[10px] text-slate-400">
+                    <div className="mt-3.5 border-b-2 border-dashed border-slate-500 pt-3.5 text-[10px] text-slate-400">
                       ESCREVA A PALAVRA:
                     </div>
                   </div>
@@ -425,7 +444,7 @@ export function PrintableStudio({
                 {[
                   { emoji: '🐄', a: 'FACA', b: 'VACA', cue: 'F (VENTO) × V (VIBRA)' },
                   { emoji: '🦆', a: 'PATO', b: 'BATO', cue: 'P (SUAVE) × B (FORTE)' },
-                  { emoji: '🎲', a: 'TATO', b: 'DADO', cue: 'T (SUAVE) × D (VIBRA)' },
+                  { emoji: '🎲', a: 'TADO', b: 'DADO', cue: 'T (SUAVE) × D (VIBRA)' },
                   { emoji: '🦭', a: 'FOCA', b: 'VOCA', cue: 'F (VENTO) × V (VIBRA)' },
                   { emoji: '⚽', a: 'POLA', b: 'BOLA', cue: 'P (SUAVE) × B (FORTE)' },
                   { emoji: '🦔', a: 'TATU', b: 'DATU', cue: 'T (SUAVE) × D (VIBRA)' },
