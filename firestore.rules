@@ -21,11 +21,10 @@ service cloud.firestore {
     }
 
     function isVerifiedEmail() {
-      return isAuthenticated()
-        && ('email' in request.auth.token)
-        && request.auth.token.email is string
-        && request.auth.token.email.size() >= 5
-        && request.auth.token.get('email_verified', false) == true;
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.email.size() >= 5;
     }
 
     function verifiedEmail() {
@@ -43,7 +42,7 @@ service cloud.firestore {
     }
 
     function isDocOwner() {
-      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      return request.auth != null && resource.data.ownerId == request.auth.uid;
     }
 
     function isAuthorizedTeacherOwner() {
@@ -51,14 +50,13 @@ service cloud.firestore {
     }
 
     function isParentHomeOwner() {
-      return isAuthenticated()
+      return request.auth != null
         && resource.data.ownerId == request.auth.uid
         && resource.data.get('parentUid', '') == request.auth.uid;
     }
 
     function isLinkedFamilyDoc() {
       return isVerifiedEmail()
-        && resource.data.get('familyEmail', '') != ''
         && resource.data.get('familyEmail', '') == verifiedEmail();
     }
 
@@ -69,6 +67,10 @@ service cloud.firestore {
     function isFieldUnchangedOrLegacyInit(field, expectedVal) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([field])
         || (!(field in resource.data) && request.resource.data[field] == expectedVal);
+    }
+
+    function isKeyUnchangedOrLegacyInit(changed, prev, next, field, expectedVal) {
+      return !(field in changed) || (!(field in prev) && next[field] == expectedVal);
     }
 
     function isValidTrialWindow(startTs, endTs) {
@@ -202,7 +204,7 @@ service cloud.firestore {
 
     function isValidWorldStars(ws) {
       return ws is map
-        && ws.keys().hasAll(['floresta', 'ilha', 'reino', 'trem', 'vila', 'castelo'])
+        && ws.size() == 6
         && ws.keys().hasOnly(['floresta', 'ilha', 'reino', 'trem', 'vila', 'castelo'])
         && ws.floresta is int && ws.floresta >= 0 && ws.floresta <= 100000
         && ws.ilha is int && ws.ilha >= 0 && ws.ilha <= 100000
@@ -214,7 +216,7 @@ service cloud.firestore {
 
     function isValidInclusiveSettings(s) {
       return s is map
-        && s.keys().hasAll(['uppercaseOnly', 'slowSpeech', 'highContrast', 'autoRead'])
+        && s.size() == 4
         && s.keys().hasOnly(['uppercaseOnly', 'slowSpeech', 'highContrast', 'autoRead'])
         && s.uppercaseOnly is bool
         && s.slowSpeech is bool
@@ -379,23 +381,33 @@ service cloud.firestore {
         );
     }
 
-    function isAnyNotebookReleasedInDoc(releaseData, studentTurma) {
-      return isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:1')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:2')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:3')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'notebook:4');
+    function getEffectiveReleasedMap(releaseData, studentTurma) {
+      return (studentTurma in releaseData.byTurma)
+        ? releaseData.byTurma[studentTurma].releasedActivities
+        : releaseData.defaultConfig.releasedActivities;
     }
 
-    function isAnyNonTerritoryActivityReleasedInDoc(releaseData, studentTurma) {
-      return isAnyNotebookReleasedInDoc(releaseData, studentTurma)
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:1')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:2')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:3')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'fluency:4')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:1')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:2')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:3')
-        || isActivityReleasedInDoc(releaseData, studentTurma, 'diagnostic:4');
+    function isAnyNotebookReleasedInDoc(releaseData, studentTurma) {
+      let rel = getEffectiveReleasedMap(releaseData, studentTurma);
+      return rel.get('notebook:1', false) == true
+        || rel.get('notebook:2', false) == true
+        || rel.get('notebook:3', false) == true
+        || rel.get('notebook:4', false) == true;
+    }
+
+    function isAnyNonTerritoryActivityReleasedInMap(rel) {
+      return rel.get('notebook:1', false) == true
+        || rel.get('notebook:2', false) == true
+        || rel.get('notebook:3', false) == true
+        || rel.get('notebook:4', false) == true
+        || rel.get('fluency:1', false) == true
+        || rel.get('fluency:2', false) == true
+        || rel.get('fluency:3', false) == true
+        || rel.get('fluency:4', false) == true
+        || rel.get('diagnostic:1', false) == true
+        || rel.get('diagnostic:2', false) == true
+        || rel.get('diagnostic:3', false) == true
+        || rel.get('diagnostic:4', false) == true;
     }
 
     function isAnyClassroomNotebookReleased(studentId, targetOwnerId, targetParentUid) {
@@ -410,81 +422,49 @@ service cloud.firestore {
         );
     }
 
-    function isTerritoryProgressUnchanged(prevData, nextData, t) {
-      return nextData.worldStars[t] <= prevData.worldStars[t]
-        && (!(t in nextData.badges) || (t in prevData.badges));
-    }
-
-    function isTerritoryDeltaValid(prevData, nextData, t) {
-      return nextData.worldStars[t] >= prevData.worldStars[t]
-        && nextData.worldStars[t] - prevData.worldStars[t] <= 100;
-    }
-
-    function isLinkedFamilyStudentProgressBoundsValid(prevData, nextData) {
-      return nextData.totalStarsEarned >= prevData.totalStarsEarned
-        && nextData.totalStarsEarned - prevData.totalStarsEarned <= 100
-        && nextData.stars - prevData.stars <= nextData.totalStarsEarned - prevData.totalStarsEarned
-        && isTerritoryDeltaValid(prevData, nextData, 'floresta')
-        && isTerritoryDeltaValid(prevData, nextData, 'ilha')
-        && isTerritoryDeltaValid(prevData, nextData, 'reino')
-        && isTerritoryDeltaValid(prevData, nextData, 'trem')
-        && isTerritoryDeltaValid(prevData, nextData, 'vila')
-        && isTerritoryDeltaValid(prevData, nextData, 'castelo')
-        && nextData.badges.hasAll(prevData.badges)
-        && nextData.ownedItems.hasAll(prevData.ownedItems)
-        && (
-          nextData.ownedItems.size() == prevData.ownedItems.size()
-          || (
-            nextData.ownedItems.size() == prevData.ownedItems.size() + 1
-            && prevData.stars - nextData.stars >= 5
-          )
-        );
-    }
-
-    function areAllTerritoriesProgressUnchanged(prevData, nextData) {
-      return isTerritoryProgressUnchanged(prevData, nextData, 'floresta')
-        && isTerritoryProgressUnchanged(prevData, nextData, 'ilha')
-        && isTerritoryProgressUnchanged(prevData, nextData, 'reino')
-        && isTerritoryProgressUnchanged(prevData, nextData, 'trem')
-        && isTerritoryProgressUnchanged(prevData, nextData, 'vila')
-        && isTerritoryProgressUnchanged(prevData, nextData, 'castelo');
-    }
-
-    function areTerritoryProgressChangesReleasedInDoc(releaseData, prevData, nextData) {
-      return (isTerritoryProgressUnchanged(prevData, nextData, 'floresta') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:floresta'))
-        && (isTerritoryProgressUnchanged(prevData, nextData, 'ilha') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:ilha'))
-        && (isTerritoryProgressUnchanged(prevData, nextData, 'reino') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:reino'))
-        && (isTerritoryProgressUnchanged(prevData, nextData, 'trem') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:trem'))
-        && (isTerritoryProgressUnchanged(prevData, nextData, 'vila') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:vila'))
-        && (isTerritoryProgressUnchanged(prevData, nextData, 'castelo') || isActivityReleasedInDoc(releaseData, prevData.turma, 'territory:castelo'));
-    }
-
-    function isLinkedFamilyStudentProgressReleasedInDoc(releaseData, prevData, nextData) {
-      return areTerritoryProgressChangesReleasedInDoc(releaseData, prevData, nextData)
-        && (
-          !areAllTerritoriesProgressUnchanged(prevData, nextData)
-          || (nextData.totalStarsEarned <= prevData.totalStarsEarned && nextData.stars <= prevData.stars)
-          || isAnyNonTerritoryActivityReleasedInDoc(releaseData, prevData.turma)
-        );
+    function isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, t) {
+      return (nextW[t] == prevW[t] && (t in nextB) == (t in prevB))
+        || (nextW[t] >= prevW[t] && nextW[t] - prevW[t] <= 100 && rel.get('territory:' + t, false) == true);
     }
 
     function isLinkedFamilyStudentProgressReleased(prevData, nextData) {
-      return isLinkedFamilyStudentProgressBoundsValid(prevData, nextData)
+      let starDelta = nextData.totalStarsEarned - prevData.totalStarsEarned;
+      let ownedDiff = nextData.ownedItems.size() - prevData.ownedItems.size();
+      let noTerritoryGain = nextData.worldStars == prevData.worldStars && nextData.badges.toSet() == prevData.badges.toSet();
+      return starDelta >= 0 && starDelta <= 100
+        && nextData.stars - prevData.stars <= starDelta
+        && nextData.badges.hasAll(prevData.badges)
+        && nextData.ownedItems.hasAll(prevData.ownedItems)
+        && (ownedDiff == 0 || (ownedDiff == 1 && prevData.stars - nextData.stars >= 5))
         && (
-          (
-            areAllTerritoriesProgressUnchanged(prevData, nextData)
-            && nextData.totalStarsEarned <= prevData.totalStarsEarned
-            && nextData.stars <= prevData.stars
-          )
+          (noTerritoryGain && starDelta == 0 && nextData.stars <= prevData.stars)
           || (
             exists(/databases/$(database)/documents/bimesterReleases/$(prevData.ownerId))
-            && isLinkedFamilyStudentProgressReleasedInDoc(
-              get(/databases/$(database)/documents/bimesterReleases/$(prevData.ownerId)).data,
+            && isLinkedFamilyProgressAgainstRelMap(
               prevData,
-              nextData
+              nextData,
+              noTerritoryGain,
+              getEffectiveReleasedMap(
+                get(/databases/$(database)/documents/bimesterReleases/$(prevData.ownerId)).data,
+                prevData.turma
+              )
             )
           )
         );
+    }
+
+    function isLinkedFamilyProgressAgainstRelMap(prevData, nextData, noTerritoryGain, rel) {
+      let prevW = prevData.worldStars;
+      let nextW = nextData.worldStars;
+      let prevB = prevData.badges;
+      let nextB = nextData.badges;
+      return isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, 'floresta')
+        && isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, 'ilha')
+        && isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, 'reino')
+        && isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, 'trem')
+        && isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, 'vila')
+        && isTerritoryDeltaAndReleaseOk(prevW, nextW, prevB, nextB, rel, 'castelo')
+        && (!noTerritoryGain || isAnyNonTerritoryActivityReleasedInMap(rel));
     }
 
     function isOwnedBackingPlan(planId) {
@@ -648,12 +628,7 @@ service cloud.firestore {
     }
 
     function isValidStudent(data) {
-      return data.keys().hasAll([
-          'ownerId', 'parentUid', 'createdByRole', 'name', 'turma', 'turno',
-          'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
-          'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
           'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
           'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
@@ -672,11 +647,13 @@ service cloud.firestore {
         && data.avatarId is string && data.avatarId in [
           'avatar_coruja', 'avatar_sapo', 'avatar_raposa', 'avatar_astronauta', 'avatar_dragao'
         ]
-        && data.ownedItems is list && data.ownedItems.size() <= 10
+        && data.ownedItems is list && data.ownedItems.size() <= 18
         && data.ownedItems.toSet().size() == data.ownedItems.size()
         && data.ownedItems.hasOnly([
           'avatar_coruja', 'avatar_sapo', 'avatar_raposa', 'avatar_astronauta', 'avatar_dragao',
-          'adesivo_arcoiris', 'adesivo_foguete', 'adesivo_coroa', 'adesivo_borboleta', 'tema_estelar'
+          'adesivo_arcoiris', 'adesivo_foguete', 'adesivo_coroa', 'adesivo_borboleta', 'tema_estelar',
+          'fig_onca', 'fig_tucano', 'fig_arara', 'fig_capivara',
+          'fig_abacaxi', 'fig_morango', 'fig_planeta', 'fig_girassol'
         ])
         && data.avatarId in data.ownedItems
         && data.badges is list && data.badges.size() <= 6
@@ -686,6 +663,49 @@ service cloud.firestore {
         && data.difficultyLevel is int && data.difficultyLevel >= 1 && data.difficultyLevel <= 3
         && isValidInclusiveSettings(data.inclusiveSettings)
         && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidStudentUpdate(changed, data) {
+      return changed.hasOnly([
+          'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
+          'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
+          'worldStars', 'difficultyLevel', 'inclusiveSettings', 'updatedAt'
+        ])
+        && (!('parentUid' in changed) || (data.parentUid is string && data.parentUid.size() <= 128))
+        && (!('createdByRole' in changed) || (data.createdByRole is string && data.createdByRole in ['teacher', 'parent']))
+        && (!('familyEmail' in changed) || isValidOptionalEmail(data.familyEmail))
+        && (!('name' in changed) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
+        && (!('turma' in changed) || (data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40))
+        && (!('turno' in changed) || (data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']))
+        && (!('phase' in changed) || (data.phase is string && data.phase in ['pre_silabico', 'silabico', 'silabico_alfabetico', 'alfabetico']))
+        && (!changed.hasAny(['stars', 'totalStarsEarned']) || (
+          data.stars is int && data.stars >= 0 && data.stars <= 100000
+          && data.totalStarsEarned is int && data.totalStarsEarned >= 0 && data.totalStarsEarned <= 100000
+          && data.stars <= data.totalStarsEarned
+        ))
+        && (!('avatarId' in changed) || (data.avatarId is string && data.avatarId in [
+          'avatar_coruja', 'avatar_sapo', 'avatar_raposa', 'avatar_astronauta', 'avatar_dragao'
+        ] && data.avatarId in data.ownedItems))
+        && (!('ownedItems' in changed) || (
+          data.ownedItems is list && data.ownedItems.size() <= 18
+          && data.ownedItems.toSet().size() == data.ownedItems.size()
+          && data.ownedItems.hasOnly([
+            'avatar_coruja', 'avatar_sapo', 'avatar_raposa', 'avatar_astronauta', 'avatar_dragao',
+            'adesivo_arcoiris', 'adesivo_foguete', 'adesivo_coroa', 'adesivo_borboleta', 'tema_estelar',
+            'fig_onca', 'fig_tucano', 'fig_arara', 'fig_capivara',
+            'fig_abacaxi', 'fig_morango', 'fig_planeta', 'fig_girassol'
+          ])
+          && data.avatarId in data.ownedItems
+        ))
+        && (!('badges' in changed) || (
+          data.badges is list && data.badges.size() <= 6
+          && data.badges.toSet().size() == data.badges.size()
+          && data.badges.hasOnly(['floresta', 'ilha', 'reino', 'trem', 'vila', 'castelo'])
+        ))
+        && (!('worldStars' in changed) || isValidWorldStars(data.worldStars))
+        && (!('difficultyLevel' in changed) || (data.difficultyLevel is int && data.difficultyLevel >= 1 && data.difficultyLevel <= 3))
+        && (!('inclusiveSettings' in changed) || isValidInclusiveSettings(data.inclusiveSettings))
         && isValidIsoString(data.updatedAt);
     }
 
@@ -1171,12 +1191,25 @@ service cloud.firestore {
         && isValidByTurmaEntries(byTurma, byTurma.keys());
     }
 
+    function isValidWeeklyMission(m) {
+      return m is map
+        && m.keys().hasAll(['active', 'title', 'territory', 'note', 'dueDate', 'updatedAt'])
+        && m.keys().hasOnly(['active', 'title', 'territory', 'note', 'dueDate', 'updatedAt'])
+        && m.active is bool
+        && m.title is string && m.title.size() >= 1 && m.title.size() <= 80
+        && isValidTerritory(m.territory)
+        && m.note is string && m.note.size() <= 200
+        && m.dueDate is string && (m.dueDate == '' || m.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && isValidIsoString(m.updatedAt);
+    }
+
     function isValidBimesterReleaseDoc(data) {
       return data.keys().hasAll(['ownerId', 'defaultConfig', 'byTurma', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'defaultConfig', 'byTurma', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultConfig', 'byTurma', 'weeklyMission', 'updatedAt'])
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && isValidReleaseConfig(data.defaultConfig)
         && isValidByTurmaMap(data.byTurma)
+        && (!('weeklyMission' in data) || isValidWeeklyMission(data.weeklyMission))
         && isValidIsoString(data.updatedAt);
     }
 
@@ -1443,43 +1476,50 @@ service cloud.firestore {
             ))
           || isValidClassCodeStudentJoin(studentId, request.resource.data)
         );
-      allow update: if hasActiveEntitlement()
-        && (
-          (
-            isAuthorizedTeacherOwner()
-            && resource.data.get('createdByRole', 'teacher') == 'teacher'
-            && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
-            && isFieldUnchangedOrLegacyInit('parentUid', '')
-            && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
-            && (!('familyEmail' in resource.data) || ('familyEmail' in request.resource.data))
-            && isValidStudent(request.resource.data)
-          ) || (
-            isParentHomeOwner()
-            && resource.data.get('createdByRole', 'parent') == 'parent'
-            && areImmutableFieldsUnchanged(['ownerId', 'parentUid', 'createdByRole', 'createdAt'])
-            && (
-              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['familyEmail'])
-              || (
-                resource.data.get('familyEmail', '') == ''
-                && isVerifiedEmail()
-                && ('familyEmail' in request.resource.data)
-                && request.resource.data.familyEmail == verifiedEmail()
+      function canUpdateStudent() {
+        let prev = resource.data;
+        let next = request.resource.data;
+        let changed = next.diff(prev).affectedKeys();
+        let ownerMatch = request.auth != null && prev.ownerId == request.auth.uid;
+        return hasActiveEntitlement()
+          && !changed.hasAny(['ownerId', 'createdAt'])
+          && isValidStudentUpdate(changed, next)
+          && (
+            (
+              ownerMatch
+              && isAuthorizedTeacher()
+              && prev.get('createdByRole', 'teacher') == 'teacher'
+              && isKeyUnchangedOrLegacyInit(changed, prev, next, 'parentUid', '')
+              && isKeyUnchangedOrLegacyInit(changed, prev, next, 'createdByRole', 'teacher')
+              && (!('familyEmail' in prev) || ('familyEmail' in next))
+            ) || (
+              ownerMatch
+              && prev.get('parentUid', '') == request.auth.uid
+              && prev.get('createdByRole', 'parent') == 'parent'
+              && !changed.hasAny(['parentUid', 'createdByRole'])
+              && (
+                !('familyEmail' in changed)
+                || (
+                  prev.get('familyEmail', '') == ''
+                  && isVerifiedEmail()
+                  && ('familyEmail' in next)
+                  && next.familyEmail == verifiedEmail()
+                )
+              )
+            ) || (
+              isLinkedFamilyDoc()
+              && !changed.hasAny(['familyEmail', 'name', 'turma', 'phase'])
+              && isKeyUnchangedOrLegacyInit(changed, prev, next, 'parentUid', '')
+              && isKeyUnchangedOrLegacyInit(changed, prev, next, 'createdByRole', 'teacher')
+              && isKeyUnchangedOrLegacyInit(changed, prev, next, 'turno', '')
+              && (
+                ownerMatch
+                || isLinkedFamilyStudentProgressReleased(prev, next)
               )
             )
-            && isValidStudent(request.resource.data)
-          ) || (
-            isLinkedFamilyDoc()
-            && areImmutableFieldsUnchanged(['ownerId', 'familyEmail', 'name', 'turma', 'phase', 'createdAt'])
-            && isFieldUnchangedOrLegacyInit('parentUid', '')
-            && isFieldUnchangedOrLegacyInit('createdByRole', 'teacher')
-            && isFieldUnchangedOrLegacyInit('turno', '')
-            && isValidStudent(request.resource.data)
-            && (
-              resource.data.ownerId == request.auth.uid
-              || isLinkedFamilyStudentProgressReleased(resource.data, request.resource.data)
-            )
-          )
-        );
+          );
+      }
+      allow update: if canUpdateStudent();
       allow delete: if isParentHomeOwner()
         || (isDocOwner() && isLinkedFamilyDoc())
         || isAuthorizedTeacherOwner();

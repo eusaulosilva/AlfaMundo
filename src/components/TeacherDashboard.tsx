@@ -12,12 +12,14 @@ import {
   Link2,
   LockOpen,
   Mail,
+  MessageCircle,
   Mic,
   Play,
   Plus,
   Printer,
   Send,
   ShieldCheck,
+  Sparkles,
   Square,
   Trash2,
   Upload,
@@ -25,7 +27,10 @@ import {
   Users,
   Volume2,
 } from 'lucide-react';
-import type { TeacherReleaseSettingsDoc } from '../data/activityCatalog';
+import {
+  buildEmptyTeacherReleaseDoc,
+  type TeacherReleaseSettingsDoc,
+} from '../data/activityCatalog';
 import type { SheetKind } from './PrintableStudio';
 import {
   COURSE_PLAN_1ANO,
@@ -50,6 +55,7 @@ import type { PedagogicalPlanInput } from '../lib/firestoreStore';
 import type { LetterStyle } from '../lib/literacyFormat';
 import { DIAGNOSTIC_DICTATION_DECKS } from '../lib/psychogenesisClassifier';
 import { speakAsTeacher, stopSpeaking, type NeuralTtsStatus } from '../lib/speech';
+import { buildFamilyWhatsAppSummary } from '../lib/whatsappSummary';
 import type {
   AttemptLog,
   AuthorizedTeacher,
@@ -71,10 +77,12 @@ import type {
   ReadingEntry,
   SchoolShift,
   StudentProfile,
+  TerritoryId,
   VoiceClip,
 } from '../types/alfamundo';
 import { BimesterReleaseManager } from './BimesterReleaseManager';
 import { ClassCodeManager } from './ClassCodeManager';
+import { ClassReportPdf } from './ClassReportPdf';
 import { PedagogicalPlanner } from './PedagogicalPlanner';
 import type { PlanAttachmentUploadPayload } from './PlanAttachmentsManager';
 import { StudentReportPdf } from './StudentReportPdf';
@@ -113,6 +121,12 @@ interface TeacherDashboardProps {
     phase: LiteracyPhase;
     familyEmail: string;
   }) => Promise<void>;
+  onBatchCreateStudents?: (input: {
+    rawNames: string;
+    turma: string;
+    turno: SchoolShift;
+    phase: LiteracyPhase;
+  }) => Promise<number>;
   onUpdatePhase: (studentId: string, phase: LiteracyPhase) => Promise<void>;
   onUpdateFamilyEmail: (studentId: string, familyEmail: string) => Promise<void>;
   onDeleteStudent: (studentId: string) => Promise<void>;
@@ -289,6 +303,7 @@ export function TeacherDashboard({
   authorizedTeachers,
   onSelectStudent,
   onCreateStudent,
+  onBatchCreateStudents,
   onUpdatePhase,
   onUpdateFamilyEmail,
   onDeleteStudent,
@@ -331,7 +346,12 @@ export function TeacherDashboard({
     onChangeTab?.(next);
   };
   const [reportStudent, setReportStudent] = useState<StudentProfile | null>(null);
+  const [showClassReport, setShowClassReport] = useState(false);
+  const [whatsAppCopiedId, setWhatsAppCopiedId] = useState<string | null>(null);
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
+  const [studentAddMode, setStudentAddMode] = useState<'single' | 'batch'>('single');
+  const [batchRawNames, setBatchRawNames] = useState('');
+  const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newTurma, setNewTurma] = useState('1º Ano A');
   const [newTurno, setNewTurno] = useState<SchoolShift>('Manhã');
@@ -340,6 +360,80 @@ export function TeacherDashboard({
   const [creating, setCreating] = useState(false);
   const [familyEmailDraft, setFamilyEmailDraft] = useState(activeStudent.familyEmail || '');
   const [savingEmail, setSavingEmail] = useState(false);
+
+  // Weekly Mission ("Missão da Professora para esta Semana") editor state
+  const [weeklyActive, setWeeklyActive] = useState(Boolean(releaseDoc?.weeklyMission?.active));
+  const [weeklyTitle, setWeeklyTitle] = useState(
+    releaseDoc?.weeklyMission?.title || 'Semana das Letras e Sílabas!'
+  );
+  const [weeklyTerritory, setWeeklyTerritory] = useState<TerritoryId>(
+    releaseDoc?.weeklyMission?.territory || 'floresta'
+  );
+  const [weeklyNote, setWeeklyNote] = useState(
+    releaseDoc?.weeklyMission?.note || 'Jogue 1 rodada e leia 5 palavras com a família.'
+  );
+  const [weeklyDueDate, setWeeklyDueDate] = useState(releaseDoc?.weeklyMission?.dueDate || '');
+  const [savingWeekly, setSavingWeekly] = useState(false);
+  const [weeklyNotice, setWeeklyNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const wm = releaseDoc?.weeklyMission;
+    if (!wm) return;
+    setWeeklyActive(Boolean(wm.active));
+    setWeeklyTitle(wm.title);
+    setWeeklyTerritory(wm.territory);
+    setWeeklyNote(wm.note);
+    setWeeklyDueDate(wm.dueDate);
+  }, [releaseDoc?.weeklyMission]);
+
+  const handleCopyWhatsApp = async (st: StudentProfile) => {
+    const summary = buildFamilyWhatsAppSummary({
+      student: st,
+      teacherName,
+      logs: attemptLogs,
+      timedTests: fluencyTimedTests,
+      readingEntries,
+    });
+    try {
+      await navigator.clipboard.writeText(summary);
+      setWhatsAppCopiedId(st.id);
+      window.setTimeout(() => setWhatsAppCopiedId((prev) => (prev === st.id ? null : prev)), 2500);
+    } catch {
+      window.prompt('Copie o resumo pronto para o WhatsApp da família:', summary);
+    }
+  };
+
+  const handleSaveWeeklyMission = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSignedIn || !currentUserUid) {
+      await onRequireSignIn();
+      return;
+    }
+    setSavingWeekly(true);
+    setWeeklyNotice(null);
+    try {
+      const baseDoc = releaseDoc || buildEmptyTeacherReleaseDoc(currentUserUid);
+      await onSaveReleaseDoc({
+        ...baseDoc,
+        weeklyMission: {
+          active: weeklyActive,
+          title: weeklyTitle.trim().slice(0, 80) || 'Missão da Semana',
+          territory: weeklyTerritory,
+          note: weeklyNote.trim().slice(0, 200),
+          dueDate: weeklyDueDate,
+          updatedAt: new Date().toISOString(),
+        },
+        updatedAt: new Date().toISOString(),
+      });
+      setWeeklyNotice(
+        weeklyActive
+          ? '🌟 Missão da Semana publicada! Já aparece destacada no Mapa das crianças.'
+          : 'Missão da Semana pausada.'
+      );
+    } finally {
+      setSavingWeekly(false);
+    }
+  };
 
   // Authorized teachers management (coordinator/admin only)
   const [authTeacherEmail, setAuthTeacherEmail] = useState('');
@@ -731,94 +825,220 @@ export function TeacherDashboard({
           {/* Left column: Student roster & create form */}
           <div className="space-y-4">
             <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-              <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
-                <UserPlus className="h-5 w-5 text-amber-600" />
-                Cadastrar Estudante
-              </h3>
-              <form onSubmit={(e) => void handleAddStudent(e)} className="mt-3 space-y-3">
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Nome completo da criança (ex.: Maria Clara Silva)"
-                  maxLength={60}
-                  required
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold focus:border-amber-500 focus:outline-none"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={newTurma}
-                    onChange={(e) => setNewTurma(e.target.value)}
-                    placeholder="Turma (1º Ano A)"
-                    maxLength={40}
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
-                  />
-                  <select
-                    value={newTurno}
-                    onChange={(e) => setNewTurno(e.target.value as SchoolShift)}
-                    aria-label="Turno escolar"
-                    className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
-                  >
-                    <option value="Manhã">Turno: Manhã</option>
-                    <option value="Tarde">Turno: Tarde</option>
-                    <option value="Integral">Turno: Integral</option>
-                    <option value="">Sem turno</option>
-                  </select>
-                </div>
-                <select
-                  value={newPhase}
-                  onChange={(e) => setNewPhase(e.target.value as LiteracyPhase)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
-                >
-                  {Object.entries(PHASE_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      Fase: {v}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="email"
-                  value={newFamilyEmail}
-                  onChange={(e) => setNewFamilyEmail(e.target.value)}
-                  placeholder="E-mail do responsável (opcional)"
-                  maxLength={254}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-600 disabled:opacity-60"
-                >
-                  <Plus className="h-4 w-4" />
-                  {creating
-                    ? 'Salvando...'
-                    : isSignedIn
-                      ? 'Adicionar à Turma'
-                      : 'Entrar com Google e Salvar'}
-                </button>
-              </form>
-            </div>
-
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-lg font-bold text-slate-900">
-                  Turma ({filteredRoster.length})
+                <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                  <UserPlus className="h-5 w-5 text-amber-600" />
+                  Cadastrar Estudante
                 </h3>
-                {uniqueTurmas.length > 1 && (
+                {onBatchCreateStudents && (
+                  <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => setStudentAddMode('single')}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        studentAddMode === 'single'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      1 aluno
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStudentAddMode('batch')}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        studentAddMode === 'batch'
+                          ? 'bg-amber-500 text-white shadow-2xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Em lote
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {studentAddMode === 'batch' && onBatchCreateStudents ? (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!batchRawNames.trim()) return;
+                    if (!isSignedIn) {
+                      await onRequireSignIn();
+                      return;
+                    }
+                    setCreating(true);
+                    setBatchNotice(null);
+                    try {
+                      const count = await onBatchCreateStudents({
+                        rawNames: batchRawNames,
+                        turma: newTurma.trim() || '1º Ano A',
+                        turno: newTurno,
+                        phase: newPhase,
+                      });
+                      setBatchRawNames('');
+                      setBatchNotice(
+                        count > 0
+                          ? `✅ ${count} estudante(s) cadastrados em ${newTurma || '1º Ano A'}! Envie o Código da Turma no WhatsApp dos pais.`
+                          : 'Nenhum nome válido encontrado (mín. 2 letras por linha).'
+                      );
+                    } finally {
+                      setCreating(false);
+                    }
+                  }}
+                  className="mt-3 space-y-3"
+                >
+                  <textarea
+                    value={batchRawNames}
+                    onChange={(e) => setBatchRawNames(e.target.value)}
+                    rows={4}
+                    placeholder={'Cole a lista de chamada (1 nome por linha):\nAna Clara Souza\nBernardo Lima\nHelena Rocha'}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={newTurma}
+                      onChange={(e) => setNewTurma(e.target.value)}
+                      placeholder="Turma (1º Ano A)"
+                      maxLength={40}
+                      className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    />
+                    <select
+                      value={newTurno}
+                      onChange={(e) => setNewTurno(e.target.value as SchoolShift)}
+                      aria-label="Turno escolar"
+                      className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="Manhã">Turno: Manhã</option>
+                      <option value="Tarde">Turno: Tarde</option>
+                      <option value="Integral">Turno: Integral</option>
+                      <option value="">Sem turno</option>
+                    </select>
+                  </div>
                   <select
-                    value={turmaFilter}
-                    onChange={(e) => setTurmaFilter(e.target.value)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold"
+                    value={newPhase}
+                    onChange={(e) => setNewPhase(e.target.value as LiteracyPhase)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                   >
-                    <option value="todas">Todas as turmas</option>
-                    {uniqueTurmas.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
+                    {Object.entries(PHASE_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        Fase inicial: {v}
                       </option>
                     ))}
                   </select>
-                )}
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-600 disabled:opacity-60"
+                  >
+                    <Users className="h-4 w-4" />
+                    {creating ? 'Importando lista...' : 'Cadastrar Lista em Lote (até 40)'}
+                  </button>
+                  {batchNotice && (
+                    <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-900">
+                      {batchNotice}
+                    </p>
+                  )}
+                </form>
+              ) : (
+                <form onSubmit={(e) => void handleAddStudent(e)} className="mt-3 space-y-3">
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Nome completo da criança (ex.: Maria Clara Silva)"
+                    maxLength={60}
+                    required
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={newTurma}
+                      onChange={(e) => setNewTurma(e.target.value)}
+                      placeholder="Turma (1º Ano A)"
+                      maxLength={40}
+                      className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    />
+                    <select
+                      value={newTurno}
+                      onChange={(e) => setNewTurno(e.target.value as SchoolShift)}
+                      aria-label="Turno escolar"
+                      className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="Manhã">Turno: Manhã</option>
+                      <option value="Tarde">Turno: Tarde</option>
+                      <option value="Integral">Turno: Integral</option>
+                      <option value="">Sem turno</option>
+                    </select>
+                  </div>
+                  <select
+                    value={newPhase}
+                    onChange={(e) => setNewPhase(e.target.value as LiteracyPhase)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                  >
+                    {Object.entries(PHASE_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        Fase: {v}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="email"
+                    value={newFamilyEmail}
+                    onChange={(e) => setNewFamilyEmail(e.target.value)}
+                    placeholder="E-mail do responsável (opcional)"
+                    maxLength={254}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-amber-600 disabled:opacity-60"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {creating
+                      ? 'Salvando...'
+                      : isSignedIn
+                        ? 'Adicionar à Turma'
+                        : 'Entrar com Google e Salvar'}
+                  </button>
+                </form>
+              )}
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Turma ({filteredRoster.length})
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowClassReport(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-extrabold text-sky-800 hover:bg-sky-100"
+                    title="Abrir Mapa Consolidado da Turma em PDF (A4)"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Mapa PDF
+                  </button>
+                  {uniqueTurmas.length > 1 && (
+                    <select
+                      value={turmaFilter}
+                      onChange={(e) => setTurmaFilter(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold"
+                    >
+                      <option value="todas">Todas as turmas</option>
+                      {uniqueTurmas.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
               </div>
 
               <div className="mt-3 space-y-2">
@@ -827,7 +1047,7 @@ export function TeacherDashboard({
                   return (
                     <div
                       key={st.id}
-                      className={`flex items-center justify-between rounded-2xl border-2 px-3.5 py-2.5 transition ${
+                      className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-2.5 transition ${
                         selected
                           ? 'border-amber-400 bg-amber-50'
                           : 'border-slate-100 bg-slate-50 hover:border-slate-200'
@@ -836,9 +1056,9 @@ export function TeacherDashboard({
                       <button
                         type="button"
                         onClick={() => onSelectStudent(st.id)}
-                        className="flex-1 text-left"
+                        className="min-w-0 flex-1 text-left"
                       >
-                        <p className="text-sm font-extrabold text-slate-900">{st.name}</p>
+                        <p className="truncate text-sm font-extrabold text-slate-900">{st.name}</p>
                         <p className="text-[11px] font-bold text-slate-500">
                           {st.turma}
                           {st.turno ? ` (${st.turno})` : ''} • {PHASE_LABELS[st.phase]} • ⭐{' '}
@@ -851,7 +1071,20 @@ export function TeacherDashboard({
                           </p>
                         )}
                       </button>
-                      <div className="flex items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyWhatsApp(st)}
+                          className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-extrabold transition ${
+                            whatsAppCopiedId === st.id
+                              ? 'border-emerald-400 bg-emerald-500 text-white'
+                              : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          }`}
+                          title="Copiar resumo acolhedor para enviar no WhatsApp da família"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          {whatsAppCopiedId === st.id ? 'Copiado!' : 'Zap'}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setReportStudent(st)}
@@ -881,6 +1114,19 @@ export function TeacherDashboard({
 
           {/* Right 2 columns: Selected student deep analytics */}
           <div className="space-y-5 lg:col-span-2">
+            {showClassReport && (
+              <ClassReportPdf
+                students={students}
+                selectedTurma={turmaFilter}
+                teacherName={teacherName}
+                attemptLogs={attemptLogs}
+                timedTests={fluencyTimedTests}
+                readingEntries={readingEntries}
+                surveys={surveys}
+                onClose={() => setShowClassReport(false)}
+              />
+            )}
+
             {reportStudent && (
               <StudentReportPdf
                 student={reportStudent}
@@ -905,6 +1151,87 @@ export function TeacherDashboard({
                 onToggleActive={onToggleClassCodeActive}
                 onDeleteCode={onDeleteClassCode}
               />
+            )}
+
+            {/* Weekly Mission Homework Card ("Missão da Professora para esta Semana") */}
+            {isSignedIn && (
+              <form
+                onSubmit={(e) => void handleSaveWeeklyMission(e)}
+                className="rounded-3xl border-2 border-amber-200 bg-gradient-to-br from-amber-50/80 via-white to-orange-50/50 p-4 shadow-2xs sm:p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="flex items-center gap-1.5 font-display text-base font-bold text-slate-900">
+                      <Sparkles className="h-4 w-4 text-amber-500" />
+                      Missão da Semana (Tarefa em Destaque no Mapa da Criança)
+                    </h4>
+                    <p className="text-xs font-semibold text-slate-600">
+                      Quando ativada, aparece em destaque dourado no topo do Mapa de todos os alunos vinculados.
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-900">
+                    <input
+                      type="checkbox"
+                      checked={weeklyActive}
+                      onChange={(e) => setWeeklyActive(e.target.checked)}
+                      className="h-4 w-4 accent-amber-500"
+                    />
+                    <span>{weeklyActive ? 'Ativa no Mapa' : 'Desativada'}</span>
+                  </label>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={weeklyTitle}
+                    onChange={(e) => setWeeklyTitle(e.target.value)}
+                    maxLength={80}
+                    placeholder="Título da missão da semana"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold sm:col-span-2"
+                  />
+                  <select
+                    value={weeklyTerritory}
+                    onChange={(e) => setWeeklyTerritory(e.target.value as TerritoryId)}
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold"
+                  >
+                    {TERRITORIES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.emoji} {t.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto_auto]">
+                  <input
+                    type="text"
+                    value={weeklyNote}
+                    onChange={(e) => setWeeklyNote(e.target.value)}
+                    maxLength={200}
+                    placeholder="Recado simples para a criança/família (ex.: Jogue 1 rodada e leia 5 palavras)"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold"
+                  />
+                  <input
+                    type="date"
+                    value={weeklyDueDate}
+                    onChange={(e) => setWeeklyDueDate(e.target.value)}
+                    aria-label="Prazo opcional"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingWeekly}
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-600 disabled:opacity-60"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {savingWeekly ? 'Salvando...' : 'Salvar Missão'}
+                  </button>
+                </div>
+
+                {weeklyNotice && (
+                  <p className="mt-2 text-xs font-extrabold text-emerald-800">{weeklyNotice}</p>
+                )}
+              </form>
             )}
 
             {/* Family Login Link Card */}

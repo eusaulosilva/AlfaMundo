@@ -262,10 +262,12 @@ export interface PhonemeCard {
 export interface MarketItem {
   id: string;
   name: string;
-  category: 'avatar' | 'adesivo' | 'tema';
+  category: 'avatar' | 'adesivo' | 'tema' | 'figurinha';
   emoji: string;
   price: number;
   description: string;
+  theme?: string;
+  curiosity?: string;
 }
 
 export interface ReadingWord {
@@ -448,9 +450,19 @@ export interface ClassCode {
   updatedAt: string;
 }
 
+export interface WeeklyMissionAssignment {
+  active: boolean;
+  title: string;
+  territory: TerritoryId;
+  note: string;
+  dueDate: string;
+  updatedAt: string;
+}
+
 export type AppView =
   | 'mapa'
   | 'fonico'
+  | 'tracado'
   | 'missao'
   | 'caderno'
   | 'fluencia'

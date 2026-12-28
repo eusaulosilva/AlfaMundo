@@ -65,7 +65,7 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
       WORD_EXERCISES,
     } = await import('../../data/curriculum');
 
-    expect(OFFLINE_TTS_COUNT).toBe(1369);
+    expect(OFFLINE_TTS_COUNT).toBe(1455);
     expect(LETTER_QUESTIONS.length).toBe(16);
     expect(SYLLABLE_QUESTIONS.length).toBe(16);
     expect(WORD_EXERCISES.length).toBe(16);
@@ -579,4 +579,50 @@ describe('Expanded Reading Banks Seed & Printable Worksheet Accuracy', () => {
     expect(parlenda?.saebCode).toBe('H10');
   });
 });
+
+describe('Child & Family Pedagogical Expansions (Traçado A–Z, Álbum da Lumi, Desafio Diário, WhatsApp)', () => {
+  test('provides all 26 A–Z tracing letters and 8 Álbum da Lumi stickers with 100% offline Chirp3-HD audio', async () => {
+    const { ALPHABET_TRACING_ITEMS } = await import('../../data/alphabetTracing');
+    const { MARKET_ITEMS } = await import('../../data/curriculum');
+
+    expect(ALPHABET_TRACING_ITEMS.length).toBe(26);
+    for (const item of ALPHABET_TRACING_ITEMS) {
+      expect(getOfflineAudioUrl(item.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      expect(getOfflineAudioUrl(`Muito bem! ${item.spokenPrompt}`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
+
+    const stickers = MARKET_ITEMS.filter((i) => i.category === 'figurinha');
+    expect(stickers.length).toBe(8);
+    for (const st of stickers) {
+      expect(st.price).toBeGreaterThanOrEqual(5);
+      expect(st.curiosity).toBeTruthy();
+      expect(getOfflineAudioUrl(st.curiosity!)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
+  });
+
+  test('generates deterministic 3-question daily mini-challenge and family-safe WhatsApp summary', async () => {
+    const { buildDailyMiniChallenge } = await import('../../components/DailyChallengeModal');
+    const { buildFamilyWhatsAppSummary, HOME_GUIDANCE_BY_PHASE } = await import('../whatsappSummary');
+    const { createDemoStudent } = await import('../../data/curriculum');
+
+    const dailyA = buildDailyMiniChallenge('2026-12-28', 'student-1');
+    const dailyB = buildDailyMiniChallenge('2026-12-28', 'student-1');
+    expect(dailyA.length).toBe(3);
+    expect(dailyA.map((q) => q.id)).toEqual(dailyB.map((q) => q.id));
+
+    const student = { ...createDemoStudent(), name: 'Laura', phase: 'silabico' as const };
+    const summary = buildFamilyWhatsAppSummary({
+      student,
+      teacherName: 'Kátia',
+      logs: [],
+      timedTests: [],
+      readingEntries: [],
+    });
+    expect(summary).toContain('Laura');
+    expect(summary).toContain('Silábico');
+    expect(summary).toContain(HOME_GUIDANCE_BY_PHASE.silabico.shortWhatsAppTip);
+    expect(summary).toContain('https://alfamundo.cloud.run');
+  });
+});
+
 

@@ -1006,8 +1006,13 @@ export async function createStudentInCloud(
     stars,
     totalStarsEarned,
     avatarId: input.seedFrom?.avatarId || 'avatar_coruja',
-    ownedItems: input.seedFrom?.ownedItems?.slice(0, 10) || ['avatar_coruja'],
-    badges: input.seedFrom?.badges?.slice(0, 6) || [],
+    ownedItems: Array.from(
+      new Set([
+        input.seedFrom?.avatarId || 'avatar_coruja',
+        ...(input.seedFrom?.ownedItems || ['avatar_coruja']),
+      ])
+    ).slice(0, 18),
+    badges: Array.from(new Set(input.seedFrom?.badges || [])).slice(0, 6),
     worldStars: input.seedFrom?.worldStars || {
       floresta: 0,
       ilha: 0,
@@ -2256,6 +2261,10 @@ export function subscribeTeacherReleaseSettings(
           releasedActivities: defaultReleased,
         },
         byTurma: data.byTurma && typeof data.byTurma === 'object' ? data.byTurma : {},
+        weeklyMission:
+          data.weeklyMission && typeof data.weeklyMission === 'object'
+            ? data.weeklyMission
+            : undefined,
         updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
       });
     },
@@ -2283,6 +2292,7 @@ export async function saveTeacherReleaseSettingsInCloud(
     };
   });
 
+  const nowIso = new Date().toISOString();
   const payload: TeacherReleaseSettingsDoc = {
     ownerId: settings.ownerId,
     defaultConfig: {
@@ -2294,14 +2304,59 @@ export async function saveTeacherReleaseSettingsInCloud(
       },
     },
     byTurma: normalizedByTurma,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nowIso,
   };
+
+  if (settings.weeklyMission) {
+    const m = settings.weeklyMission;
+    const cleanTitle = (m.title || 'Missão da Semana').trim().slice(0, 80) || 'Missão da Semana';
+    const cleanDue = /^\d{4}-\d{2}-\d{2}$/.test(m.dueDate || '') ? m.dueDate : '';
+    payload.weeklyMission = {
+      active: Boolean(m.active),
+      title: cleanTitle,
+      territory: m.territory,
+      note: (m.note || '').trim().slice(0, 200),
+      dueDate: cleanDue,
+      updatedAt: nowIso,
+    };
+  }
 
   try {
     await setDoc(doc(db, 'bimesterReleases', settings.ownerId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `bimesterReleases/${settings.ownerId}`);
   }
+}
+
+export async function batchCreateStudentsInCloud(
+  ownerId: string,
+  input: {
+    rawNames: string;
+    turma: string;
+    turno?: SchoolShift;
+    phase: LiteracyPhase;
+  }
+): Promise<string[]> {
+  const names = input.rawNames
+    .split(/\r?\n|,|;/)
+    .map((n) => n.replace(/^\d+[.)\-\s]+/, '').trim().slice(0, 60))
+    .filter((n) => n.length >= 2)
+    .slice(0, 40);
+
+  const createdIds: string[] = [];
+  for (const name of names) {
+    const id = await createStudentInCloud(ownerId, {
+      name,
+      turma: input.turma.trim().slice(0, 40) || '1º Ano A',
+      turno: input.turno || '',
+      phase: input.phase,
+      createdByRole: 'teacher',
+      parentUid: '',
+      familyEmail: '',
+    });
+    createdIds.push(id);
+  }
+  return createdIds;
 }
 
 // =========================================================================

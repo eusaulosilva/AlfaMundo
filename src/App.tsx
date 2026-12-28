@@ -33,6 +33,10 @@ import {
 } from 'lucide-react';
 import { ChildOnboardingModal } from './components/ChildOnboardingModal';
 import {
+  DailyChallengeModal,
+  getDailyChallengeStorageKey,
+} from './components/DailyChallengeModal';
+import {
   LoginPortal,
   type EmailLoginPayload,
   type EmailSignupPayload,
@@ -70,6 +74,7 @@ import {
 } from './lib/firebase';
 import {
   addAuthorizedTeacherInCloud,
+  batchCreateStudentsInCloud,
   BOOTSTRAPPED_ADMIN_EMAIL,
   completeChildOnboardingInCloud,
   createClassCodeInCloud,
@@ -199,6 +204,9 @@ const InteractiveDiagnostic = lazy(() =>
 const LetterMarket = lazy(() =>
   import('./components/LetterMarket').then((m) => ({ default: m.LetterMarket }))
 );
+const LetterTracingBoard = lazy(() =>
+  import('./components/LetterTracingBoard').then((m) => ({ default: m.LetterTracingBoard }))
+);
 const MissionPlayer = lazy(() =>
   import('./components/MissionPlayer').then((m) => ({ default: m.MissionPlayer }))
 );
@@ -302,6 +310,8 @@ export function App() {
   const [activeTerritory, setActiveTerritory] = useState<TerritoryId>('ilha');
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
+  const [showDailyChallenge, setShowDailyChallenge] = useState(false);
+  const [dailyChallengeVersion, setDailyChallengeVersion] = useState(0);
   const [ptVoices, setPtVoices] = useState<PortugueseVoiceOption[]>(() =>
     getAvailablePortugueseVoices()
   );
@@ -1760,6 +1770,70 @@ export function App() {
     }
   };
 
+  const handleBatchCreateStudents = async (input: {
+    rawNames: string;
+    turma: string;
+    turno: SchoolShift;
+    phase: LiteracyPhase;
+  }): Promise<number> => {
+    if (!auth.currentUser || !isTeacherAccount) {
+      setShowLoginPortal(true);
+      return 0;
+    }
+    try {
+      const ids = await batchCreateStudentsInCloud(auth.currentUser.uid, input);
+      if (ids.length > 0) setSelectedStudentId(ids[0]);
+      return ids.length;
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao cadastrar lista em lote.');
+      return 0;
+    }
+  };
+
+  const isDailyChallengeDoneToday = useMemo(() => {
+    void dailyChallengeVersion;
+    try {
+      return window.localStorage.getItem(getDailyChallengeStorageKey(activeStudent.id, todayKey)) === '1';
+    } catch {
+      return false;
+    }
+  }, [activeStudent.id, todayKey, dailyChallengeVersion]);
+
+  const handleCompleteDailyChallenge = async (bonusStars: number) => {
+    const alreadyRewarded = isDailyChallengeDoneToday;
+    setDailyChallengeVersion((v) => v + 1);
+    if (alreadyRewarded) return;
+
+    if (!auth.currentUser) {
+      setDemoStudent((prev) => ({
+        ...prev,
+        stars: prev.stars + bonusStars,
+        totalStarsEarned: prev.totalStarsEarned + bonusStars,
+        updatedAt: new Date().toISOString(),
+      }));
+      return;
+    }
+
+    // For classroom-linked students, only persist non-territory bonus stars if at least one non-territory activity is released
+    const canAwardBonus =
+      !isClassroomLinkedStudent ||
+      hasAnyNotebookReleased ||
+      hasAnyFluencyReleased ||
+      hasAnyDiagnosticReleased;
+    if (!canAwardBonus) return;
+
+    try {
+      const ctx = await ensureSignedInAndStudent();
+      if (!ctx) return;
+      await updateStudentInCloud(ctx.studentId, {
+        stars: activeStudent.stars + bonusStars,
+        totalStarsEarned: activeStudent.totalStarsEarned + bonusStars,
+      });
+    } catch {
+      // Non-blocking bonus celebration
+    }
+  };
+
   const handleUpdatePhase = async (studentId: string, phase: LiteracyPhase) => {
     if (!auth.currentUser || cloudStudents.length === 0) {
       setDemoStudent((prev) => ({ ...prev, phase }));
@@ -1877,7 +1951,9 @@ export function App() {
             : 'Área dos Pais'
           : view === 'fonico'
             ? 'Quadro Fônico'
-            : view === 'caderno'
+            : view === 'tracado'
+              ? 'Traçado A–Z'
+              : view === 'caderno'
               ? 'Caderno de Leitura'
               : view === 'fluencia'
                 ? 'Fluência 60 PPM'
@@ -2728,6 +2804,8 @@ export function App() {
                 releaseEnforced={isClassroomLinkedStudent}
                 lockedVisibility={effectiveReleaseConfig.lockedVisibility}
                 isActivityReleased={checkActivityReleased}
+                weeklyMission={releaseDoc?.weeklyMission || null}
+                dailyChallengeDone={isDailyChallengeDoneToday}
                 readingEntries={effectiveReading}
                 attemptLogs={effectiveLogs}
                 timedTests={effectiveTimedTests}
@@ -2741,6 +2819,8 @@ export function App() {
                   setView('missao');
                 }}
                 onOpenPhonics={() => setView('fonico')}
+                onOpenTracing={() => setView('tracado')}
+                onOpenDailyChallenge={() => setShowDailyChallenge(true)}
                 onOpenCaderno={() => setView('caderno')}
                 onOpenTimedFluency={() => setView('fluencia')}
                 onOpenDiagnostic={() => setView('diagnostico')}
@@ -2759,6 +2839,15 @@ export function App() {
                   setActiveTerritory(territory);
                   setView('missao');
                 }}
+              />
+            )}
+
+            {view === 'tracado' && (
+              <LetterTracingBoard
+                student={activeStudent}
+                voiceClips={voiceClips}
+                letterStyle={letterStyle}
+                onExit={() => setView('mapa')}
               />
             )}
 
@@ -2842,6 +2931,8 @@ export function App() {
             {view === 'mercadinho' && (
               <LetterMarket
                 student={activeStudent}
+                voiceClips={voiceClips}
+                letterStyle={letterStyle}
                 onBuyOrEquip={handleBuyOrEquipMarket}
               />
             )}
@@ -2924,6 +3015,7 @@ export function App() {
                 classCodes={classCodes}
                 onSelectStudent={setSelectedStudentId}
                 onCreateStudent={handleCreateStudent}
+                onBatchCreateStudents={handleBatchCreateStudents}
                 onUpdatePhase={handleUpdatePhase}
                 onUpdateFamilyEmail={handleUpdateFamilyEmail}
                 onDeleteStudent={handleDeleteStudent}
@@ -3123,6 +3215,17 @@ export function App() {
           </div>
         )}
       </nav>
+      {/* Lumi Daily 3-Minute Mini-Challenge Modal */}
+      {showDailyChallenge && (
+        <DailyChallengeModal
+          student={activeStudent}
+          todayKey={todayKey}
+          voiceClips={voiceClips}
+          letterStyle={letterStyle}
+          onCompleteDaily={handleCompleteDailyChallenge}
+          onClose={() => setShowDailyChallenge(false)}
+        />
+      )}
     </div>
   );
 }

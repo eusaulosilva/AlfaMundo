@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ALPHABET_TRACING_ITEMS } from '../src/data/alphabetTracing';
 import {
   LETTER_QUESTIONS,
+  MARKET_ITEMS,
   PHONEME_CARDS,
   PSEUDOWORD_QUESTIONS,
   READING_NOTEBOOK_DAYS,
@@ -159,6 +161,16 @@ function collectAllSiteTexts(): Map<string, string> {
     'Olá, explorador! Que alegria ver você no AlfaMundo! Escolha um território da trilha ou abra o quadro dos sons das letras para começar sua missão de hoje.',
   ];
   for (const p of staticPhrases) register(p);
+
+  // 10. Álbum da Lumi (8 educational sticker curiosities) & A–Z Tracing Board (26 letters)
+  for (const item of MARKET_ITEMS) {
+    if (item.curiosity) register(item.curiosity);
+  }
+  for (const t of ALPHABET_TRACING_ITEMS) {
+    register(t.spokenPrompt);
+    register(`${t.spokenPrompt} ${t.word.toLowerCase()}.`);
+    register(`Muito bem! ${t.spokenPrompt}`);
+  }
 
   return uniqueById;
 }

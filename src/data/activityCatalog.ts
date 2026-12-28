@@ -245,6 +245,7 @@ export interface TeacherReleaseSettingsDoc {
       releasedActivities: Record<string, boolean>;
     }
   >;
+  weeklyMission?: import('../types/alfamundo').WeeklyMissionAssignment;
   updatedAt: string;
 }
 

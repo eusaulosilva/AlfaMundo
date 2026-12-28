@@ -1,5 +1,20 @@
-import { AudioLines, Award, BookOpen, ClipboardCheck, Lock, Play, Sparkles, Star, Timer, Volume2 } from 'lucide-react';
-import { COURSE_PLAN_1ANO, MARKET_ITEMS, TERRITORIES } from '../data/curriculum';
+import {
+  AudioLines,
+  Award,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ClipboardCheck,
+  Lock,
+  PenTool,
+  Play,
+  Sparkles,
+  Star,
+  Sun,
+  Timer,
+  Volume2,
+} from 'lucide-react';
+import { COURSE_PLAN_1ANO, MARKET_ITEMS, TERRITORIES, TERRITORY_MAP } from '../data/curriculum';
 import {
   formatLiteracyText,
   getLetterStyleClass,
@@ -16,6 +31,7 @@ import type {
   StudentProfile,
   TerritoryId,
   VoiceClip,
+  WeeklyMissionAssignment,
 } from '../types/alfamundo';
 import { LetterStyleBar } from './LetterStyleBar';
 import { WeeklyReadingStreak } from './WeeklyReadingStreak';
@@ -33,11 +49,15 @@ interface WorldMapProps {
   releaseEnforced?: boolean;
   lockedVisibility?: LockedActivityVisibility;
   isActivityReleased?: (activityKey: string) => boolean;
+  weeklyMission?: WeeklyMissionAssignment | null;
+  dailyChallengeDone?: boolean;
   onChangeLetterStyle: (style: LetterStyle) => void;
   onToggleReadingGuides: () => void;
   onSelectBimester: (bimester: BimesterNumber | null) => void;
   onStartMission: (territory: TerritoryId) => void;
   onOpenPhonics: () => void;
+  onOpenTracing?: () => void;
+  onOpenDailyChallenge?: () => void;
   onOpenCaderno: () => void;
   onOpenTimedFluency: () => void;
   onOpenDiagnostic: () => void;
@@ -57,11 +77,15 @@ export function WorldMap({
   releaseEnforced = false,
   lockedVisibility = 'locked_visible',
   isActivityReleased,
+  weeklyMission,
+  dailyChallengeDone = false,
   onChangeLetterStyle,
   onToggleReadingGuides,
   onSelectBimester,
   onStartMission,
   onOpenPhonics,
+  onOpenTracing,
+  onOpenDailyChallenge,
   onOpenCaderno,
   onOpenTimedFluency,
   onOpenDiagnostic,
@@ -235,16 +259,110 @@ export function WorldMap({
         </div>
       </section>
 
-      {/* Gentle Weekly Reading Routine (Mon-Sun, non-punitive) */}
-      <WeeklyReadingStreak
-        compact
-        studentId={student.id}
-        studentName={student.name}
-        readingEntries={readingEntries}
-        attemptLogs={attemptLogs}
-        timedTests={timedTests}
-        diagnosticSessions={diagnosticSessions}
-      />
+      {/* Teacher's Weekly Homework Highlight ("Missão da Professora para esta Semana") */}
+      {weeklyMission?.active && (() => {
+        const targetMeta = TERRITORY_MAP[weeklyMission.territory];
+        const targetReleased = checkReleased(`territory:${weeklyMission.territory}`);
+        return (
+          <section className="rounded-[2rem] border-2 border-amber-400 bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-50 p-4 shadow-sm sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-2xl text-white shadow-xs">
+                  {targetMeta?.emoji || '🌟'}
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                      🌟 Missão da Professora
+                    </span>
+                    {weeklyMission.dueDate && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900">
+                        <Calendar className="h-3 w-3" /> Até {weeklyMission.dueDate.split('-').reverse().join('/')}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className={`mt-1 text-lg font-bold text-slate-900 ${letterClass}`}>
+                    {formatLiteracyText(weeklyMission.title, letterStyle)}
+                  </h3>
+                  {weeklyMission.note && (
+                    <p className="mt-0.5 text-xs font-bold text-slate-700">{weeklyMission.note}</p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!targetReleased}
+                onClick={() => {
+                  playFriendlyClick();
+                  onStartMission(weeklyMission.territory);
+                }}
+                className="btn-playful inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-amber-600 disabled:opacity-50"
+              >
+                <Play className="h-4 w-4 fill-white" />
+                <span>{targetReleased ? `Fazer em ${targetMeta?.title || 'Missão'}` : 'Aguardando liberação'}</span>
+              </button>
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Gentle Weekly Reading Routine + Lumi Daily 3-Minute Challenge */}
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[1.35fr_0.9fr]">
+        <WeeklyReadingStreak
+          compact
+          studentId={student.id}
+          studentName={student.name}
+          readingEntries={readingEntries}
+          attemptLogs={attemptLogs}
+          timedTests={timedTests}
+          diagnosticSessions={diagnosticSessions}
+        />
+
+        {onOpenDailyChallenge && (
+          <div className="flex flex-col justify-between rounded-3xl border-2 border-orange-300 bg-gradient-to-br from-orange-50 via-amber-50 to-white p-4 shadow-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-100 text-2xl">
+                  ☀️
+                </span>
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-orange-700">
+                    Rotina de 3 minutos
+                  </p>
+                  <h3 className="font-display text-base font-bold text-slate-900">
+                    Desafio Diário da Lumi
+                  </h3>
+                </div>
+              </div>
+              {dailyChallengeDone ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Feito hoje!
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold text-amber-900">
+                  <Sun className="h-3 w-3" /> +3 ⭐
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-xs font-bold text-slate-600">
+              {dailyChallengeDone
+                ? 'Parabéns! Você já concluiu o desafio de hoje. Pode jogar de novo para treinar!'
+                : '3 perguntinhas rápidas de letras, sílabas e palavras com a Lumi!'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                playFriendlyClick();
+                onOpenDailyChallenge();
+              }}
+              className="btn-playful mt-3 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-orange-600"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>{dailyChallengeDone ? 'Treinar de Novo' : 'Começar Desafio de Hoje'}</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* BNCC EF01LP11 Letter Style Switcher & EF01LP01 Reading Guide Bar */}
       <LetterStyleBar
@@ -254,8 +372,8 @@ export function WorldMap({
         onToggleReadingGuides={onToggleReadingGuides}
       />
 
-      {/* Quick Playful Shortcuts: Quadro Fônico, Caderno, Fluência 60 PPM, Ditado Diagnóstico & Mercadinho */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Quick Playful Shortcuts: Quadro Fônico, Traçado A–Z, Caderno, Fluência 60 PPM, Ditado Diagnóstico & Mercadinho/Álbum */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <button
           type="button"
           onClick={() => {
@@ -277,6 +395,30 @@ export function WorldMap({
           </div>
           <AudioLines className="h-5 w-5 shrink-0 text-teal-600 transition group-hover:translate-x-0.5" />
         </button>
+
+        {onOpenTracing && (
+          <button
+            type="button"
+            onClick={() => {
+              playFriendlyClick();
+              onOpenTracing();
+            }}
+            className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-fuchsia-300 bg-gradient-to-br from-fuchsia-50 to-white p-4 text-left hover:border-fuchsia-400"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-fuchsia-100 text-2xl shadow-inner">
+                ✍️
+              </div>
+              <div>
+                <h3 className={`text-sm font-bold text-slate-900 sm:text-base ${letterClass}`}>
+                  {formatLiteracyText('Traçado A–Z', letterStyle)}
+                </h3>
+                <p className="text-xs font-bold text-fuchsia-800">Bastão & Cursiva</p>
+              </div>
+            </div>
+            <PenTool className="h-5 w-5 shrink-0 text-fuchsia-600 transition group-hover:translate-x-0.5" />
+          </button>
+        )}
 
         {(!releaseEnforced || hasAnyNotebookReleased || lockedVisibility === 'locked_visible') && (
           <button
@@ -407,7 +549,7 @@ export function WorldMap({
             playFriendlyClick();
             onOpenMercadinho();
           }}
-          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 to-white p-4 text-left hover:border-violet-400 sm:col-span-2 lg:col-span-1"
+          className="btn-playful group flex items-center justify-between rounded-3xl border-2 border-violet-300 bg-gradient-to-br from-violet-50 to-white p-4 text-left hover:border-violet-400"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-2xl shadow-inner">
@@ -418,7 +560,7 @@ export function WorldMap({
                 {formatLiteracyText('Mercadinho', letterStyle)}
               </h3>
               <p className="text-xs font-bold text-violet-800">
-                Trocar {student.stars} ⭐
+                Álbum & {student.stars} ⭐
               </p>
             </div>
           </div>

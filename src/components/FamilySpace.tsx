@@ -45,6 +45,7 @@ import type {
   SharedParentPlan,
   StudentProfile,
 } from '../types/alfamundo';
+import { ParentEvolutionCharts } from './ParentEvolutionCharts';
 import {
   ParentNotificationsPanel,
   type ParentNotificationItem,
@@ -537,6 +538,14 @@ export function FamilySpace({
         <div className="grid gap-6 lg:grid-cols-3">
         {/* Left 2 Columns: Trophy Shelf + Teacher Messages + Recorded Readings */}
         <div className="space-y-6 lg:col-span-2">
+          {/* Visual PPM Evolution Chart, Literacy Timeline & 5-Min Daily Home Guide */}
+          <ParentEvolutionCharts
+            student={student}
+            timedTests={timedTests}
+            diagnosticSessions={diagnosticSessions}
+            surveys={surveys}
+          />
+
           {/* Trophy Shelf: Badges + Stickers */}
           <section className="rounded-3xl border border-amber-200 bg-white p-5 shadow-xs">
             <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
