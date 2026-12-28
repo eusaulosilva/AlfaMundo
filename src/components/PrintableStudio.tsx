@@ -112,8 +112,150 @@ export const SENTENCE_TRAIN_WORKSHEET: ReadonlyArray<{
   { id: 'tr_ws_5', emoji: '🦉', words: ['A', 'CORUJA', 'LUMI', 'AMA', 'LER!'], scrambled: ['AMA', 'LUMI', 'A', 'LER!', 'CORUJA'] },
 ];
 
+export const LETTERS_H01_H03_WORKSHEET: {
+  symbolGrid: ReadonlyArray<{ token: string; isLetter: boolean }>;
+  casePairs: ReadonlyArray<{ upper: string; lowerRight: string; correctLower: string }>;
+} = {
+  symbolGrid: [
+    { token: 'A', isLetter: true },
+    { token: '7', isLetter: false },
+    { token: '@', isLetter: false },
+    { token: 'M', isLetter: true },
+    { token: '#', isLetter: false },
+    { token: '3', isLetter: false },
+    { token: 'E', isLetter: true },
+    { token: '?', isLetter: false },
+    { token: 'S', isLetter: true },
+    { token: '9', isLetter: false },
+    { token: '★', isLetter: false },
+    { token: 'B', isLetter: true },
+    { token: '4', isLetter: false },
+    { token: '%', isLetter: false },
+    { token: 'P', isLetter: true },
+  ],
+  casePairs: [
+    { upper: 'A', lowerRight: 'b', correctLower: 'a' },
+    { upper: 'B', lowerRight: 'e', correctLower: 'b' },
+    { upper: 'D', lowerRight: 'a', correctLower: 'd' },
+    { upper: 'E', lowerRight: 'm', correctLower: 'e' },
+    { upper: 'G', lowerRight: 'd', correctLower: 'g' },
+    { upper: 'M', lowerRight: 'g', correctLower: 'm' },
+  ],
+};
+
+export interface SaebSimuladoQuestion {
+  number: number;
+  saebCode: string;
+  bnccCode: string;
+  prompt: string;
+  stimulus?: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+}
+
+export const SAEB_SIMULADO_WORKSHEET: ReadonlyArray<SaebSimuladoQuestion> = [
+  {
+    number: 1,
+    saebCode: 'H01',
+    bnccCode: 'EF01LP04',
+    prompt: 'MARQUE O QUADRINHO QUE MOSTRA APENAS LETRAS DO ALFABETO:',
+    options: ['4 - 8 - 2', '@ - # - ?', 'M - A - P', '5 - B - !'],
+    correctIndex: 2,
+  },
+  {
+    number: 2,
+    saebCode: 'H02',
+    bnccCode: 'EF01LP11',
+    prompt: 'QUAL LETRA MINÚSCULA É IGUAL À LETRA MAIÚSCULA EM DESTAQUE?',
+    stimulus: 'B  ➜  ?',
+    options: ['d', 'b', 'p', 'q'],
+    correctIndex: 1,
+  },
+  {
+    number: 3,
+    saebCode: 'H04',
+    bnccCode: 'EF01LP12',
+    prompt: 'MARQUE A FRASE ESCRITA COM OS ESPAÇOS CERTOS ENTRE AS PALAVRAS:',
+    options: ['OSAPOPULA.', 'O SAPOPULA.', 'O SAPO PULA.', 'OSAPO PULA.'],
+    correctIndex: 2,
+  },
+  {
+    number: 4,
+    saebCode: 'H05',
+    bnccCode: 'EF01LP08',
+    prompt: 'QUAL PALAVRA RIMA COM A FIGURA ABAIXO (TERMINA COM O MESMO SOM)?',
+    stimulus: '🦆 PATO',
+    options: ['BOLA', 'GATO', 'CASA', 'SAPO'],
+    correctIndex: 1,
+  },
+  {
+    number: 5,
+    saebCode: 'H06',
+    bnccCode: 'EF01LP06',
+    prompt: 'QUANTAS SÍLABAS (PEDACINHOS) TEM A PALAVRA DA FIGURA?',
+    stimulus: '🍿 PIPOCA',
+    options: ['1 SÍLABA', '2 SÍLABAS', '3 SÍLABAS', '4 SÍLABAS'],
+    correctIndex: 2,
+  },
+  {
+    number: 6,
+    saebCode: 'H07',
+    bnccCode: 'EF01LP07',
+    prompt: 'MARQUE A PALAVRA QUE CORRESPONDE À FIGURA:',
+    stimulus: '🐄',
+    options: ['FACA', 'VACA', 'MALA', 'FOCA'],
+    correctIndex: 1,
+  },
+  {
+    number: 7,
+    saebCode: 'H08',
+    bnccCode: 'EF12LP01',
+    prompt: 'MARQUE A PALAVRA COM DÍGRAFO CH QUE COMBINA COM A FIGURA:',
+    stimulus: '🔑',
+    options: ['CASA', 'CHAVE', 'SAPO', 'BOLA'],
+    correctIndex: 1,
+  },
+  {
+    number: 8,
+    saebCode: 'H09',
+    bnccCode: 'EF01LP12',
+    prompt: 'OBSERVE A CENA E MARQUE A FRASE QUE COMBINA COM ELA:',
+    stimulus: '🐱 🥛',
+    options: [
+      'O PATO NADA NO RIO.',
+      'O GATO BEBE LEITE.',
+      'A VACA COME CAPIM.',
+      'A BOLA ROLA NA SALA.',
+    ],
+    correctIndex: 1,
+  },
+  {
+    number: 9,
+    saebCode: 'H10',
+    bnccCode: 'EF12LP04',
+    prompt: 'LEIA O BILHETE: "ANA, TRAGA O LIVRO NA SEXTA. PROFESSORA." — EM QUAL DIA ANA DEVE LEVAR O LIVRO?',
+    options: ['SEGUNDA', 'TERÇA', 'QUINTA', 'SEXTA'],
+    correctIndex: 3,
+  },
+  {
+    number: 10,
+    saebCode: 'H11',
+    bnccCode: 'EF01LP16',
+    prompt: 'PARA QUE SERVE O TEXTO LIDO NA QUESTÃO 9?',
+    options: [
+      'ENSINAR UMA RECEITA',
+      'DAR UM RECADO (BILHETE)',
+      'CONTAR UMA PIADA',
+      'LISTAR COMPRAS',
+    ],
+    correctIndex: 1,
+  },
+];
+
 export type SheetKind =
   | 'boletim'
+  | 'simulado_saeb'
+  | 'letras'
   | 'silabas'
   | 'rimas'
   | 'pares'
@@ -155,6 +297,7 @@ export function PrintableStudio({
   const [schoolName, setSchoolName] = useState('Escola Municipal — Projeto AlfaMundo (1º Ano)');
   const [teacherLabel, setTeacherLabel] = useState('Professora Kátia Valeria Rocha');
   const [uppercaseSheet, setUppercaseSheet] = useState(true);
+  const [showSaebAnswerKey, setShowSaebAnswerKey] = useState(false);
   const [notebookBimesterIdx, setNotebookBimesterIdx] = useState(0);
 
   useEffect(() => {
@@ -176,13 +319,15 @@ export function PrintableStudio({
 
   const sheetOptions: { id: SheetKind; label: string }[] = [
     { id: 'boletim', label: '📑 Boletim BNCC/SAEB' },
+    { id: 'simulado_saeb', label: '🎯 Simulado SAEB (H01–H11)' },
+    { id: 'letras', label: '🔤 Letras & Sons (H01–H03)' },
     { id: 'silabas', label: '🧩 Sílabas (H06)' },
     { id: 'rimas', label: '🎵 Rimas (H05)' },
-    { id: 'pares', label: '🗣️ Pares Mínimos' },
-    { id: 'palavras', label: '🏰 Montar Palavras' },
+    { id: 'pares', label: '🗣️ Pares Mínimos (H07)' },
+    { id: 'palavras', label: '🏰 Montar Palavras (H08)' },
     { id: 'tesourinha', label: '✂️ Tesourinha (H04)' },
     { id: 'frases', label: '🚂 Frases (H09)' },
-    { id: 'generos', label: '📝 Bilhete & Convite' },
+    { id: 'generos', label: '📝 Bilhete & Convite (H10/H11)' },
     { id: 'caderno', label: '📓 Caderno 10 Palavras' },
   ];
 
@@ -261,6 +406,17 @@ export function PrintableStudio({
               ))}
             </select>
           )}
+          {sheetKind === 'simulado_saeb' && (
+            <label className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-900">
+              <input
+                type="checkbox"
+                checked={showSaebAnswerKey}
+                onChange={(e) => setShowSaebAnswerKey(e.target.checked)}
+                className="h-4 w-4 accent-indigo-600"
+              />
+              Incluir Gabarito + Descritores SAEB
+            </label>
+          )}
           <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700">
             <input
               type="checkbox"
@@ -293,7 +449,9 @@ export function PrintableStudio({
                 <h1 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
                   {isReport
                     ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
-                    : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
+                    : sheetKind === 'simulado_saeb'
+                      ? 'SIMULADO SAEB / CNCA — ALFAMUNDO (1º ANO)'
+                      : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
                 </h1>
                 <p className="text-xs font-bold text-slate-700">{teacherLabel}</p>
               </div>
@@ -439,6 +597,156 @@ export function PrintableStudio({
                   <span className="block text-[10px] font-normal text-slate-500">
                     Ciente do acompanhamento pedagógico
                   </span>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* 1B. SIMULADO OFICIAL SAEB / CNCA (10 questões A/B/C/D cobrindo H01–H11) */}
+          {sheetKind === 'simulado_saeb' && (
+            <>
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  SIMULADO DIAGNÓSTICO SAEB / CNCA — LÍNGUA PORTUGUESA 1º ANO (H01 A H11)
+                </h2>
+                <p className="text-[11px] text-slate-600">
+                  OUÇA OU LEIA CADA QUESTÃO COM ATENÇÃO E MARQUE UM <strong>X</strong> APENAS NA
+                  ALTERNATIVA CORRETA (A, B, C OU D).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {SAEB_SIMULADO_WORKSHEET.map((q) => {
+                  const letters = ['A', 'B', 'C', 'D'] as const;
+                  const preserveCase = q.saebCode === 'H02';
+                  return (
+                    <div
+                      key={q.number}
+                      className="rounded-xl border-2 border-slate-300 p-2.5 text-[11px]"
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <p className="font-extrabold leading-snug text-slate-900">
+                          {q.number}. {q.prompt}
+                        </p>
+                        {showSaebAnswerKey && (
+                          <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[9px] font-black text-indigo-900">
+                            {q.saebCode}
+                          </span>
+                        )}
+                      </div>
+                      {q.stimulus && (
+                        <p className="mt-1 rounded-lg bg-slate-100 px-2 py-1 text-center font-display text-sm font-bold text-slate-900">
+                          {q.stimulus}
+                        </p>
+                      )}
+                      <div
+                        className={`mt-1.5 grid grid-cols-2 gap-1 font-bold text-slate-800 ${
+                          preserveCase ? 'normal-case tracking-normal' : ''
+                        }`}
+                      >
+                        {q.options.map((opt, idx) => {
+                          const isCorrect = showSaebAnswerKey && idx === q.correctIndex;
+                          return (
+                            <div
+                              key={idx}
+                              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 ${
+                                isCorrect
+                                  ? 'border-emerald-600 bg-emerald-50 text-emerald-950'
+                                  : 'border-slate-300'
+                              }`}
+                            >
+                              <span className="font-mono text-[10px] font-black">
+                                ({letters[idx]})
+                              </span>
+                              <span className="truncate">{opt}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {showSaebAnswerKey && (
+                <div className="rounded-xl border-2 border-indigo-300 bg-indigo-50/70 p-2.5 text-[10px] font-bold text-indigo-950">
+                  <p className="font-extrabold">GABARITO OFICIAL DA PROFESSORA (SAEB / CNCA + BNCC):</p>
+                  <div className="mt-1 grid grid-cols-5 gap-1.5">
+                    {SAEB_SIMULADO_WORKSHEET.map((q) => (
+                      <span
+                        key={q.number}
+                        className="rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-center font-mono"
+                      >
+                        Q{q.number}: <strong>{['A', 'B', 'C', 'D'][q.correctIndex]}</strong> ({q.saebCode})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* 1C. LETRAS, FORMATOS E DIREÇÃO DA ESCRITA (H01, H02 E H03 — SAEB/CNCA) */}
+          {sheetKind === 'letras' && (
+            <>
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  FLORESTA DAS LETRAS — LETRAS × SÍMBOLOS, MAIÚSCULA/MINÚSCULA E DIREÇÃO (H01–H03)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  ATIVIDADE PREPARATÓRIA SAEB/CNCA — CICLO I (EF01LP01 • EF01LP04 • EF01LP10 • EF01LP11).
+                </p>
+              </div>
+
+              {/* Parte 1: H01 Letras x Símbolos */}
+              <div className="rounded-2xl border-2 border-slate-300 p-3.5">
+                <p className="text-xs font-extrabold text-slate-900">
+                  1. (H01) CIRCULE APENAS AS <strong>LETRAS DO ALFABETO</strong> (NÃO CIRCULE NÚMEROS NEM SÍMBOLOS):
+                </p>
+                <div className="mt-2.5 grid grid-cols-5 gap-2">
+                  {LETTERS_H01_H03_WORKSHEET.symbolGrid.map((cell, idx) => (
+                    <div
+                      key={idx}
+                      className="flex h-11 items-center justify-center rounded-xl border-2 border-slate-700 font-display text-xl font-bold text-slate-900"
+                    >
+                      {cell.token}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Parte 2: H02 Maiúscula x Minúscula */}
+              <div className="rounded-2xl border-2 border-slate-300 p-3.5">
+                <p className="text-xs font-extrabold text-slate-900">
+                  2. (H02) LIGUE CADA LETRA <strong>MAIÚSCULA</strong> À MESMA LETRA <strong>MINÚSCULA</strong>:
+                </p>
+                <div className="mt-2.5 grid grid-cols-2 gap-x-10 gap-y-2 px-4">
+                  {LETTERS_H01_H03_WORKSHEET.casePairs.map((pair) => (
+                    <div key={pair.upper} className="col-span-2 flex items-center justify-between gap-8">
+                      <div className="flex w-28 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-1.5 font-display text-lg font-bold">
+                        <span>{pair.upper}</span>
+                        <span aria-hidden="true">●</span>
+                      </div>
+                      <div className="flex-1" aria-hidden="true" />
+                      <div className="flex w-28 items-center justify-between rounded-xl border-2 border-slate-700 px-4 py-1.5 font-display text-lg font-bold normal-case tracking-normal">
+                        <span aria-hidden="true">●</span>
+                        <span>{pair.lowerRight}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Parte 3: H03 Direção da Leitura */}
+              <div className="rounded-2xl border-2 border-slate-300 bg-slate-50 p-3.5">
+                <p className="text-xs font-extrabold text-slate-900">
+                  3. (H03) PASSE O LÁPIS NA SETA MOSTRANDO POR ONDE COMEÇAMOS A LER A PARLENDA:
+                </p>
+                <div className="mt-2 flex items-center gap-3 text-sm font-bold text-slate-800">
+                  <span className="rounded-lg border-2 border-slate-800 bg-white px-2.5 py-1 text-xs font-extrabold">
+                    ESQUERDA ➜ DIREITA
+                  </span>
+                  <span>UM, DOIS, FEIJÃO COM ARROZ. TRÊS, QUATRO, FEIJÃO NO PRATO!</span>
                 </div>
               </div>
             </>

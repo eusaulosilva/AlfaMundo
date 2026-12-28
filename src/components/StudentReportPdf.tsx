@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Award, BookOpen, Printer, X } from 'lucide-react';
 import { BNCC_SKILLS_1ANO_SEED } from '../data/bnccCatalog';
 import { PHASE_LABELS } from '../data/curriculum';
+import { computeStudentDescriptorMastery, SAEB_DESCRIPTORS_1ANO } from '../data/pedagogy';
 import { DIAGNOSTIC_LEVEL_META } from '../lib/psychogenesisClassifier';
 import type {
   AttemptLog,
@@ -28,7 +29,7 @@ interface StudentReportPdfProps {
 
 /**
  * Boletim Pedagógico Individual em formato pronto para impressão / Salvar como PDF (A4).
- * Reúne evolução psicogenética (1º–4º bimestre), curva de fluência rumo a 60 PPM e cobertura BNCC.
+ * Reúne evolução psicogenética (1º–4º bimestre), curva de fluência rumo a 60 PPM, SAEB/CNCA e BNCC.
  */
 export function StudentReportPdf({
   student,
@@ -84,6 +85,7 @@ export function StudentReportPdf({
     );
 
     const skillLookup = new Map(bnccSkills.map((s) => [s.code, s]));
+    const saebMastery = computeStudentDescriptorMastery(student, logs, surveys);
 
     return {
       sLogs,
@@ -95,11 +97,12 @@ export function StudentReportPdf({
       totalWordsRead,
       activeReadingDays,
       topDifficultWords,
+      saebMastery,
       practicedBncc: practicedBncc
         .map((code) => skillLookup.get(code))
         .filter((s): s is BnccSkill => Boolean(s)),
     };
-  }, [student.id, logs, readingEntries, timedTests, diagnosticSessions, surveys, bnccSkills]);
+  }, [student, logs, readingEntries, timedTests, diagnosticSessions, surveys, bnccSkills]);
 
   const phaseInfo = PHASE_LABELS[student.phase];
   const issuedDate = new Date().toLocaleDateString('pt-BR', {
@@ -362,6 +365,50 @@ export function StudentReportPdf({
                 )}
               </div>
             )}
+          </section>
+
+          {/* SAEB / CNCA Descriptor Matrix (H01–H11) */}
+          <section className="space-y-2">
+            <h2 className="font-display text-lg font-bold text-slate-900">
+              Matriz de Domínio SAEB / CNCA (1º Ano — H01 a H11)
+            </h2>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {SAEB_DESCRIPTORS_1ANO.map((desc) => {
+                const status = report.saebMastery[desc.code];
+                const badgeClass =
+                  status === 'consolidado'
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : status === 'desenvolvimento'
+                      ? 'bg-amber-100 text-amber-950'
+                      : status === 'atencao'
+                        ? 'bg-rose-100 text-rose-900'
+                        : 'bg-slate-100 text-slate-600';
+                const statusLabel =
+                  status === 'consolidado'
+                    ? 'Consolidado'
+                    : status === 'desenvolvimento'
+                      ? 'Em Desenv.'
+                      : status === 'atencao'
+                        ? 'Intervenção'
+                        : 'Não avaliado';
+                return (
+                  <div
+                    key={desc.code}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-black text-slate-900">{desc.code}</span>
+                      <span className="ml-1.5 truncate font-semibold text-slate-700">
+                        {desc.shortTitle}
+                      </span>
+                    </div>
+                    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${badgeClass}`}>
+                      {statusLabel}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </section>
 
           {/* BNCC Skills Practiced */}

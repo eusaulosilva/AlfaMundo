@@ -32,7 +32,7 @@ export const SAEB_DESCRIPTORS_1ANO: SaebDescriptorMeta[] = [
     description: 'Distinguir letras do alfabeto de desenhos, números e outros sinais gráficos.',
     territory: 'floresta',
     classroomActivity: 'Caça às letras em rótulos, embalagens e cartazes da sala.',
-    printableKey: 'silabas',
+    printableKey: 'letras',
   },
   {
     code: 'H02',
@@ -43,7 +43,7 @@ export const SAEB_DESCRIPTORS_1ANO: SaebDescriptorMeta[] = [
     description: 'Reconhecer letras em diferentes formatos (bastão/minúscula) e associar sons.',
     territory: 'floresta',
     classroomActivity: 'Bingo do alfabeto fônico com cartelas em CAIXA ALTA e minúscula.',
-    printableKey: 'silabas',
+    printableKey: 'letras',
   },
   {
     code: 'H03',
@@ -54,7 +54,7 @@ export const SAEB_DESCRIPTORS_1ANO: SaebDescriptorMeta[] = [
     description: 'Reconhecer a direção convencional da leitura/escrita (esquerda→direita, cima→baixo).',
     territory: 'floresta',
     classroomActivity: 'Leitura apontada com o dedinho em parlendas no cartaz coletivo.',
-    printableKey: 'frases',
+    printableKey: 'letras',
   },
   {
     code: 'H04',

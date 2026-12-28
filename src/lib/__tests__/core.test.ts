@@ -415,11 +415,52 @@ describe('Expanded Reading Banks Seed & Printable Worksheet Accuracy', () => {
   });
 
   test('4th bimester SONDAGEM_TEMPLATES uses a true 2-syllable word (LAGO) instead of FLOR', async () => {
-    const { SONDAGEM_TEMPLATES } = await import('../../data/pedagogy');
+    const { SONDAGEM_TEMPLATES, SAEB_DESCRIPTORS_1ANO } = await import('../../data/pedagogy');
     const bim4 = SONDAGEM_TEMPLATES.find((t) => t.bimester === 4);
     expect(bim4).toBeDefined();
     expect(bim4?.dissilaba).toBe('LAGO');
     expect(bim4?.sentence).toBe('O SOL BRILHA NO LAGO.');
+
+    for (const code of ['H01', 'H02', 'H03'] as const) {
+      expect(SAEB_DESCRIPTORS_1ANO.find((d) => d.code === code)?.printableKey).toBe('letras');
+    }
+  });
+
+  test('SAEB/CNCA Simulado (10 questions), Letras H01–H03 sheet, and 6 CNCA/PARC pseudowords are valid', async () => {
+    const { SAEB_SIMULADO_WORKSHEET, LETTERS_H01_H03_WORKSHEET } = await import(
+      '../../components/PrintableStudio'
+    );
+    const { PSEUDOWORD_QUESTIONS, STORY_QUESTIONS } = await import('../../data/curriculum');
+
+    // Simulado SAEB: 10 objective A/B/C/D questions covering H01–H11
+    expect(SAEB_SIMULADO_WORKSHEET.length).toBe(10);
+    const saebCodes = new Set(SAEB_SIMULADO_WORKSHEET.map((q) => q.saebCode));
+    expect(saebCodes.size).toBe(10);
+    for (const q of SAEB_SIMULADO_WORKSHEET) {
+      expect(q.options.length).toBe(4);
+      expect(q.correctIndex).toBeGreaterThanOrEqual(0);
+      expect(q.correctIndex).toBeLessThanOrEqual(3);
+      expect(q.saebCode).toMatch(/^H(0[1-9]|1[01])$/);
+    }
+
+    // Ficha Letras H01–H03: 6 letters in symbol grid + 6 shuffled case pairs
+    expect(LETTERS_H01_H03_WORKSHEET.symbolGrid.filter((c) => c.isLetter).length).toBe(6);
+    expect(LETTERS_H01_H03_WORKSHEET.casePairs.length).toBe(6);
+    const rightLowers = new Set(LETTERS_H01_H03_WORKSHEET.casePairs.map((p) => p.lowerRight));
+    expect(rightLowers.size).toBe(6);
+    for (const pair of LETTERS_H01_H03_WORKSHEET.casePairs) {
+      expect(pair.upper.toLowerCase()).toBe(pair.correctLower);
+      expect(pair.lowerRight).not.toBe(pair.correctLower);
+      expect(rightLowers.has(pair.correctLower)).toBe(true);
+    }
+
+    // 6 CNCA/PARC pseudowords + Parlenda mapped to H10
+    expect(PSEUDOWORD_QUESTIONS.length).toBe(6);
+    for (const q of PSEUDOWORD_QUESTIONS) {
+      expect(q.options).toContain(q.correctAnswer);
+    }
+    const parlenda = STORY_QUESTIONS.find((s) => s.id === 'vi-parlenda');
+    expect(parlenda?.saebCode).toBe('H10');
   });
 });
 

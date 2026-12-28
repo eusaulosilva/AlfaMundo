@@ -26,6 +26,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { TeacherReleaseSettingsDoc } from '../data/activityCatalog';
+import type { SheetKind } from './PrintableStudio';
 import {
   COURSE_PLAN_1ANO,
   generatePedagogicalInterventions,
@@ -236,7 +237,7 @@ interface TeacherDashboardProps {
     recordedBy: string;
   }) => Promise<void>;
   onDeleteVoiceClip: (clipId: string) => Promise<void>;
-  onOpenPrintables: (preset?: 'boletim' | 'silabas') => void;
+  onOpenPrintables: (preset?: SheetKind) => void;
   onRequireSignIn: () => Promise<void>;
 }
 
@@ -1225,24 +1226,56 @@ export function TeacherDashboard({
 
           {/* Legend of all 11 Descriptors */}
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-            <h3 className="font-display text-lg font-bold text-slate-900">
-              Guia Rápido dos Descritores SAEB / CNCA (1º Ano)
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Guia Rápido dos Descritores SAEB / CNCA (1º Ano)
+                </h3>
+                <p className="text-xs font-semibold text-slate-600">
+                  Cada descritor tem ficha imprimível A4 própria e um Simulado SAEB/CNCA completo com gabarito.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenPrintables('simulado_saeb')}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700"
+                >
+                  🎯 Imprimir Simulado SAEB/CNCA (H01–H11)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenPrintables('letras')}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-900 hover:bg-indigo-100"
+                >
+                  🔤 Ficha Letras (H01–H03)
+                </button>
+              </div>
+            </div>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {SAEB_DESCRIPTORS_1ANO.map((d) => (
-                <div key={d.code} className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-extrabold text-slate-900">
-                      {d.code} — {d.shortTitle}
-                    </span>
-                    <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                      {d.bncc}
-                    </span>
+                <div key={d.code} className="flex flex-col justify-between rounded-2xl border border-slate-100 bg-slate-50 p-3 text-xs">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-slate-900">
+                        {d.code} — {d.shortTitle}
+                      </span>
+                      <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                        {d.bncc}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-semibold text-slate-600">{d.description}</p>
+                    <p className="mt-1 text-[11px] font-bold text-emerald-800">
+                      Sala de aula: {d.classroomActivity}
+                    </p>
                   </div>
-                  <p className="mt-1 font-semibold text-slate-600">{d.description}</p>
-                  <p className="mt-1 text-[11px] font-bold text-emerald-800">
-                    Sala de aula: {d.classroomActivity}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onOpenPrintables(d.printableKey as SheetKind)}
+                    className="mt-2.5 self-start rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-50"
+                  >
+                    🖨️ Imprimir ficha ({d.code})
+                  </button>
                 </div>
               ))}
             </div>

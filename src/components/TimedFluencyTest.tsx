@@ -464,7 +464,7 @@ export function TimedFluencyTest({
           <div className="space-y-1.5">
             <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-extrabold text-violet-900">
               <Timer className="h-3.5 w-3.5" />
-              Treino de Fluência Leitora • Meta 60 PPM • BNCC EF12LP01 / EF01LP01 / EF01LP12 / EF01LP16
+              Treino de Fluência Leitora • Meta 60 PPM • SAEB / CNCA (PARC • H07–H10) • BNCC EF12LP01 / EF01LP12 / EF01LP16
             </span>
             <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
               ⏱️ Desafio de Leitura — {student.name}
