@@ -140,7 +140,7 @@ export function MissionPlayer({
     if (current && student.inclusiveSettings.autoRead) {
       const spoken =
         current.kind === 'story'
-          ? `${current.genre}: ${current.title}. ${current.sentences.join(' ')} Pergunta: ${current.question}`
+          ? `${current.genre}: ${current.title}. ${current.sentences.join(' ')} ${current.question}`
           : current.spokenPrompt;
       const timer = window.setTimeout(() => {
         speakAsTeacher(spoken, {

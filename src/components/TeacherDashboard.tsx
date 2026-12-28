@@ -1753,10 +1753,9 @@ export function TeacherDashboard({
                   </span>
                 </div>
                 <p className="text-xs font-semibold text-slate-700">
-                  Prioridade automática: <strong>1) Áudio gravado da professora</strong> →{' '}
-                  <strong>2) API Neural pt-BR (.env)</strong> →{' '}
-                  <strong>3) Web Speech pt-BR natural</strong> (com normalização de caixa alta e
-                  anti-sobreposição).
+                  Prioridade automática: <strong>1) Áudio gravado pela professora (sempre vence!)</strong> →{' '}
+                  <strong>2) Voz Humana da IA Offline (Chirp3-HD • fluida e sem gasto de cota)</strong> →{' '}
+                  <strong>3) Web Speech pt-BR natural</strong> (apenas para palavras novas inéditas).
                 </p>
                 {neuralTtsStatus.lastError && (
                   <p className="text-[11px] font-bold text-amber-900">

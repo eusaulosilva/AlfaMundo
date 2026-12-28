@@ -140,7 +140,7 @@ export function WorldMap({
                 onClick={() => {
                   playFriendlyClick();
                   speakAsTeacher(
-                    `Olá, ${student.name}! Que alegria ver você no AlfaMundo! Escolha um território da trilha ou abra o quadro dos sons das letras para começar sua missão de hoje.`,
+                    'Olá, explorador! Que alegria ver você no AlfaMundo! Escolha um território da trilha ou abra o quadro dos sons das letras para começar sua missão de hoje.',
                     {
                       slow: student.inclusiveSettings.slowSpeech,
                       promptKey: 'welcome',

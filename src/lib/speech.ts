@@ -599,6 +599,15 @@ function playAudioUrl(
     audio.pause();
     audio.src = url;
     audio.volume = 1;
+    // Keep natural human vocal timbre across playback speeds on Chrome, Firefox & Safari iOS
+    const pitchAudio = audio as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+    };
+    pitchAudio.preservesPitch = true;
+    pitchAudio.webkitPreservesPitch = true;
+    pitchAudio.mozPreservesPitch = true;
     audio.playbackRate = playbackRate;
 
     audio.onended = () => {
@@ -635,12 +644,6 @@ async function speakViaNeuralOrFallback(
   if (!normalized) {
     emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
     onEnd?.();
-    return;
-  }
-
-  // If the user explicitly picked a specific local browser voice, honor it directly
-  if (getSelectedVoiceURI()) {
-    await speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
     return;
   }
 
@@ -701,9 +704,34 @@ async function speakViaNeuralOrFallback(
 }
 
 /**
- * Reprodução centralizada de áudio pedagógico (Voz Natural + 100% Offline):
- * 1) Áudio gravado pela professora (se existir e carregar corretamente);
- * 2) Pacote Neural Offline pré-gerado (pt-BR-Chirp3-HD-Aoede em /audio/tts/*.mp3 — zero gasto de cota, síncrono no gesto mobile);
+ * Resolve qual fonte de áudio terá prioridade absoluta na reprodução:
+ * 1) Áudio gravado pela professora (`teacher_clip`) — SEMPRE tem prioridade quando gravado;
+ * 2) Pacote Neural Humano Offline (`offline_neural` — pt-BR-Chirp3-HD-Aoede em /audio/tts/*.mp3);
+ * 3) Fallback dinâmico (`fallback`).
+ */
+export function resolveSpeechPriority(
+  text: string,
+  options?: {
+    promptKey?: string;
+    voiceClips?: Record<string, VoiceClip>;
+  }
+): { source: 'teacher_clip' | 'offline_neural' | 'fallback'; url: string | null } {
+  const clip =
+    options?.promptKey && options.voiceClips ? options.voiceClips[options.promptKey] : undefined;
+  if (clip?.audioDataUrl) {
+    return { source: 'teacher_clip', url: clip.audioDataUrl };
+  }
+  const offlineUrl = getOfflineAudioUrl(text);
+  if (offlineUrl) {
+    return { source: 'offline_neural', url: offlineUrl };
+  }
+  return { source: 'fallback', url: null };
+}
+
+/**
+ * Reprodução centralizada de áudio pedagógico (Voz Humana & Fluida + 100% Offline):
+ * 1) Áudio gravado pela professora (sempre prioridade máxima quando existir);
+ * 2) Pacote Neural Humano Offline pré-gerado (pt-BR-Chirp3-HD-Aoede em /audio/tts/*.mp3 — fluido, natural e zero gasto de cota);
  * 3) API neural dinâmica /api/tts (somente para palavras inéditas, se configurada no servidor);
  * 4) Fallback automático Web Speech API pt-BR com espera por voiceschanged e normalização caixa-alta.
  */
@@ -722,15 +750,48 @@ export function speakAsTeacher(
   const activeSession = speechSessionId;
   const key = options?.promptKey || null;
 
-  // Priority 1: Teacher's own recorded audio
-  const clip =
-    options?.promptKey && options.voiceClips ? options.voiceClips[options.promptKey] : undefined;
-  if (clip?.audioDataUrl) {
+  const resolved = resolveSpeechPriority(text, options);
+
+  // Priority 1: Teacher's own recorded audio (ALWAYS wins when recorded!)
+  if (resolved.source === 'teacher_clip' && resolved.url) {
     playAudioUrl(
-      clip.audioDataUrl,
+      resolved.url,
       activeSession,
-      options?.slow ? 0.88 : 1,
+      options?.slow ? 0.9 : 1,
       'teacher_clip',
+      key,
+      options?.onEnd,
+      () => {
+        // If teacher clip fails to decode, seamlessly play human AI offline audio before browser fallback
+        const offlineFallback = getOfflineAudioUrl(text);
+        if (offlineFallback) {
+          playAudioUrl(
+            offlineFallback,
+            activeSession,
+            options?.slow ? 0.88 : 1.05,
+            'offline_neural',
+            key,
+            options?.onEnd,
+            () => {
+              void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
+            }
+          );
+          return;
+        }
+        void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
+      }
+    );
+    return;
+  }
+
+  // Priority 2: Pre-generated human AI neural pt-BR Chirp3-HD MP3 (synchronous inside mobile tap gesture!)
+  // Base MP3s were synthesized at 0.91x -> 1.05x playback (~0.955x effective) sounds super warm, fluid and natural for kids
+  if (resolved.source === 'offline_neural' && resolved.url) {
+    playAudioUrl(
+      resolved.url,
+      activeSession,
+      options?.slow ? 0.88 : 1.05,
+      'offline_neural',
       key,
       options?.onEnd,
       () => {
@@ -738,25 +799,6 @@ export function speakAsTeacher(
       }
     );
     return;
-  }
-
-  // Priority 2: Pre-generated offline neural pt-BR Chirp3-HD MP3 (synchronous inside mobile tap gesture!)
-  if (!getSelectedVoiceURI()) {
-    const offlineUrl = getOfflineAudioUrl(text);
-    if (offlineUrl) {
-      playAudioUrl(
-        offlineUrl,
-        activeSession,
-        options?.slow ? 0.84 : 1,
-        'offline_neural',
-        key,
-        options?.onEnd,
-        () => {
-          void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
-        }
-      );
-      return;
-    }
   }
 
   // Priority 3 & 4: Dynamic Neural API TTS (if configured) -> Smart browser pt-BR fallback

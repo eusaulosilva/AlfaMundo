@@ -89,6 +89,7 @@ function collectAllSiteTexts(): Map<string, string> {
   for (const q of choicePools) {
     register(q.spokenPrompt);
     register(`Quase lá! Tente de novo. ${q.hint}`);
+    register(`Muito bem! Resposta certa: ${q.correctAnswer}!`);
     for (const opt of q.options) register(opt);
   }
 
@@ -96,9 +97,11 @@ function collectAllSiteTexts(): Map<string, string> {
     register(q.spokenPrompt);
     register(`Quase lá! Tente de novo. ${q.hint}`);
     if (q.kind === 'choice') {
+      register(`Muito bem! Resposta certa: ${q.correctAnswer}!`);
       for (const opt of q.options) register(opt);
     } else {
       register(q.word);
+      register(`Parabéns! Você montou: ${q.word}!`);
       for (const syl of q.syllables) register(syl);
       for (const d of q.distractors) register(d);
     }
@@ -107,13 +110,20 @@ function collectAllSiteTexts(): Map<string, string> {
   for (const q of SENTENCE_EXERCISES) {
     register(q.spokenPrompt);
     register(`Quase lá! Tente de novo. ${q.hint}`);
-    register(q.words.join(' '));
+    const joined = q.words.join(' ');
+    register(joined);
+    if (q.kind === 'sentence_split') {
+      register(`Incrível! Você separou certinho: ${joined}!`);
+    } else {
+      register(`Parabéns! Você montou: ${joined}!`);
+    }
     for (const w of q.words) register(w);
   }
 
   for (const q of STORY_QUESTIONS) {
     register(`${q.genre}: ${q.title}. ${q.sentences.join(' ')} ${q.question}`);
     register(`Quase lá! Tente de novo. ${q.hint}`);
+    register(`Excelente leitura! A resposta certa é: ${q.correctAnswer}!`);
     for (const s of q.sentences) register(s);
     for (const opt of q.options) register(opt);
   }

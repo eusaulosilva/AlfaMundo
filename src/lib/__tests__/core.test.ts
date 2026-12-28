@@ -19,9 +19,9 @@ import {
   DIAGNOSTIC_DICTATION_DECKS,
   hypothesisToLiteracyPhase,
 } from '../psychogenesisClassifier';
-import { getOfflineAudioUrl, normalizeForNaturalSpeech } from '../speech';
+import { getOfflineAudioUrl, normalizeForNaturalSpeech, resolveSpeechPriority } from '../speech';
 import { computeTrialDates, evaluateSubscriptionAccess } from '../subscription';
-import type { UserAccountProfile } from '../../types/alfamundo';
+import type { UserAccountProfile, VoiceClip } from '../../types/alfamundo';
 
 describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
   test('converts ALL-CAPS words including Portuguese accents so TTS never spells letters', () => {
@@ -50,13 +50,64 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
     expect(normalizeForNaturalSpeech('B + A = BA')).toContain('faz');
   });
 
-  test('resolves 100% of all 476 official reading bank items and key syllables to pre-generated offline Chirp3-HD MP3s', async () => {
+  test('strictly prioritizes teacher recordings over AI voice, and falls back to offline Chirp3-HD across 100% of site activities', async () => {
     const { READING_BANKS_SEED } = await import('../../data/readingBanksSeed');
     const { OFFLINE_TTS_COUNT } = await import('../../data/offlineTtsIndex');
-    expect(OFFLINE_TTS_COUNT).toBeGreaterThanOrEqual(1100);
-    expect(getOfflineAudioUrl('BOLA')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
-    expect(getOfflineAudioUrl('SA')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
-    expect(getOfflineAudioUrl('O SAPO PULA NO LAGO.')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    const { PHONEME_CARDS, READING_NOTEBOOK_DAYS, STORY_QUESTIONS } = await import('../../data/curriculum');
+
+    expect(OFFLINE_TTS_COUNT).toBe(1172);
+
+    const mockTeacherClip: VoiceClip = {
+      id: 'teacher_word_sapo',
+      ownerId: 'teacher-1',
+      promptKey: 'word_sapo',
+      label: 'SAPO',
+      mimeType: 'audio/webm',
+      audioDataUrl: 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////',
+      recordedBy: 'Professora',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+    };
+
+    // Priority 1: Teacher's recording ALWAYS wins when present
+    const withTeacher = resolveSpeechPriority('SAPO', {
+      promptKey: 'word_sapo',
+      voiceClips: { word_sapo: mockTeacherClip },
+    });
+    expect(withTeacher.source).toBe('teacher_clip');
+    expect(withTeacher.url).toBe(mockTeacherClip.audioDataUrl);
+
+    // Priority 2: Human AI offline Chirp3-HD plays immediately when teacher did NOT record
+    const withoutTeacher = resolveSpeechPriority('SAPO', {
+      promptKey: 'word_sapo',
+      voiceClips: {},
+    });
+    expect(withoutTeacher.source).toBe('offline_neural');
+    expect(withoutTeacher.url).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+
+    // Welcome, Phonics, Notebook, Stories, Praise & all 476 Reading Bank items covered 100%
+    expect(
+      getOfflineAudioUrl(
+        'Olá, explorador! Que alegria ver você no AlfaMundo! Escolha um território da trilha ou abra o quadro dos sons das letras para começar sua missão de hoje.'
+      )
+    ).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    expect(getOfflineAudioUrl('Muito bem! Resposta certa: GATO!')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    expect(getOfflineAudioUrl('Parabéns! Você montou: PIPOCA!')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+
+    for (const card of PHONEME_CARDS) {
+      expect(getOfflineAudioUrl(card.spokenSound)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
+    for (const day of READING_NOTEBOOK_DAYS) {
+      for (const w of day.words) {
+        expect(
+          getOfflineAudioUrl(`${w.word.toLowerCase()}. Em sílabas: ${w.syllables.join(', ')}. ${w.word.toLowerCase()}.`)
+        ).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
+    for (const q of STORY_QUESTIONS) {
+      expect(
+        getOfflineAudioUrl(`${q.genre}: ${q.title}. ${q.sentences.join(' ')} ${q.question}`)
+      ).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
     for (const bank of READING_BANKS_SEED) {
       for (const item of bank.items) {
         expect(getOfflineAudioUrl(item.text)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
