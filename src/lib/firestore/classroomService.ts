@@ -282,6 +282,22 @@ export async function toggleClassCodeActiveInCloud(code: string, active: boolean
   }
 }
 
+export async function updateClassCodeTeacherNameInCloud(
+  code: string,
+  teacherName: string
+): Promise<void> {
+  const normalized = normalizeClassCode(code);
+  const cleanName = teacherName.trim().slice(0, 80) || 'Professora Kátia Valeria Rocha';
+  try {
+    await updateDoc(doc(db, 'classCodes', normalized), {
+      teacherName: cleanName,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `classCodes/${normalized}`);
+  }
+}
+
 export async function deleteClassCodeInCloud(code: string): Promise<void> {
   const normalized = normalizeClassCode(code);
   try {

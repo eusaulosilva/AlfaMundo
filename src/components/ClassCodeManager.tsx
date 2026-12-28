@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Copy, KeyRound, Pause, Play, Plus, Share2, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Copy, Edit3, KeyRound, Pause, Play, Plus, Share2, Trash2 } from 'lucide-react';
 import { formatFriendlyError } from '../lib/literacyFormat';
 import type { ClassCode, SchoolShift } from '../types/alfamundo';
 
@@ -8,6 +8,7 @@ interface ClassCodeManagerProps {
   turmaSuggestions: string[];
   teacherName: string;
   onCreateCode: (input: { teacherName: string; turma: string; turno: SchoolShift }) => Promise<string>;
+  onUpdateTeacherName?: (code: string, teacherName: string) => Promise<void>;
   onToggleActive: (code: string, active: boolean) => Promise<void>;
   onDeleteCode: (code: string) => Promise<void>;
 }
@@ -21,15 +22,26 @@ export function ClassCodeManager({
   turmaSuggestions,
   teacherName,
   onCreateCode,
+  onUpdateTeacherName,
   onToggleActive,
   onDeleteCode,
 }: ClassCodeManagerProps) {
   const [turma, setTurma] = useState(turmaSuggestions[0] || '1º Ano A');
   const [turno, setTurno] = useState<SchoolShift>('Manhã');
+  const [teacherLabel, setTeacherLabel] = useState(teacherName || 'Professora Kátia Valeria Rocha');
+  const [editingCode, setEditingCode] = useState<string | null>(null);
+  const [editingTeacherName, setEditingTeacherName] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (teacherName) {
+      setTeacherLabel(teacherName);
+    }
+  }, [teacherName]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,14 +49,15 @@ export function ClassCodeManager({
     setBusy(true);
     setNotice(null);
     try {
+      const resolvedLabel = teacherLabel.trim() || teacherName || 'Professora Kátia Valeria Rocha';
       const code = await onCreateCode({
-        teacherName: teacherName || 'Professora',
+        teacherName: resolvedLabel,
         turma: turma.trim(),
         turno,
       });
       setNotice({
         type: 'ok',
-        text: `Código ${code} gerado para ${turma.trim()}! Compartilhe com as famílias.`,
+        text: `Código ${code} gerado para ${turma.trim()} (${resolvedLabel})! Compartilhe com as famílias.`,
       });
     } catch (err) {
       setNotice({
@@ -53,6 +66,27 @@ export function ClassCodeManager({
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSaveTeacherEdit = async (code: string) => {
+    if (!onUpdateTeacherName || !editingTeacherName.trim()) return;
+    setSavingEdit(true);
+    setNotice(null);
+    try {
+      await onUpdateTeacherName(code, editingTeacherName.trim());
+      setEditingCode(null);
+      setNotice({
+        type: 'ok',
+        text: `Nome da professora atualizado no código ${code} para "${editingTeacherName.trim()}"!`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: formatFriendlyError(err, 'Não foi possível atualizar o nome da professora.'),
+      });
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -78,7 +112,7 @@ export function ClassCodeManager({
         : 'https://alfamundo.cloud.run';
     return `Olá, família! 🦉✨ Para acompanhar a alfabetização da turma ${c.turma}${
       c.turno ? ` (${c.turno})` : ''
-    } no AlfaMundo, acesse ${appUrl}, entre na Área do Estudante & Pais e informe o Código da Turma: ${c.code}`;
+    } com ${c.teacherName || teacherName} no AlfaMundo, acesse ${appUrl}, entre na Área do Estudante & Pais e informe o Código da Turma: ${c.code}`;
   };
 
   return (
@@ -113,7 +147,7 @@ export function ClassCodeManager({
       )}
 
       <form onSubmit={handleCreate} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-        <div className="sm:col-span-5">
+        <div className="sm:col-span-4">
           <label className="mb-1 block text-[11px] font-extrabold text-slate-700">Turma</label>
           <input
             type="text"
@@ -125,7 +159,21 @@ export function ClassCodeManager({
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
           />
         </div>
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-4">
+          <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+            Nome da Professora (exibido aos pais)
+          </label>
+          <input
+            type="text"
+            value={teacherLabel}
+            onChange={(e) => setTeacherLabel(e.target.value)}
+            maxLength={80}
+            required
+            placeholder="Ex.: Professora Kátia Valeria Rocha"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
+          />
+        </div>
+        <div className="sm:col-span-2">
           <label className="mb-1 block text-[11px] font-extrabold text-slate-700">Turno</label>
           <select
             value={turno}
@@ -138,14 +186,14 @@ export function ClassCodeManager({
             <option value="">Não informado</option>
           </select>
         </div>
-        <div className="flex items-end sm:col-span-4">
+        <div className="flex items-end sm:col-span-2">
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
           >
             <Plus className="h-4 w-4" />
-            <span>{busy ? 'Gerando...' : 'Gerar Código da Turma'}</span>
+            <span>{busy ? 'Gerando...' : 'Gerar'}</span>
           </button>
         </div>
       </form>
@@ -174,6 +222,9 @@ export function ClassCodeManager({
                     {c.turma}
                     {c.turno ? ` • ${c.turno}` : ''}
                   </p>
+                  <p className="text-[11px] font-semibold text-indigo-800">
+                    👩‍🏫 {c.teacherName || teacherName}
+                  </p>
                 </div>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
@@ -185,6 +236,34 @@ export function ClassCodeManager({
                   {c.active ? 'Ativo' : 'Pausado'}
                 </span>
               </div>
+
+              {editingCode === c.code && onUpdateTeacherName && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 p-2">
+                  <input
+                    type="text"
+                    value={editingTeacherName}
+                    onChange={(e) => setEditingTeacherName(e.target.value)}
+                    maxLength={80}
+                    placeholder="Nome da Professora"
+                    className="min-w-0 flex-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingEdit}
+                    onClick={() => void handleSaveTeacherEdit(c.code)}
+                    className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    {savingEdit ? 'Salvando...' : 'Salvar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingCode(null)}
+                    className="rounded-lg bg-white px-2 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
 
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <button
@@ -211,6 +290,23 @@ export function ClassCodeManager({
                   )}
                   {copiedInvite === c.code ? 'Convite copiado!' : 'Copiar convite WhatsApp'}
                 </button>
+                {onUpdateTeacherName && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCode(c.code);
+                      setEditingTeacherName(
+                        c.teacherName && c.teacherName !== 'Saulo Silva'
+                          ? c.teacherName
+                          : teacherName || 'Professora Kátia Valeria Rocha'
+                      );
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Editar profª
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void onToggleActive(c.code, !c.active)}

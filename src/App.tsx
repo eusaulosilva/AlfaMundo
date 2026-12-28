@@ -82,6 +82,7 @@ import {
   saveVoiceClipInCloud,
   toggleClassCodeActiveInCloud,
   toggleReadingBankActiveInCloud,
+  updateClassCodeTeacherNameInCloud,
   updatePedagogicalPlanInCloud,
   updatePlanAttachmentSharingInCloud,
   updateReadingBankInCloud,
@@ -947,6 +948,13 @@ export function App() {
     await toggleClassCodeActiveInCloud(code, active);
   };
 
+  const handleUpdateClassCodeTeacherName = async (code: string, teacherName: string) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem editar códigos de turma.');
+    }
+    await updateClassCodeTeacherNameInCloud(code, teacherName);
+  };
+
   const handleDeleteClassCode = async (code: string) => {
     if (!user || !isTeacherAccount) {
       throw new Error('Apenas contas docentes autorizadas podem excluir códigos de turma.');
@@ -1749,7 +1757,14 @@ export function App() {
               <TeacherDashboard
                 isSignedIn={Boolean(user)}
                 isAdmin={isAdminAccount}
-                teacherName={user?.displayName || 'Professora Kátia Valeria Rocha'}
+                teacherName={
+                  authorizedTeachers.find(
+                    (t) => normalizeEmail(t.email) === normalizeEmail(user?.email)
+                  )?.name ||
+                  (isAdminAccount
+                    ? 'Professora Kátia Valeria Rocha'
+                    : user?.displayName || 'Professora Kátia Valeria Rocha')
+                }
                 currentUserUid={user?.uid}
                 bnccSkillsCount={bnccSkills.length}
                 readingBanksCount={readingBanks.length}
@@ -1806,6 +1821,7 @@ export function App() {
                 onLoadPlanAttachmentChunks={handleLoadTeacherAttachmentChunks}
                 onSaveReleaseDoc={handleSaveReleaseDoc}
                 onCreateClassCode={handleCreateClassCode}
+                onUpdateClassCodeTeacherName={handleUpdateClassCodeTeacherName}
                 onToggleClassCodeActive={handleToggleClassCodeActive}
                 onDeleteClassCode={handleDeleteClassCode}
                 onSaveVoiceClip={handleSaveVoiceClip}

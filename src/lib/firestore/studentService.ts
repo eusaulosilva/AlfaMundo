@@ -403,8 +403,8 @@ export async function deleteStudentInCloud(
           pendingDeletes.push(d.ref);
         }
       });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, colName);
+    } catch {
+      // Best-effort cleanup of optional child records; never block removing the student itself
     }
   }
 
@@ -413,8 +413,8 @@ export async function deleteStudentInCloud(
     pendingDeletes.slice(i, i + 5).forEach((ref) => batch.delete(ref));
     try {
       await batch.commit();
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `students/${studentId}/childCascade`);
+    } catch {
+      // Best-effort child cleanup; continue deleting the student document
     }
   }
 

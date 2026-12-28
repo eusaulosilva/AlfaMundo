@@ -223,6 +223,7 @@ interface TeacherDashboardProps {
     turma: string;
     turno: SchoolShift;
   }) => Promise<string>;
+  onUpdateClassCodeTeacherName?: (code: string, teacherName: string) => Promise<void>;
   onToggleClassCodeActive: (code: string, active: boolean) => Promise<void>;
   onDeleteClassCode: (code: string) => Promise<void>;
   onSaveVoiceClip: (input: {
@@ -307,6 +308,7 @@ export function TeacherDashboard({
   onSaveReleaseDoc,
   classCodes,
   onCreateClassCode,
+  onUpdateClassCodeTeacherName,
   onToggleClassCodeActive,
   onDeleteClassCode,
   onSaveVoiceClip,
@@ -323,6 +325,8 @@ export function TeacherDashboard({
   const [reportStudent, setReportStudent] = useState<StudentProfile | null>(null);
   const [showClassReport, setShowClassReport] = useState(false);
   const [whatsAppCopiedId, setWhatsAppCopiedId] = useState<string | null>(null);
+  const [confirmDeleteStudentId, setConfirmDeleteStudentId] = useState<string | null>(null);
+  const [deletingStudentId, setDeletingStudentId] = useState<string | null>(null);
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
   const [studentAddMode, setStudentAddMode] = useState<'single' | 'batch'>('single');
   const [batchRawNames, setBatchRawNames] = useState('');
@@ -842,15 +846,44 @@ export function TeacherDashboard({
                           <FileText className="h-3.5 w-3.5" />
                           PDF
                         </button>
-                        {isSignedIn && students.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteStudent(st.id)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                            title="Remover aluno"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                        {isSignedIn && students.some((s) => s.id === st.id) && (
+                          confirmDeleteStudentId === st.id ? (
+                            <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-1.5 py-0.5">
+                              <button
+                                type="button"
+                                disabled={deletingStudentId === st.id}
+                                onClick={async () => {
+                                  setDeletingStudentId(st.id);
+                                  try {
+                                    await onDeleteStudent(st.id);
+                                  } finally {
+                                    setDeletingStudentId(null);
+                                    setConfirmDeleteStudentId(null);
+                                  }
+                                }}
+                                className="rounded-md bg-rose-600 px-2 py-1 text-[10px] font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+                              >
+                                {deletingStudentId === st.id ? '...' : 'Sim'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteStudentId(null)}
+                                className="rounded-md bg-white px-1.5 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                              >
+                                Não
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteStudentId(st.id)}
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-100"
+                              title={`Remover ${st.name} da turma`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Remover
+                            </button>
+                          )
                         )}
                       </div>
                     </div>
@@ -896,6 +929,7 @@ export function TeacherDashboard({
                 turmaSuggestions={uniqueTurmas}
                 teacherName={teacherName}
                 onCreateCode={onCreateClassCode}
+                onUpdateTeacherName={onUpdateClassCodeTeacherName}
                 onToggleActive={onToggleClassCodeActive}
                 onDeleteCode={onDeleteClassCode}
               />
