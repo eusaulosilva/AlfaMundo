@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -109,8 +109,37 @@ export function MissionPlayer({
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Track active transition timers so unmounting or leaving a mission cleans up cleanly
+  const activeTimersRef = useRef<number[]>([]);
+  const isMountedRef = useRef(true);
+
+  const scheduleTimer = (fn: () => void, ms: number): number => {
+    const id = window.setTimeout(() => {
+      activeTimersRef.current = activeTimersRef.current.filter((t) => t !== id);
+      if (isMountedRef.current) fn();
+    }, ms);
+    activeTimersRef.current.push(id);
+    return id;
+  };
+
+  const clearMissionTimers = () => {
+    activeTimersRef.current.forEach((id) => window.clearTimeout(id));
+    activeTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      clearMissionTimers();
+      stopSpeaking();
+    };
+  }, []);
+
   // Reset mission only when switching territory or bimesterFilter explicitly
   useEffect(() => {
+    clearMissionTimers();
+    stopSpeaking();
     setQuestions(
       buildMissionQuestions(territory, student.difficultyLevel, recentLogs, bimesterFilter)
     );
@@ -129,6 +158,8 @@ export function MissionPlayer({
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   // State for sentence_split ("Tesourinha das Frases") cut positions
   const [splitPositions, setSplitPositions] = useState<number[]>([]);
+  // Lock rapid taps briefly while final wrong tile finishes speaking before showing hint
+  const [checkingTiles, setCheckingTiles] = useState(false);
 
   const current: MissionQuestion | undefined = !finished ? questions[index] : undefined;
 
@@ -149,6 +180,7 @@ export function MissionPlayer({
   useEffect(() => {
     setSelectedIndices([]);
     setSplitPositions([]);
+    setCheckingTiles(false);
     setHadMissOnCurrent(false);
     setShowHint(false);
     setFeedback({ type: 'idle', message: '' });
@@ -163,22 +195,22 @@ export function MissionPlayer({
         ? `${current.genre}: ${current.title}. ${current.sentences.join(' ')} ${current.question}`
         : current.spokenPrompt;
     const timer = window.setTimeout(() => {
+      if (!isMountedRef.current) return;
       speakAsTeacher(spoken, {
         slow: student.inclusiveSettings.slowSpeech,
         promptKey: 'promptKey' in current ? current.promptKey : undefined,
         voiceClips,
       });
-    }, 220);
+    }, 260);
     return () => {
       window.clearTimeout(timer);
-      stopSpeaking();
     };
     // Depend only on question progression & finish state so background Firestore updates never replay audio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, finished, current?.id, student.inclusiveSettings.autoRead]);
 
   const speakCurrentQuestion = () => {
-    if (!current) return;
+    if (!current || feedback.type === 'success') return;
     if (current.kind === 'story') {
       speakAsTeacher(
         `${current.genre}: ${current.title}. ${current.sentences.join(' ')} ${current.question}`,
@@ -194,6 +226,7 @@ export function MissionPlayer({
   };
 
   const handleCorrectStep = (successText: string) => {
+    clearMissionTimers();
     playGentleSound('success');
     const nextStars = starsInMission + 1;
     const nextFirstTry = !hadMissOnCurrent ? firstTryCorrectCount + 1 : firstTryCorrectCount;
@@ -205,7 +238,7 @@ export function MissionPlayer({
     let fallbackTimer = 0;
 
     const proceed = async () => {
-      if (advanced) return;
+      if (advanced || !isMountedRef.current) return;
       advanced = true;
       window.clearTimeout(fallbackTimer);
 
@@ -225,23 +258,24 @@ export function MissionPlayer({
             missedTopics: Array.from(new Set(missedTopics)),
           });
         } finally {
-          setSaving(false);
+          if (isMountedRef.current) setSaving(false);
         }
       }
     };
 
-    fallbackTimer = window.setTimeout(() => {
+    // Long safety net (9s) so natural speech ALWAYS finishes completely via onEnd without ever cutting off
+    fallbackTimer = scheduleTimer(() => {
       void proceed();
-    }, 2400);
+    }, 9000);
 
     speakAsTeacher(successText, {
       slow: student.inclusiveSettings.slowSpeech,
       promptKey: 'praise_correct',
       voiceClips,
       onEnd: () => {
-        window.setTimeout(() => {
+        scheduleTimer(() => {
           void proceed();
-        }, 300);
+        }, 380);
       },
     });
   };
@@ -277,7 +311,7 @@ export function MissionPlayer({
   };
 
   const handleTileClick = (tileIdx: number) => {
-    if (!current || feedback.type === 'success') return;
+    if (!current || feedback.type === 'success' || checkingTiles) return;
     if (current.kind !== 'word_build' && current.kind !== 'sentence_train') return;
     if (selectedIndices.includes(tileIdx)) return;
 
@@ -285,22 +319,42 @@ export function MissionPlayer({
     const nextSelected = [...selectedIndices, tileIdx];
     setSelectedIndices(nextSelected);
 
-    speakAsTeacher(shuffledTiles[tileIdx], {
-      slow: student.inclusiveSettings.slowSpeech,
-      voiceClips,
-    });
+    if (nextSelected.length < targetList.length) {
+      speakAsTeacher(shuffledTiles[tileIdx], {
+        slow: student.inclusiveSettings.slowSpeech,
+        voiceClips,
+      });
+      return;
+    }
 
-    if (nextSelected.length === targetList.length) {
-      const built = nextSelected.map((i) => shuffledTiles[i]);
-      const isExact = built.every((val, pos) => val === targetList[pos]);
-      if (isExact) {
-        const joined =
-          current.kind === 'word_build' ? current.word : current.words.join(' ');
-        handleCorrectStep(`Parabéns! Você montou: ${joined}!`);
-      } else {
+    // Final tile selected: avoid cutting off tile speech with praise/hint speech on the same tick
+    const built = nextSelected.map((i) => shuffledTiles[i]);
+    const isExact = built.every((val, pos) => val === targetList[pos]);
+    if (isExact) {
+      const joined =
+        current.kind === 'word_build' ? current.word : current.words.join(' ');
+      handleCorrectStep(`Parabéns! Você montou: ${joined}!`);
+    } else {
+      setCheckingTiles(true);
+      let hintTriggered = false;
+      const triggerWrongFeedback = () => {
+        if (hintTriggered || !isMountedRef.current) return;
+        hintTriggered = true;
         handleTryAgain(current.hint, current.topicTag);
-        window.setTimeout(() => setSelectedIndices([]), 900);
-      }
+        scheduleTimer(() => {
+          setSelectedIndices([]);
+          setCheckingTiles(false);
+        }, 900);
+      };
+      const tileFallback = scheduleTimer(triggerWrongFeedback, 1100);
+      speakAsTeacher(shuffledTiles[tileIdx], {
+        slow: student.inclusiveSettings.slowSpeech,
+        voiceClips,
+        onEnd: () => {
+          window.clearTimeout(tileFallback);
+          scheduleTimer(triggerWrongFeedback, 180);
+        },
+      });
     }
   };
 
@@ -375,6 +429,12 @@ export function MissionPlayer({
             type="button"
             onClick={() => {
               playFriendlyClick();
+              clearMissionTimers();
+              stopSpeaking();
+              // Draw a fresh, non-repeating set of challenges from the expanded territory pool
+              setQuestions(
+                buildMissionQuestions(territory, student.difficultyLevel, recentLogs, bimesterFilter)
+              );
               setIndex(0);
               setStarsInMission(0);
               setFirstTryCorrectCount(0);
@@ -839,13 +899,15 @@ export function MissionPlayer({
                 <button
                   key={idx}
                   type="button"
-                  onClick={() =>
+                  disabled={feedback.type === 'success'}
+                  onClick={() => {
+                    if (feedback.type === 'success') return;
                     speakAsTeacher(sentence, {
                       slow: student.inclusiveSettings.slowSpeech,
                       voiceClips,
-                    })
-                  }
-                  className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-base font-bold text-slate-900 shadow-2xs transition hover:bg-rose-50 active:scale-99 sm:text-lg"
+                    });
+                  }}
+                  className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-base font-bold text-slate-900 shadow-2xs transition hover:bg-rose-50 active:scale-99 disabled:opacity-70 sm:text-lg"
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rose-100 text-xs font-extrabold text-rose-800">
                     {idx + 1}

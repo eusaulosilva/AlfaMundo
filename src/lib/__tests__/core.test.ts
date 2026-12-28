@@ -53,9 +53,25 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
   test('strictly prioritizes teacher recordings over AI voice, and falls back to offline Chirp3-HD across 100% of site activities', async () => {
     const { READING_BANKS_SEED } = await import('../../data/readingBanksSeed');
     const { OFFLINE_TTS_COUNT } = await import('../../data/offlineTtsIndex');
-    const { PHONEME_CARDS, READING_NOTEBOOK_DAYS, STORY_QUESTIONS } = await import('../../data/curriculum');
+    const {
+      buildMissionQuestions,
+      LETTER_QUESTIONS,
+      PHONEME_CARDS,
+      PSEUDOWORD_QUESTIONS,
+      READING_NOTEBOOK_DAYS,
+      SENTENCE_EXERCISES,
+      STORY_QUESTIONS,
+      SYLLABLE_QUESTIONS,
+      WORD_EXERCISES,
+    } = await import('../../data/curriculum');
 
-    expect(OFFLINE_TTS_COUNT).toBe(1172);
+    expect(OFFLINE_TTS_COUNT).toBe(1369);
+    expect(LETTER_QUESTIONS.length).toBe(16);
+    expect(SYLLABLE_QUESTIONS.length).toBe(16);
+    expect(WORD_EXERCISES.length).toBe(16);
+    expect(SENTENCE_EXERCISES.length).toBe(14);
+    expect(STORY_QUESTIONS.length).toBe(10);
+    expect(PSEUDOWORD_QUESTIONS.length).toBe(10);
 
     const mockTeacherClip: VoiceClip = {
       id: 'teacher_word_sapo',
@@ -84,7 +100,7 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
     expect(withoutTeacher.source).toBe('offline_neural');
     expect(withoutTeacher.url).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
 
-    // Welcome, Phonics, Notebook, Stories, Praise & all 476 Reading Bank items covered 100%
+    // Welcome, Phonics, Notebook, all 82 Mission Questions, Praise & all 476 Reading Bank items covered 100%
     expect(
       getOfflineAudioUrl(
         'Olá, explorador! Que alegria ver você no AlfaMundo! Escolha um território da trilha ou abra o quadro dos sons das letras para começar sua missão de hoje.'
@@ -103,16 +119,49 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
         ).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
       }
     }
+    for (const q of [...LETTER_QUESTIONS, ...SYLLABLE_QUESTIONS, ...PSEUDOWORD_QUESTIONS]) {
+      expect(getOfflineAudioUrl(q.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      expect(getOfflineAudioUrl(`Quase lá! Tente de novo. ${q.hint}`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      expect(getOfflineAudioUrl(`Muito bem! Resposta certa: ${q.correctAnswer}!`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
+    for (const q of WORD_EXERCISES) {
+      expect(getOfflineAudioUrl(q.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      expect(getOfflineAudioUrl(`Quase lá! Tente de novo. ${q.hint}`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      if (q.kind === 'choice') {
+        expect(getOfflineAudioUrl(`Muito bem! Resposta certa: ${q.correctAnswer}!`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      } else {
+        expect(getOfflineAudioUrl(`Parabéns! Você montou: ${q.word}!`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
+    for (const q of SENTENCE_EXERCISES) {
+      const joined = q.words.join(' ');
+      expect(getOfflineAudioUrl(q.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      expect(getOfflineAudioUrl(`Quase lá! Tente de novo. ${q.hint}`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      const praise =
+        q.kind === 'sentence_split'
+          ? `Incrível! Você separou certinho: ${joined}!`
+          : `Parabéns! Você montou: ${joined}!`;
+      expect(getOfflineAudioUrl(praise)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
     for (const q of STORY_QUESTIONS) {
       expect(
         getOfflineAudioUrl(`${q.genre}: ${q.title}. ${q.sentences.join(' ')} ${q.question}`)
       ).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      expect(getOfflineAudioUrl(`Excelente leitura! A resposta certa é: ${q.correctAnswer}!`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
     }
     for (const bank of READING_BANKS_SEED) {
       for (const item of bank.items) {
         expect(getOfflineAudioUrl(item.text)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
       }
     }
+
+    // Non-repeating rotation: consecutive mission runs in the same territory should return fresh questions
+    const run1 = buildMissionQuestions('floresta', 1, []).map((q) => q.id);
+    const run2 = buildMissionQuestions('floresta', 1, []).map((q) => q.id);
+    const overlap = run1.filter((id) => run2.includes(id));
+    expect(run1.length).toBeGreaterThanOrEqual(4);
+    expect(run2.length).toBeGreaterThanOrEqual(4);
+    expect(overlap.length).toBe(0);
   });
 });
 
@@ -521,8 +570,8 @@ describe('Expanded Reading Banks Seed & Printable Worksheet Accuracy', () => {
       expect(rightLowers.has(pair.correctLower)).toBe(true);
     }
 
-    // 6 CNCA/PARC pseudowords + Parlenda mapped to H10
-    expect(PSEUDOWORD_QUESTIONS.length).toBe(6);
+    // 10 CNCA/PARC pseudowords + Parlenda mapped to H10
+    expect(PSEUDOWORD_QUESTIONS.length).toBe(10);
     for (const q of PSEUDOWORD_QUESTIONS) {
       expect(q.options).toContain(q.correctAnswer);
     }
