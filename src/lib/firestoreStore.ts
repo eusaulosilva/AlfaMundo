@@ -22,6 +22,10 @@ import {
 import { BNCC_SKILLS_1ANO_SEED } from '../data/bnccCatalog';
 import { READING_BANKS_SEED } from '../data/readingBanksSeed';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  deduplicateFamilyStudents,
+  findMatchingClassroomStudent,
+} from './studentDedupe';
 import { MONTHLY_PLAN_CODE, TRIAL_DURATION_DAYS } from './subscription';
 import type {
   AccountRole,
@@ -791,30 +795,30 @@ export function subscribeTeacherStudents(
 // Student/Family-scoped subscriptions:
 // - Always listens to parent's own home profiles via where('parentUid', '==', userUid) (works immediately for Email/Password AND Google!)
 // - When emailVerified is true, ALSO listens to teacher-linked classroom records via where('familyEmail', '==', normalized)
+// - Waits for both initial snapshots before emitting so onboarding never races ahead of teacher-linked students,
+//   and deduplicates redundant home/join records for the same child.
 export function subscribeFamilyStudents(
   userUid: string,
   familyEmail: string,
   emailVerified: boolean,
-  onData: (students: StudentProfile[]) => void
+  onData: (students: StudentProfile[]) => void,
+  onRedundantHomeIds?: (ids: string[]) => void
 ): Unsubscribe {
   const normalized = normalizeEmail(familyEmail);
+  const listensByEmail = Boolean(emailVerified && normalized);
   let byParentUid: StudentProfile[] = [];
   let byFamilyEmail: StudentProfile[] = [];
+  let parentLoaded = false;
+  let emailLoaded = !listensByEmail;
 
   const emitMerged = () => {
-    const map = new Map<string, StudentProfile>();
-    // Prioritize teacher-linked school profiles first
-    byFamilyEmail.forEach((s) => map.set(s.id, s));
-    byParentUid.forEach((s) => {
-      if (!map.has(s.id)) map.set(s.id, s);
-    });
-    const merged = Array.from(map.values()).sort((a, b) => {
-      const aLinked = a.ownerId !== userUid ? 0 : 1;
-      const bLinked = b.ownerId !== userUid ? 0 : 1;
-      if (aLinked !== bLinked) return aLinked - bLinked;
-      return a.name.localeCompare(b.name, 'pt-BR');
-    });
-    onData(merged);
+    if (!parentLoaded || !emailLoaded) return;
+    const rawCombined = [...byFamilyEmail, ...byParentUid];
+    const { students, redundantHomeIds } = deduplicateFamilyStudents(rawCombined, userUid);
+    if (redundantHomeIds.length > 0 && onRedundantHomeIds) {
+      onRedundantHomeIds(redundantHomeIds);
+    }
+    onData(students);
   };
 
   const unsubParent = onSnapshot(
@@ -823,22 +827,32 @@ export function subscribeFamilyStudents(
       byParentUid = snap.docs.map((d) =>
         hydrateStudent(d.id, d.data() as Partial<StudentProfile>, '')
       );
+      parentLoaded = true;
       emitMerged();
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, 'students')
+    (err) => {
+      parentLoaded = true;
+      emitMerged();
+      handleFirestoreError(err, OperationType.LIST, 'students');
+    }
   );
 
   let unsubEmail: Unsubscribe | null = null;
-  if (emailVerified && normalized) {
+  if (listensByEmail) {
     unsubEmail = onSnapshot(
       query(collection(db, 'students'), where('familyEmail', '==', normalized)),
       (snap) => {
         byFamilyEmail = snap.docs.map((d) =>
           hydrateStudent(d.id, d.data() as Partial<StudentProfile>, normalized)
         );
+        emailLoaded = true;
         emitMerged();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'students')
+      (err) => {
+        emailLoaded = true;
+        emitMerged();
+        handleFirestoreError(err, OperationType.LIST, 'students');
+      }
     );
   }
 
@@ -846,6 +860,24 @@ export function subscribeFamilyStudents(
     unsubParent();
     unsubEmail?.();
   };
+}
+
+export async function findExistingFamilyStudentsByEmail(
+  familyEmail: string,
+  emailVerified: boolean
+): Promise<StudentProfile[]> {
+  const normalized = normalizeEmail(familyEmail);
+  if (!emailVerified || !normalized) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'students'), where('familyEmail', '==', normalized))
+    );
+    return snap.docs.map((d) =>
+      hydrateStudent(d.id, d.data() as Partial<StudentProfile>, normalized)
+    );
+  } catch {
+    return [];
+  }
 }
 
 export function subscribeAttemptLogs(
@@ -2499,10 +2531,34 @@ export async function joinClassByCodeInCloud(input: {
     throw new Error('Você é a professora responsável por este código.');
   }
 
+  const normalizedEmail = normalizeEmail(input.parentEmail);
+  const existingForEmail = await findExistingFamilyStudentsByEmail(
+    normalizedEmail,
+    input.emailVerified
+  );
+  const existingTeacherMatch = findMatchingClassroomStudent(
+    existingForEmail,
+    cleanChildName,
+    classData.ownerId
+  );
+
+  if (existingTeacherMatch) {
+    await linkStudentAccountToTeacher(
+      input.parentUid,
+      existingTeacherMatch.id,
+      classData.ownerId
+    );
+    return {
+      studentId: existingTeacherMatch.id,
+      teacherName: classData.teacherName,
+      turma: existingTeacherMatch.turma || classData.turma,
+      teacherOwnerId: classData.ownerId,
+    };
+  }
+
   const studentId = `join_${code}_${input.parentUid}`.slice(0, 80);
   const studentRef = doc(db, 'students', studentId);
   const now = new Date().toISOString();
-  const normalizedEmail = normalizeEmail(input.parentEmail);
 
   let alreadyExists = false;
   try {

@@ -634,4 +634,96 @@ describe('Child & Family Pedagogical Expansions (Traçado A–Z, Álbum da Lumi,
   });
 });
 
+describe('Family Student Deduplication & Classroom Matching', () => {
+  test('collapses teacher-linked and parent-home duplicates, keeps siblings, and protects earned stars', async () => {
+    const { deduplicateFamilyStudents, findMatchingClassroomStudent, normalizeStudentName } =
+      await import('../studentDedupe');
+    const { createDemoStudent } = await import('../../data/curriculum');
+
+    const parentUid = 'parent-uid-1';
+    const teacherUid = 'teacher-uid-1';
+    const base = createDemoStudent();
+
+    expect(normalizeStudentName('  João   da Silva ')).toBe('joao da silva');
+
+    const teacherJoao = {
+      ...base,
+      id: 'stu_teacher_joao',
+      ownerId: teacherUid,
+      parentUid: '',
+      createdByRole: 'teacher' as const,
+      familyEmail: 'pai@exemplo.com',
+      name: 'João da Silva',
+      turma: '1º Ano P',
+      totalStarsEarned: 5,
+      stars: 5,
+      createdAt: '2026-12-28T10:00:00.000Z',
+    };
+
+    const parentHomeJoaoUnused = {
+      ...base,
+      id: 'stu_parent_joao',
+      ownerId: parentUid,
+      parentUid,
+      createdByRole: 'parent' as const,
+      familyEmail: '',
+      name: 'Joao da Silva',
+      turma: '1º Ano A',
+      totalStarsEarned: 5,
+      stars: 5,
+      badges: [],
+      createdAt: '2026-12-28T10:05:00.000Z',
+    };
+
+    const joinCodeJoao = {
+      ...teacherJoao,
+      id: `join_1ANOP-T5SPZV_${parentUid}`,
+      createdAt: '2026-12-28T10:10:00.000Z',
+    };
+
+    // 1. Teacher + unused home + class-code join duplicate -> single canonical teacher record + unused home queued for cleanup
+    const res1 = deduplicateFamilyStudents(
+      [parentHomeJoaoUnused, joinCodeJoao, teacherJoao],
+      parentUid
+    );
+    expect(res1.students.map((s) => s.id)).toEqual(['stu_teacher_joao']);
+    expect(res1.redundantHomeIds).toEqual(['stu_parent_joao']);
+
+    // 2. Unused short-name home profile ("João") collapses into unambiguous teacher record ("João da Silva")
+    const shortHomeJoao = { ...parentHomeJoaoUnused, id: 'stu_short_joao', name: 'João' };
+    const res2 = deduplicateFamilyStudents([shortHomeJoao, teacherJoao], parentUid);
+    expect(res2.students.map((s) => s.id)).toEqual(['stu_teacher_joao']);
+    expect(res2.redundantHomeIds).toEqual(['stu_short_joao']);
+
+    // 3. Genuine siblings (including twins sharing a first name) are NEVER collapsed
+    const twin1 = { ...teacherJoao, id: 'stu_twin_1', name: 'João Pedro' };
+    const twin2 = { ...teacherJoao, id: 'stu_twin_2', name: 'João Lucas' };
+    const siblingMaria = { ...teacherJoao, id: 'stu_maria', name: 'Maria Clara' };
+    const res3 = deduplicateFamilyStudents([twin1, twin2, siblingMaria], parentUid);
+    expect(res3.students.length).toBe(3);
+    expect(res3.redundantHomeIds).toEqual([]);
+
+    // 4. Home profile with earned stars (>5) is still hidden behind classroom duplicate, but NOT auto-deleted
+    const parentHomeWithProgress = {
+      ...parentHomeJoaoUnused,
+      id: 'stu_parent_progress',
+      totalStarsEarned: 19,
+      stars: 19,
+    };
+    const res4 = deduplicateFamilyStudents([parentHomeWithProgress, teacherJoao], parentUid);
+    expect(res4.students.map((s) => s.id)).toEqual(['stu_teacher_joao']);
+    expect(res4.redundantHomeIds).toEqual([]);
+
+    // 5. findMatchingClassroomStudent matches exact accents/case and unambiguous prefix
+    expect(findMatchingClassroomStudent([teacherJoao, siblingMaria], 'Joao da Silva', teacherUid)?.id).toBe(
+      'stu_teacher_joao'
+    );
+    expect(findMatchingClassroomStudent([teacherJoao, siblingMaria], 'João', teacherUid)?.id).toBe(
+      'stu_teacher_joao'
+    );
+    expect(findMatchingClassroomStudent([twin1, twin2], 'João', teacherUid)).toBeUndefined();
+  });
+});
+
+
 

@@ -96,6 +96,7 @@ import {
   deleteVoiceClipInCloud,
   ensureSystemSeedsInCloud,
   ensureUserAccountProfile,
+  findExistingFamilyStudentsByEmail,
   joinClassByCodeInCloud,
   linkStudentAccountToTeacher,
   loadPlanAttachmentChunksFromCloud,
@@ -156,6 +157,10 @@ import {
   type NeuralTtsStatus,
   type PortugueseVoiceOption,
 } from './lib/speech';
+import {
+  findMatchingClassroomStudent,
+  normalizeStudentName,
+} from './lib/studentDedupe';
 import {
   evaluateSubscriptionAccess,
   getDevSubscriptionOverride,
@@ -288,6 +293,7 @@ export function App() {
     turma: string;
     turno: SchoolShift;
   } | null>(null);
+  const cleanedHomeIdsRef = useRef<Set<string>>(new Set());
 
   const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => createDemoStudent());
   const [demoLogs, setDemoLogs] = useState<AttemptLog[]>([]);
@@ -456,19 +462,32 @@ export function App() {
         if (cancelled) return;
 
         // If parent signed up via Email/Password with child info already filled in, create child profile immediately
+        // unless a teacher already pre-registered this child with this verified family email.
         if (pendingChild && profile.accountRole === 'student') {
           pendingEmailChildRef.current = null;
           try {
-            const createdId = await createStudentInCloud(nextUser.uid, {
-              name: pendingChild.childFullName,
-              turma: pendingChild.turma,
-              turno: pendingChild.turno,
-              phase: 'silabico',
-              createdByRole: 'parent',
-              parentUid: nextUser.uid,
-              familyEmail: nextUser.emailVerified ? normalizeEmail(nextUser.email) : '',
-            });
-            setSelectedStudentId(createdId);
+            const existingByEmail = await findExistingFamilyStudentsByEmail(
+              nextUser.email || '',
+              Boolean(nextUser.emailVerified)
+            );
+            const matchedClassroom = findMatchingClassroomStudent(
+              existingByEmail.filter((s) => s.ownerId !== nextUser.uid),
+              pendingChild.childFullName
+            );
+            if (matchedClassroom) {
+              setSelectedStudentId(matchedClassroom.id);
+            } else {
+              const createdId = await createStudentInCloud(nextUser.uid, {
+                name: pendingChild.childFullName,
+                turma: pendingChild.turma,
+                turno: pendingChild.turno,
+                phase: 'silabico',
+                createdByRole: 'parent',
+                parentUid: nextUser.uid,
+                familyEmail: nextUser.emailVerified ? normalizeEmail(nextUser.email) : '',
+              });
+              setSelectedStudentId(createdId);
+            }
           } catch (childErr) {
             setErrorBanner(
               childErr instanceof Error
@@ -548,6 +567,7 @@ export function App() {
         unsubTeachers = subscribeAuthorizedTeachers(setAuthorizedTeachers);
       }
     } else {
+      cleanedHomeIdsRef.current.clear();
       unsubStudents = subscribeFamilyStudents(
         user.uid,
         user.email || '',
@@ -558,6 +578,15 @@ export function App() {
           setSelectedStudentId((prev) => {
             if (prev && list.some((s) => s.id === prev)) return prev;
             return list[0]?.id ?? null;
+          });
+        },
+        (redundantHomeIds) => {
+          redundantHomeIds.forEach((redundantId) => {
+            if (cleanedHomeIdsRef.current.has(redundantId)) return;
+            cleanedHomeIdsRef.current.add(redundantId);
+            void deleteStudentInCloud(user.uid, redundantId, 'parent').catch(() => {
+              // Ignore cleanup failure; deduplicateFamilyStudents already hides the duplicate locally
+            });
           });
         }
       );
@@ -1072,18 +1101,30 @@ export function App() {
     if (!auth.currentUser) return;
     setSavingOnboarding(true);
     try {
-      const createdId = await createStudentInCloud(auth.currentUser.uid, {
-        name: input.childFullName,
-        turma: input.turma,
-        turno: input.turno,
-        phase: 'silabico',
-        createdByRole: 'parent',
-        parentUid: auth.currentUser.uid,
-        familyEmail: auth.currentUser.emailVerified ? normalizeEmail(auth.currentUser.email) : '',
-        seedFrom: demoStudent,
-      });
+      const existingByEmail = await findExistingFamilyStudentsByEmail(
+        auth.currentUser.email || '',
+        Boolean(auth.currentUser.emailVerified)
+      );
+      const matchedClassroom = findMatchingClassroomStudent(
+        [...cloudStudents, ...existingByEmail].filter((s) => s.ownerId !== auth.currentUser?.uid),
+        input.childFullName
+      );
+      const resolvedId = matchedClassroom
+        ? matchedClassroom.id
+        : await createStudentInCloud(auth.currentUser.uid, {
+            name: input.childFullName,
+            turma: input.turma,
+            turno: input.turno,
+            phase: 'silabico',
+            createdByRole: 'parent',
+            parentUid: auth.currentUser.uid,
+            familyEmail: auth.currentUser.emailVerified
+              ? normalizeEmail(auth.currentUser.email)
+              : '',
+            seedFrom: demoStudent,
+          });
       await completeChildOnboardingInCloud(auth.currentUser.uid);
-      setSelectedStudentId(createdId);
+      setSelectedStudentId(resolvedId);
       setAccountProfile((prev) => (prev ? { ...prev, childOnboardingDone: true } : prev));
     } finally {
       setSavingOnboarding(false);
@@ -1759,6 +1800,29 @@ export function App() {
     }
 
     try {
+      const targetName = normalizeStudentName(input.name);
+      const targetEmail = normalizeEmail(input.familyEmail);
+      const existingMatch =
+        targetName && targetEmail
+          ? cloudStudents.find(
+              (s) =>
+                s.ownerId === auth.currentUser?.uid &&
+                normalizeStudentName(s.name) === targetName &&
+                normalizeEmail(s.familyEmail) === targetEmail
+            )
+          : undefined;
+
+      if (existingMatch) {
+        await updateStudentInCloud(existingMatch.id, {
+          name: input.name.trim().slice(0, 60),
+          turma: input.turma.trim().slice(0, 40) || existingMatch.turma,
+          turno: input.turno,
+          phase: input.phase,
+        });
+        setSelectedStudentId(existingMatch.id);
+        return;
+      }
+
       const newId = await createStudentInCloud(auth.currentUser.uid, {
         ...input,
         createdByRole: 'teacher',
@@ -2461,6 +2525,7 @@ export function App() {
                 {cloudStudents.map((st) => (
                   <option key={st.id} value={st.id}>
                     {st.name}
+                    {st.turma ? ` (${st.turma})` : ''}
                   </option>
                 ))}
               </select>
@@ -2660,6 +2725,7 @@ export function App() {
               {cloudStudents.map((st) => (
                 <option key={st.id} value={st.id}>
                   {st.name}
+                  {st.turma ? ` (${st.turma})` : ''}
                 </option>
               ))}
             </select>
