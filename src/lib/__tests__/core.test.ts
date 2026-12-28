@@ -19,7 +19,7 @@ import {
   DIAGNOSTIC_DICTATION_DECKS,
   hypothesisToLiteracyPhase,
 } from '../psychogenesisClassifier';
-import { normalizeForNaturalSpeech } from '../speech';
+import { getOfflineAudioUrl, normalizeForNaturalSpeech } from '../speech';
 import { computeTrialDates, evaluateSubscriptionAccess } from '../subscription';
 import type { UserAccountProfile } from '../../types/alfamundo';
 
@@ -41,11 +41,27 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
     expect(normalizeForNaturalSpeech('MA')).toBe('má');
   });
 
-  test('normalizes mixed uppercase literacy sentences and phonetic connectors', () => {
+  test('normalizes mixed uppercase literacy sentences while preserving natural Portuguese prepositions', () => {
     const out = normalizeForNaturalSpeech('BOLA, CASA, RÃ, MAÇÃ E SOL!');
     expect(out).toBe('bola, casa, rã, maçã E sol!');
+    expect(normalizeForNaturalSpeech('O SAPO PULA NO LAGO.')).toBe('O sapo pula no lago.');
+    expect(normalizeForNaturalSpeech('A BOLA ROLA NA SALA.')).toBe('A bola rola na sala.');
     expect(normalizeForNaturalSpeech('B + A = BA')).toContain('com');
     expect(normalizeForNaturalSpeech('B + A = BA')).toContain('faz');
+  });
+
+  test('resolves 100% of all 476 official reading bank items and key syllables to pre-generated offline Chirp3-HD MP3s', async () => {
+    const { READING_BANKS_SEED } = await import('../../data/readingBanksSeed');
+    const { OFFLINE_TTS_COUNT } = await import('../../data/offlineTtsIndex');
+    expect(OFFLINE_TTS_COUNT).toBeGreaterThanOrEqual(1100);
+    expect(getOfflineAudioUrl('BOLA')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    expect(getOfflineAudioUrl('SA')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    expect(getOfflineAudioUrl('O SAPO PULA NO LAGO.')).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    for (const bank of READING_BANKS_SEED) {
+      for (const item of bank.items) {
+        expect(getOfflineAudioUrl(item.text)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
   });
 });
 

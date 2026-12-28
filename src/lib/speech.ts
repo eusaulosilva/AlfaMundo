@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { OFFLINE_TTS_COUNT, OFFLINE_TTS_IDS, OFFLINE_TTS_VOICE } from '../data/offlineTtsIndex';
 import type { VoiceClip } from '../types/alfamundo';
+import { computeOfflineAudioId } from './offlineAudioHash';
 
 // Reusable single HTMLAudioElement unlocked synchronously on user gesture for iOS Safari / Android Chrome
 let sharedAudioEl: HTMLAudioElement | null = null;
@@ -32,7 +34,7 @@ export type SpeechPlaybackPhase = 'idle' | 'loading' | 'speaking';
 
 export interface SpeechRuntimeState {
   phase: SpeechPlaybackPhase;
-  source: 'none' | 'teacher_clip' | 'neural_api' | 'browser_tts';
+  source: 'none' | 'teacher_clip' | 'offline_neural' | 'neural_api' | 'browser_tts';
   activePromptKey: string | null;
 }
 
@@ -68,15 +70,19 @@ export function useSpeechState(): SpeechRuntimeState {
 
 let neuralTtsStatus: NeuralTtsStatus = {
   checked: false,
-  neuralAvailable: false,
-  provider: 'browser_fallback',
-  voice: 'pt-BR (navegador)',
+  neuralAvailable: OFFLINE_TTS_COUNT > 0,
+  provider: OFFLINE_TTS_COUNT > 0 ? 'offline_chirp3_hd' : 'browser_fallback',
+  voice:
+    OFFLINE_TTS_COUNT > 0
+      ? `${OFFLINE_TTS_VOICE} (${OFFLINE_TTS_COUNT} áudios offline)`
+      : 'pt-BR (navegador)',
+  cachedItems: OFFLINE_TTS_COUNT,
 };
 let neuralStatusPromise: Promise<NeuralTtsStatus> | null = null;
 
 // Natural accented pronunciation for isolated Brazilian Portuguese syllables & short uppercase tokens
 // Prevents TTS engines from spelling acronyms ("SA" -> "S.A.") or reading state codes ("PA" -> "Pará", "BA" -> "Bahia")
-const SYLLABLE_PRONUNCIATION: Record<string, string> = {
+export const SYLLABLE_PRONUNCIATION: Record<string, string> = {
   A: 'á',
   E: 'ê',
   I: 'i',
@@ -345,27 +351,43 @@ export async function checkNeuralTtsStatus(forceRefresh = false): Promise<Neural
           cacheMisses?: number;
           lastError?: string | null;
         };
-        neuralTtsStatus = {
-          checked: true,
-          neuralAvailable: Boolean(data.neuralAvailable),
-          provider: typeof data.provider === 'string' ? data.provider : 'browser_fallback',
-          voice: typeof data.voice === 'string' ? data.voice : undefined,
-          cachedItems: typeof data.cachedItems === 'number' ? data.cachedItems : 0,
-          cacheHits: typeof data.cacheHits === 'number' ? data.cacheHits : 0,
-          cacheMisses: typeof data.cacheMisses === 'number' ? data.cacheMisses : 0,
-          lastError: data.lastError || null,
-        };
-        return neuralTtsStatus;
+        const serverNeural = Boolean(data.neuralAvailable);
+        if (serverNeural) {
+          neuralTtsStatus = {
+            checked: true,
+            neuralAvailable: true,
+            provider: typeof data.provider === 'string' ? data.provider : 'google',
+            voice: typeof data.voice === 'string' ? data.voice : undefined,
+            cachedItems:
+              (typeof data.cachedItems === 'number' ? data.cachedItems : 0) + OFFLINE_TTS_COUNT,
+            cacheHits: typeof data.cacheHits === 'number' ? data.cacheHits : 0,
+            cacheMisses: typeof data.cacheMisses === 'number' ? data.cacheMisses : 0,
+            lastError: data.lastError || null,
+          };
+          return neuralTtsStatus;
+        }
       }
     } catch {
-      // Network/offline fallback to browser Web Speech API
+      // Network/offline -> fall back cleanly to offline Chirp3-HD bundle or browser TTS
     }
-    neuralTtsStatus = {
-      checked: true,
-      neuralAvailable: false,
-      provider: 'browser_fallback',
-      voice: 'pt-BR (navegador)',
-    };
+    neuralTtsStatus =
+      OFFLINE_TTS_COUNT > 0
+        ? {
+            checked: true,
+            neuralAvailable: true,
+            provider: 'offline_chirp3_hd',
+            voice: `${OFFLINE_TTS_VOICE} (${OFFLINE_TTS_COUNT} áudios offline)`,
+            cachedItems: OFFLINE_TTS_COUNT,
+            cacheHits: OFFLINE_TTS_COUNT,
+            cacheMisses: 0,
+            lastError: null,
+          }
+        : {
+            checked: true,
+            neuralAvailable: false,
+            provider: 'browser_fallback',
+            voice: 'pt-BR (navegador)',
+          };
     return neuralTtsStatus;
   })();
 
@@ -494,8 +516,11 @@ export function normalizeForNaturalSpeech(rawText: string): string {
     .replace(/\s*\+\s*/g, ' com ');
 
   // Unicode-aware ALL-CAPS word/syllable replacement (fixes JS ASCII \b failing on accented letters!)
+  // Only expand 2-letter uppercase tokens via SYLLABLE_PRONUNCIATION inside syllable/phonics drills;
+  // in normal sentences, keep Portuguese prepositions ("NO", "NA", "DA", "DE", "DO") naturally lowercase.
+  const isSyllableDrill = /em sílabas:| vira | faz | com | - /i.test(text);
   text = text.replace(/(^|[^\p{L}])([\p{Lu}]{2,})(?=[^\p{L}]|$)/gu, (_, prefix: string, word: string) => {
-    if (SYLLABLE_PRONUNCIATION[word]) {
+    if (isSyllableDrill && SYLLABLE_PRONUNCIATION[word]) {
       return `${prefix}${SYLLABLE_PRONUNCIATION[word]}`;
     }
     return `${prefix}${word.toLowerCase()}`;
@@ -546,11 +571,23 @@ export function stopSpeaking(): void {
   emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
 }
 
+/**
+ * Returns the static offline MP3 path (`/audio/tts/<id>.mp3`) synchronously when the normalized
+ * text is present in the pre-generated Chirp3-HD bundle (zero API quota usage, instant playback).
+ */
+export function getOfflineAudioUrl(rawText: string): string | null {
+  const normalized = normalizeForNaturalSpeech(rawText);
+  if (!normalized) return null;
+  const id = computeOfflineAudioId(normalized);
+  if (!OFFLINE_TTS_IDS.has(id)) return null;
+  return `/audio/tts/${id}.mp3`;
+}
+
 function playAudioUrl(
   url: string,
   sessionId: number,
   playbackRate: number,
-  source: 'teacher_clip' | 'neural_api',
+  source: 'teacher_clip' | 'offline_neural' | 'neural_api',
   promptKey: string | null,
   onEnd: (() => void) | undefined,
   onFailure: () => void
@@ -612,7 +649,8 @@ async function speakViaNeuralOrFallback(
   const status = await checkNeuralTtsStatus();
   if (speechSessionId !== sessionId) return;
 
-  if (!status.neuralAvailable) {
+  // Offline-only bundle already handled synchronously in Priority 2; avoid unnecessary /api/tts POSTs
+  if (!status.neuralAvailable || status.provider === 'offline_chirp3_hd') {
     await speakFluidBrowserTts(normalized, sessionId, promptKey, slow, onEnd);
     return;
   }
@@ -663,10 +701,11 @@ async function speakViaNeuralOrFallback(
 }
 
 /**
- * Reprodução centralizada de áudio pedagógico (Etapa 5 — Revisada):
+ * Reprodução centralizada de áudio pedagógico (Voz Natural + 100% Offline):
  * 1) Áudio gravado pela professora (se existir e carregar corretamente);
- * 2) Voz neural natural pt-BR via /api/tts com cache, AbortController e timeout;
- * 3) Fallback automático Web Speech API pt-BR com espera por voiceschanged e normalização caixa-alta.
+ * 2) Pacote Neural Offline pré-gerado (pt-BR-Chirp3-HD-Aoede em /audio/tts/*.mp3 — zero gasto de cota, síncrono no gesto mobile);
+ * 3) API neural dinâmica /api/tts (somente para palavras inéditas, se configurada no servidor);
+ * 4) Fallback automático Web Speech API pt-BR com espera por voiceschanged e normalização caixa-alta.
  */
 export function speakAsTeacher(
   text: string,
@@ -701,7 +740,26 @@ export function speakAsTeacher(
     return;
   }
 
-  // Priority 2 & 3: Neural API TTS with cache -> Smart browser pt-BR fallback
+  // Priority 2: Pre-generated offline neural pt-BR Chirp3-HD MP3 (synchronous inside mobile tap gesture!)
+  if (!getSelectedVoiceURI()) {
+    const offlineUrl = getOfflineAudioUrl(text);
+    if (offlineUrl) {
+      playAudioUrl(
+        offlineUrl,
+        activeSession,
+        options?.slow ? 0.84 : 1,
+        'offline_neural',
+        key,
+        options?.onEnd,
+        () => {
+          void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
+        }
+      );
+      return;
+    }
+  }
+
+  // Priority 3 & 4: Dynamic Neural API TTS (if configured) -> Smart browser pt-BR fallback
   void speakViaNeuralOrFallback(text, activeSession, key, options?.slow, options?.onEnd);
 }
 

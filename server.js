@@ -356,10 +356,13 @@ function serveStaticFile(req, res, filePath) {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const baseName = path.basename(filePath);
+    const isImmutableAudio = filePath.includes(`${path.sep}audio${path.sep}tts${path.sep}`) && ext === '.mp3';
     const cacheControl =
       baseName === 'index.html' || baseName === 'sw.js' || baseName === 'manifest.webmanifest'
         ? 'no-cache'
-        : 'public, max-age=86400';
+        : isImmutableAudio
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=86400';
 
     res.writeHead(200, {
       'Content-Type': contentType,
