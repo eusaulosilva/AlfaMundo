@@ -2175,7 +2175,11 @@ export function App() {
               }}
               className="flex min-w-0 items-center gap-2 text-left"
             >
-              <img src="/icon.svg" alt="AlfaMundo" className="h-9 w-9 shrink-0 rounded-xl shadow-xs" />
+              <img
+                src="/icon-192.png"
+                alt="AlfaMundo"
+                className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-amber-300/70"
+              />
               <div className="min-w-0">
                 <h1 className="truncate font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">
                   <span className="lg:hidden">{currentScreenTitle}</span>

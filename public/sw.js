@@ -1,11 +1,12 @@
-const CACHE_NAME = 'alfamundo-v3';
+const CACHE_NAME = 'alfamundo-v4';
 const CORE_ASSETS = [
   '/',
-  '/manifest.webmanifest',
-  '/icon.svg',
+  '/manifest.webmanifest?v=2',
+  '/favicon.png',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',
+  '/logo-alfamundo.png',
 ];
 
 self.addEventListener('install', (event) => {

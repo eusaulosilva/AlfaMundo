@@ -107,9 +107,9 @@ export function LoginPortal({
 
         <div className="text-center">
           <img
-            src="/icon.svg"
+            src="/logo-alfamundo.png"
             alt="AlfaMundo"
-            className="mx-auto h-14 w-14 rounded-2xl shadow-xs"
+            className="mx-auto h-24 w-24 rounded-3xl object-cover shadow-md ring-2 ring-amber-200"
           />
           <h2
             id="login-portal-title"
