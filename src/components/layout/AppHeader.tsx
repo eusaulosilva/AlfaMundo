@@ -52,6 +52,8 @@ export interface AppHeaderProps {
   currentScreenTitle: string;
   cloudStudents: StudentProfile[];
   activeStudent: StudentProfile;
+  allowSelectAllStudents?: boolean;
+  allStudentsSelected?: boolean;
   avatar: MarketItem;
   speechState: SpeechRuntimeState;
   showInclusiveBar: boolean;
@@ -64,6 +66,7 @@ export interface AppHeaderProps {
   onOpenTeacherSection: (tab: TeacherTabId) => void;
   onOpenParentView: (tab: "resumo" | "acompanhamento") => void;
   onSelectStudentId: (id: string) => void;
+  onSelectAllStudents?: () => void;
   onToggleInclusiveBar: () => void;
   onUpdateInclusive: (patch: Partial<InclusiveSettings>) => Promise<void>;
   onChangeSelectedVoiceUri: (uri: string) => void;
@@ -84,6 +87,8 @@ export function AppHeader({
   currentScreenTitle,
   cloudStudents,
   activeStudent,
+  allowSelectAllStudents = false,
+  allStudentsSelected = false,
   avatar,
   speechState,
   showInclusiveBar,
@@ -96,6 +101,7 @@ export function AppHeader({
   onOpenTeacherSection,
   onOpenParentView,
   onSelectStudentId,
+  onSelectAllStudents,
   onToggleInclusiveBar,
   onUpdateInclusive,
   onChangeSelectedVoiceUri,
@@ -354,11 +360,22 @@ export function AppHeader({
 
             {user && cloudStudents.length > 1 && (
               <select
-                value={activeStudent.id}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
+                value={allowSelectAllStudents && allStudentsSelected ? '__ALL__' : activeStudent.id}
+                onChange={(e) => {
+                  if (e.target.value === '__ALL__') {
+                    onSelectAllStudents?.();
+                  } else {
+                    setSelectedStudentId(e.target.value);
+                  }
+                }}
                 aria-label="Selecionar estudante"
-                className="hidden max-w-32 rounded-xl border border-amber-300 bg-white px-2 py-1.5 text-xs font-extrabold text-slate-800 xl:block"
+                className="hidden max-w-44 rounded-xl border border-amber-300 bg-white px-2 py-1.5 text-xs font-extrabold text-slate-800 xl:block"
               >
+                {allowSelectAllStudents && (
+                  <option value="__ALL__">
+                    👥 Todos os alunos ({cloudStudents.length})
+                  </option>
+                )}
                 {cloudStudents.map((st) => (
                   <option key={st.id} value={st.id}>
                     {st.name}

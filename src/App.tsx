@@ -18,7 +18,7 @@ import {
 import { ParentalGateModal } from './components/ParentalGateModal';
 import { PaywallScreen } from './components/PaywallScreen';
 import type { PlanAttachmentUploadPayload } from './components/PlanAttachmentsManager';
-import type { SheetKind } from './components/PrintableStudio';
+import type { PrintableBatchScope, SheetKind } from './components/PrintableStudio';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import type { TeacherTabId } from './components/TeacherDashboard';
 import { WorldMap } from './components/WorldMap';
@@ -210,6 +210,7 @@ export function App() {
     onConfirm: () => void;
   } | null>(null);
   const [printPreset, setPrintPreset] = useState<SheetKind>("boletim");
+  const [printScope, setPrintScope] = useState<PrintableBatchScope>("single");
   const [activeTerritory, setActiveTerritory] = useState<TerritoryId>("ilha");
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
@@ -1498,6 +1499,8 @@ export function App() {
         currentScreenTitle={currentScreenTitle}
         cloudStudents={cloudStudents}
         activeStudent={activeStudent}
+        allowSelectAllStudents={isTeacherAccount && view === 'impressas'}
+        allStudentsSelected={printScope === 'all'}
         avatar={avatar}
         speechState={speechState}
         showInclusiveBar={showInclusiveBar}
@@ -1509,7 +1512,11 @@ export function App() {
         onSwitchAreaMode={switchAreaMode}
         onOpenTeacherSection={openTeacherSection}
         onOpenParentView={openParentView}
-        onSelectStudentId={setSelectedStudentId}
+        onSelectStudentId={(id) => {
+          setSelectedStudentId(id);
+          if (printScope !== 'single') setPrintScope('single');
+        }}
+        onSelectAllStudents={() => setPrintScope('all')}
         onToggleInclusiveBar={() =>
           requestAdultAction("Configurações de Voz e Acessibilidade", () =>
             setShowInclusiveBar((v) => !v)
@@ -1536,10 +1543,16 @@ export function App() {
           isTeacherAccount={isTeacherAccount}
           cloudStudents={cloudStudents}
           activeStudent={activeStudent}
+          allowSelectAllStudents={isTeacherAccount && view === 'impressas'}
+          allStudentsSelected={printScope === 'all'}
           authNotice={authNotice}
           errorBanner={errorBanner}
           subscriptionEval={subscriptionEval}
-          onSelectStudentId={setSelectedStudentId}
+          onSelectStudentId={(id) => {
+            setSelectedStudentId(id);
+            if (printScope !== 'single') setPrintScope('single');
+          }}
+          onSelectAllStudents={() => setPrintScope('all')}
           onOpenLoginPortal={() => setShowLoginPortal(true)}
           onGoogleLogin={handlePortalGoogleLogin}
           onDismissAuthNotice={() => setAuthNotice(null)}
@@ -1838,6 +1851,15 @@ export function App() {
             {view === 'impressas' && (
               <PrintableStudio
                 student={activeStudent}
+                students={cloudStudents}
+                teacherName={
+                  authorizedTeachers.find(
+                    (t) => normalizeEmail(t.email) === normalizeEmail(user?.email)
+                  )?.name ||
+                  (isAdminAccount
+                    ? 'Professora Kátia Valeria Rocha'
+                    : user?.displayName || 'Professora Kátia Valeria Rocha')
+                }
                 attemptLogs={effectiveLogs}
                 readingEntries={effectiveReading}
                 surveys={effectiveSurveys}
@@ -1845,6 +1867,8 @@ export function App() {
                 fluencyRecords={effectiveFluency}
                 timedTests={effectiveTimedTests}
                 initialSheet={printPreset}
+                printScope={printScope}
+                onChangePrintScope={setPrintScope}
               />
             )}
           </Suspense>

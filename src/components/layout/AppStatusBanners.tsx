@@ -11,10 +11,13 @@ export interface AppStatusBannersProps {
   isTeacherAccount: boolean;
   cloudStudents: StudentProfile[];
   activeStudent: StudentProfile;
+  allowSelectAllStudents?: boolean;
+  allStudentsSelected?: boolean;
   authNotice: { message: string; showStandaloneLink: boolean } | null;
   errorBanner: string | null;
   subscriptionEval: SubscriptionEvaluation;
   onSelectStudentId: (id: string) => void;
+  onSelectAllStudents?: () => void;
   onOpenLoginPortal: () => void;
   onGoogleLogin: (role: AccountRole) => Promise<void>;
   onDismissAuthNotice: () => void;
@@ -28,10 +31,13 @@ export function AppStatusBanners({
   isTeacherAccount,
   cloudStudents,
   activeStudent,
+  allowSelectAllStudents = false,
+  allStudentsSelected = false,
   authNotice,
   errorBanner,
   subscriptionEval,
   onSelectStudentId,
+  onSelectAllStudents,
   onOpenLoginPortal,
   onGoogleLogin,
   onDismissAuthNotice,
@@ -58,11 +64,22 @@ export function AppStatusBanners({
           <div className="no-print flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 xl:hidden">
             <span>👧 Estudante ativo:</span>
             <select
-              value={activeStudent.id}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
+              value={allowSelectAllStudents && allStudentsSelected ? '__ALL__' : activeStudent.id}
+              onChange={(e) => {
+                if (e.target.value === '__ALL__') {
+                  onSelectAllStudents?.();
+                } else {
+                  setSelectedStudentId(e.target.value);
+                }
+              }}
               aria-label="Selecionar estudante"
-              className="max-w-44 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-slate-900"
+              className="max-w-52 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-slate-900"
             >
+              {allowSelectAllStudents && (
+                <option value="__ALL__">
+                  👥 Todos os alunos ({cloudStudents.length})
+                </option>
+              )}
               {cloudStudents.map((st) => (
                 <option key={st.id} value={st.id}>
                   {st.name}

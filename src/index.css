@@ -226,6 +226,11 @@
     max-width: none !important;
   }
 
+  .print-page-break {
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
   /* When a portal-mounted printable PDF modal (Boletim / Planejamento) is open, hide #root cleanly */
   body:has(> .print-modal-sheet) > #root {
     display: none !important;

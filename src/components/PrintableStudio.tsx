@@ -49,8 +49,12 @@ export {
   type SheetKind,
 } from "../data/printableWorksheets";
 
+export type PrintableBatchScope = 'single' | 'all' | 'blank' | `turma:${string}`;
+
 interface PrintableStudioProps {
   student: StudentProfile;
+  students?: StudentProfile[];
+  teacherName?: string;
   attemptLogs: AttemptLog[];
   readingEntries: ReadingEntry[];
   surveys: DiagnosticSurvey[];
@@ -58,6 +62,8 @@ interface PrintableStudioProps {
   fluencyRecords: FluencyRecord[];
   timedTests?: FluencyTimedTest[];
   initialSheet?: SheetKind;
+  printScope?: PrintableBatchScope;
+  onChangePrintScope?: (scope: PrintableBatchScope) => void;
 }
 
 const MASTERY_TEXT = {
@@ -69,6 +75,8 @@ const MASTERY_TEXT = {
 
 export function PrintableStudio({
   student,
+  students = [],
+  teacherName = 'Professora Kátia Valeria Rocha',
   attemptLogs,
   readingEntries,
   surveys,
@@ -76,34 +84,53 @@ export function PrintableStudio({
   fluencyRecords,
   timedTests = [],
   initialSheet = 'boletim',
+  printScope: controlledScope,
+  onChangePrintScope,
 }: PrintableStudioProps) {
   const [sheetKind, setSheetKind] = useState<SheetKind>(initialSheet);
+  const [internalScope, setInternalScope] = useState<PrintableBatchScope>('single');
   const [schoolName, setSchoolName] = useState('Escola Municipal — Projeto AlfaMundo (1º Ano)');
-  const [teacherLabel, setTeacherLabel] = useState('Professora Kátia Valeria Rocha');
+  const [teacherLabel, setTeacherLabel] = useState(teacherName);
   const [uppercaseSheet, setUppercaseSheet] = useState(true);
   const [showSaebAnswerKey, setShowSaebAnswerKey] = useState(false);
   const [notebookBimesterIdx, setNotebookBimesterIdx] = useState(0);
+
+  const printScope = controlledScope ?? internalScope;
+  const setPrintScope = (next: PrintableBatchScope) => {
+    setInternalScope(next);
+    onChangePrintScope?.(next);
+  };
 
   useEffect(() => {
     setSheetKind(initialSheet);
   }, [initialSheet]);
 
+  useEffect(() => {
+    if (teacherName) {
+      setTeacherLabel(teacherName);
+    }
+  }, [teacherName]);
+
   const todayBr = new Date().toLocaleDateString('pt-BR');
-  const masteryMap = computeStudentDescriptorMastery(student, attemptLogs, surveys);
-  const studentSurveys = surveys.filter((s) => s.studentId === student.id);
-  const studentDiagnostics = diagnosticSessions.filter((d) => d.studentId === student.id);
-  const studentFluency = fluencyRecords.filter((f) => f.studentId === student.id);
-  const studentTimedTests = timedTests.filter((t) => t.studentId === student.id);
-  const latestFluency = studentFluency[0];
-  const bestPpm = studentTimedTests.reduce((max, t) => Math.max(max, t.ppm), 0);
-  const totalWordsRead = readingEntries
-    .filter((e) => e.studentId === student.id)
-    .reduce((acc, e) => acc + e.completedCount, 0);
-  const interventions = generatePedagogicalInterventions(student, attemptLogs);
-
+  const roster = students.length > 0 ? students : [student];
+  const uniqueTurmas = Array.from(new Set(roster.map((s) => s.turma).filter(Boolean)));
   const sheetOptions = PRINTABLE_SHEET_OPTIONS;
-
   const isReport = sheetKind === 'boletim';
+
+  // Blank xerox template only applies to activity worksheets (Boletim requires student data)
+  const effectiveScope: PrintableBatchScope =
+    isReport && printScope === 'blank' ? 'single' : printScope;
+
+  const sheetsToRender: Array<StudentProfile | null> =
+    effectiveScope === 'blank'
+      ? [null]
+      : effectiveScope === 'all'
+        ? roster
+        : effectiveScope.startsWith('turma:')
+          ? roster.filter((s) => s.turma === effectiveScope.slice(6))
+          : [student];
+
+  const finalSheets = sheetsToRender.length > 0 ? sheetsToRender : [student];
 
   return (
     <div className="space-y-6">
@@ -113,14 +140,15 @@ export function PrintableStudio({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900">
               <FileText className="h-3.5 w-3.5" />
-              Etapa 3 • Boletim Pedagógico & Atividades Impressas (A4)
+              Boletim Pedagógico & Atividades Impressas (A4)
             </span>
             <h2 className="mt-2 font-display text-2xl font-bold text-slate-900">
               Estúdio de Impressão — 1º Ano (A4 / PDF)
             </h2>
             <p className="text-sm font-semibold text-slate-600">
-              Emita o <strong>Boletim Pedagógico Individual BNCC/SAEB</strong> para pais e
-              Secretaria de Educação ou imprima fichas fônicas complementares para o caderno.
+              Emita o <strong>Boletim Pedagógico Individual BNCC/SAEB</strong> ou imprima fichas
+              para <strong>1 aluno</strong>, <strong>todos os alunos em lote</strong> ou{' '}
+              <strong>modelo em branco</strong> para cópias.
             </p>
           </div>
           <button
@@ -129,8 +157,57 @@ export function PrintableStudio({
             className="inline-flex items-center gap-2 self-start rounded-2xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-slate-800"
           >
             <Printer className="h-4 w-4" />
-            Imprimir / Salvar PDF
+            {effectiveScope === 'blank'
+              ? 'Imprimir / PDF (Em branco)'
+              : finalSheets.length > 1
+                ? `Imprimir / PDF (${finalSheets.length} alunos)`
+                : 'Imprimir / Salvar PDF'}
           </button>
+        </div>
+
+        {/* Batch scope selector: 1 student, All students, Specific Turma, or Blank template */}
+        <div className="mt-4 rounded-2xl border-2 border-amber-200 bg-amber-50/70 p-3.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <label
+              htmlFor="printable-batch-scope"
+              className="text-xs font-extrabold text-amber-950"
+            >
+              👥 Alunos na impressão / PDF:
+            </label>
+            <select
+              id="printable-batch-scope"
+              value={effectiveScope}
+              onChange={(e) => setPrintScope(e.target.value as PrintableBatchScope)}
+              className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-extrabold text-slate-900 sm:w-auto sm:min-w-[270px]"
+            >
+              <option value="single">
+                👤 Apenas {student.name} ({student.turma})
+              </option>
+              {roster.length > 1 && (
+                <option value="all">
+                  👥 Todos os alunos ({roster.length} folhas A4 em lote)
+                </option>
+              )}
+              {uniqueTurmas.length > 1 &&
+                uniqueTurmas.map((t) => {
+                  const count = roster.filter((s) => s.turma === t).length;
+                  return (
+                    <option key={t} value={`turma:${t}`}>
+                      🏫 Somente turma {t} ({count} {count === 1 ? 'folha' : 'folhas'})
+                    </option>
+                  );
+                })}
+              {!isReport && (
+                <option value="blank">📄 Modelo em branco (para cópias / xerox da turma)</option>
+              )}
+            </select>
+          </div>
+          {finalSheets.length > 1 && (
+            <p className="mt-2 text-[11px] font-bold text-amber-900">
+              ✅ Modo Lote ativo: o PDF será gerado com <strong>{finalSheets.length} páginas</strong>{' '}
+              — 1 folha personalizada por aluno com quebra de página automática!
+            </p>
+          )}
         </div>
 
         <div className="mt-5 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -201,65 +278,108 @@ export function PrintableStudio({
         </div>
       </section>
 
-      {/* Printable A4 Sheet */}
-      <article
-        className={`print-only-sheet mx-auto max-w-[210mm] overflow-x-hidden rounded-3xl border-2 border-slate-300 bg-white p-4 shadow-md sm:p-8 print:overflow-visible print:p-0 ${
-          !isReport && uppercaseSheet ? 'uppercase tracking-wide' : ''
-        }`}
-      >
-        {/* Official School Header with AlfaMundo + Lumi Owl Logo */}
-        <header className="border-b-2 border-slate-800 pb-3">
-          <div className="flex flex-col items-start justify-between gap-3 sm:flex-row print:flex-row">
-            <div className="flex items-center gap-3">
-              <img
-                src="/logo-alfamundo.png?v=3"
-                alt="Logo Oficial AlfaMundo — Coruja Lumi"
-                className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300 sm:h-20 sm:w-20 print:h-16 print:w-16"
-              />
-              <div className="min-w-0">
-                <p className="text-[11px] font-extrabold text-slate-600 sm:text-xs">{schoolName}</p>
-                <h1 className="font-display text-lg font-bold leading-tight text-slate-900 sm:text-2xl print:text-xl">
-                  {isReport
-                    ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
-                    : sheetKind === 'simulado_saeb'
-                      ? 'SIMULADO SAEB / CNCA — ALFAMUNDO (1º ANO)'
-                      : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
-                </h1>
-                <p className="text-xs font-bold text-slate-700">{teacherLabel}</p>
+      {/* Printable A4 Sheet(s) — 1 page per selected student (or blank template) */}
+      {finalSheets.map((targetStudent, sheetIdx) => {
+        const sheetStudent = targetStudent || student;
+        const isBlankTemplate = targetStudent === null;
+        const isLastSheet = sheetIdx === finalSheets.length - 1;
+        const masteryMap = computeStudentDescriptorMastery(sheetStudent, attemptLogs, surveys);
+        const studentSurveys = surveys.filter((s) => s.studentId === sheetStudent.id);
+        const studentDiagnostics = diagnosticSessions.filter(
+          (d) => d.studentId === sheetStudent.id
+        );
+        const studentFluency = fluencyRecords.filter((f) => f.studentId === sheetStudent.id);
+        const studentTimedTests = timedTests.filter((t) => t.studentId === sheetStudent.id);
+        const latestFluency = studentFluency[0];
+        const bestPpm = studentTimedTests.reduce((max, t) => Math.max(max, t.ppm), 0);
+        const totalWordsRead = readingEntries
+          .filter((e) => e.studentId === sheetStudent.id)
+          .reduce((acc, e) => acc + e.completedCount, 0);
+        const interventions = generatePedagogicalInterventions(sheetStudent, attemptLogs);
+
+        return (
+          <article
+            key={targetStudent ? targetStudent.id : 'blank-template'}
+            className={`print-only-sheet mx-auto max-w-[210mm] overflow-x-hidden rounded-3xl border-2 border-slate-300 bg-white p-4 shadow-md sm:p-8 print:overflow-visible print:p-0 ${
+              !isReport && uppercaseSheet ? 'uppercase tracking-wide' : ''
+            } ${!isLastSheet ? 'print-page-break' : ''}`}
+          >
+            {finalSheets.length > 1 && (
+              <div className="no-print mb-3 flex items-center justify-between rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-extrabold text-slate-600">
+                <span>
+                  Folha {sheetIdx + 1} de {finalSheets.length} — {sheetStudent.name} (
+                  {sheetStudent.turma})
+                </span>
+                <span>Quebra de página A4 automática</span>
               </div>
-            </div>
-            <div className="shrink-0 self-start rounded-xl border border-slate-800 px-3 py-1.5 text-left text-[11px] font-extrabold sm:text-right print:text-right">
-              <p>BNCC + SAEB / CNCA</p>
-              <p>DATA: {todayBr}</p>
-            </div>
-          </div>
+            )}
 
-          <div className="mt-3 grid grid-cols-1 gap-2 text-xs font-bold sm:grid-cols-3 print:grid-cols-3">
-            <div className="border-b border-slate-400 pb-1">
-              ESTUDANTE: <span className="text-slate-900">{student.name}</span>
-            </div>
-            <div className="border-b border-slate-400 pb-1">
-              TURMA: <span className="text-slate-900">{student.turma}</span>
-            </div>
-            <div className="border-b border-slate-400 pb-1">
-              FASE: <span className="text-slate-900">{PHASE_LABELS[student.phase]}</span>
-            </div>
-          </div>
-        </header>
-
-        <div className="mt-5 space-y-5 print:mt-4 print:space-y-3.5">
-          {/* 1. BOLETIM PEDAGÓGICO INDIVIDUAL BNCC/SAEB */}
-          {sheetKind === 'boletim' && (
-            <>
-              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-center text-xs sm:grid-cols-4 print:grid-cols-4">
-                <div>
-                  <p className="font-bold text-slate-500">Estrelas</p>
-                  <p className="font-display text-lg font-bold">{student.totalStarsEarned}</p>
+            {/* Official School Header with AlfaMundo + Lumi Owl Logo */}
+            <header className="border-b-2 border-slate-800 pb-3">
+              <div className="flex flex-col items-start justify-between gap-3 sm:flex-row print:flex-row">
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/logo-alfamundo.png?v=3"
+                    alt="Logo Oficial AlfaMundo — Coruja Lumi"
+                    className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300 sm:h-20 sm:w-20 print:h-16 print:w-16"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold text-slate-600 sm:text-xs">
+                      {schoolName}
+                    </p>
+                    <h1 className="font-display text-lg font-bold leading-tight text-slate-900 sm:text-2xl print:text-xl">
+                      {isReport
+                        ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
+                        : sheetKind === 'simulado_saeb'
+                          ? 'SIMULADO SAEB / CNCA — ALFAMUNDO (1º ANO)'
+                          : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
+                    </h1>
+                    <p className="text-xs font-bold text-slate-700">{teacherLabel}</p>
+                  </div>
                 </div>
+                <div className="shrink-0 self-start rounded-xl border border-slate-800 px-3 py-1.5 text-left text-[11px] font-extrabold sm:text-right print:text-right">
+                  <p>BNCC + SAEB / CNCA</p>
+                  <p>DATA: {todayBr}</p>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 text-xs font-bold sm:grid-cols-3 print:grid-cols-3">
+                <div className="border-b border-slate-400 pb-1">
+                  ESTUDANTE:{' '}
+                  <span className="text-slate-900">
+                    {isBlankTemplate ? '____________________________' : sheetStudent.name}
+                  </span>
+                </div>
+                <div className="border-b border-slate-400 pb-1">
+                  TURMA:{' '}
+                  <span className="text-slate-900">
+                    {isBlankTemplate ? '______________' : sheetStudent.turma}
+                  </span>
+                </div>
+                <div className="border-b border-slate-400 pb-1">
+                  FASE:{' '}
+                  <span className="text-slate-900">
+                    {isBlankTemplate ? '______________' : PHASE_LABELS[sheetStudent.phase]}
+                  </span>
+                </div>
+              </div>
+            </header>
+
+            <div className="mt-5 space-y-5 print:mt-4 print:space-y-3.5">
+              {/* 1. BOLETIM PEDAGÓGICO INDIVIDUAL BNCC/SAEB */}
+              {sheetKind === 'boletim' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-center text-xs sm:grid-cols-4 print:grid-cols-4">
+                    <div>
+                      <p className="font-bold text-slate-500">Estrelas</p>
+                      <p className="font-display text-lg font-bold">
+                        {sheetStudent.totalStarsEarned}
+                      </p>
+                    </div>
                 <div>
                   <p className="font-bold text-slate-500">Medalhas</p>
                   <p className="font-display text-lg font-bold">
-                    {student.badges.length}/{TERRITORIES.length}
+                    {sheetStudent.badges.length}/{TERRITORIES.length}
                   </p>
                 </div>
                 <div>
@@ -864,6 +984,8 @@ export function PrintableStudio({
           </span>
         </footer>
       </article>
+        );
+      })}
     </div>
   );
 }
