@@ -91,11 +91,11 @@ export function MissionPlayer({
 }: MissionPlayerProps) {
   const meta = TERRITORY_MAP[territory];
   const letterClass = getLetterStyleClass(letterStyle);
-  const questions = useMemo(
-    () => buildMissionQuestions(territory, student.difficultyLevel, recentLogs, bimesterFilter),
-    [territory, student.difficultyLevel, recentLogs, bimesterFilter]
+  // Freeze the question list when entering a mission so saving results at completion
+  // (which updates recentLogs & student stats) NEVER reshuffles questions or replays audio!
+  const [questions, setQuestions] = useState<MissionQuestion[]>(() =>
+    buildMissionQuestions(territory, student.difficultyLevel, recentLogs, bimesterFilter)
   );
-
   const [index, setIndex] = useState(0);
   const [starsInMission, setStarsInMission] = useState(0);
   const [firstTryCorrectCount, setFirstTryCorrectCount] = useState(0);
@@ -109,12 +109,28 @@ export function MissionPlayer({
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Reset mission only when switching territory or bimesterFilter explicitly
+  useEffect(() => {
+    setQuestions(
+      buildMissionQuestions(territory, student.difficultyLevel, recentLogs, bimesterFilter)
+    );
+    setIndex(0);
+    setStarsInMission(0);
+    setFirstTryCorrectCount(0);
+    setHadMissOnCurrent(false);
+    setMissedTopics([]);
+    setFeedback({ type: 'idle', message: '' });
+    setShowHint(false);
+    setFinished(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [territory, bimesterFilter]);
+
   // State for word_build & sentence_train tiles
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
   // State for sentence_split ("Tesourinha das Frases") cut positions
   const [splitPositions, setSplitPositions] = useState<number[]>([]);
 
-  const current: MissionQuestion | undefined = questions[index];
+  const current: MissionQuestion | undefined = !finished ? questions[index] : undefined;
 
   const shuffledTiles = useMemo(() => {
     if (!current) return [];
@@ -137,31 +153,29 @@ export function MissionPlayer({
     setShowHint(false);
     setFeedback({ type: 'idle', message: '' });
 
-    if (current && student.inclusiveSettings.autoRead) {
-      const spoken =
-        current.kind === 'story'
-          ? `${current.genre}: ${current.title}. ${current.sentences.join(' ')} ${current.question}`
-          : current.spokenPrompt;
-      const timer = window.setTimeout(() => {
-        speakAsTeacher(spoken, {
-          slow: student.inclusiveSettings.slowSpeech,
-          promptKey: 'promptKey' in current ? current.promptKey : undefined,
-          voiceClips,
-        });
-      }, 220);
-      return () => {
-        window.clearTimeout(timer);
-        stopSpeaking();
-      };
+    // Never replay any question once the mission is finished!
+    if (finished || !current || !student.inclusiveSettings.autoRead) {
+      return undefined;
     }
-    return () => stopSpeaking();
-  }, [
-    index,
-    current,
-    student.inclusiveSettings.autoRead,
-    student.inclusiveSettings.slowSpeech,
-    voiceClips,
-  ]);
+
+    const spoken =
+      current.kind === 'story'
+        ? `${current.genre}: ${current.title}. ${current.sentences.join(' ')} ${current.question}`
+        : current.spokenPrompt;
+    const timer = window.setTimeout(() => {
+      speakAsTeacher(spoken, {
+        slow: student.inclusiveSettings.slowSpeech,
+        promptKey: 'promptKey' in current ? current.promptKey : undefined,
+        voiceClips,
+      });
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      stopSpeaking();
+    };
+    // Depend only on question progression & finish state so background Firestore updates never replay audio
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, finished, current?.id, student.inclusiveSettings.autoRead]);
 
   const speakCurrentQuestion = () => {
     if (!current) return;
@@ -186,13 +200,15 @@ export function MissionPlayer({
     setStarsInMission(nextStars);
     setFirstTryCorrectCount(nextFirstTry);
     setFeedback({ type: 'success', message: successText });
-    speakAsTeacher(successText, {
-      slow: student.inclusiveSettings.slowSpeech,
-      promptKey: 'praise_correct',
-      voiceClips,
-    });
 
-    window.setTimeout(async () => {
+    let advanced = false;
+    let fallbackTimer = 0;
+
+    const proceed = async () => {
+      if (advanced) return;
+      advanced = true;
+      window.clearTimeout(fallbackTimer);
+
       if (index + 1 < questions.length) {
         setIndex((prev) => prev + 1);
       } else {
@@ -212,7 +228,22 @@ export function MissionPlayer({
           setSaving(false);
         }
       }
-    }, 1250);
+    };
+
+    fallbackTimer = window.setTimeout(() => {
+      void proceed();
+    }, 2400);
+
+    speakAsTeacher(successText, {
+      slow: student.inclusiveSettings.slowSpeech,
+      promptKey: 'praise_correct',
+      voiceClips,
+      onEnd: () => {
+        window.setTimeout(() => {
+          void proceed();
+        }, 300);
+      },
+    });
   };
 
   const handleTryAgain = (hint: string, topicTag: string) => {

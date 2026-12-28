@@ -285,8 +285,8 @@ function getSharedAudioElement(): HTMLAudioElement {
 }
 
 /**
- * Synchronously unlocks Web Audio & HTMLAudioElement inside the user's tap gesture
- * so iOS Safari & Android Chrome allow subsequent async neural TTS playback without NotAllowedError.
+ * Unlocks Web Audio synchronously inside a user gesture WITHOUT touching `sharedAudioEl.src`,
+ * preventing the silent WAV unlock from racing with and aborting real Chirp3-HD MP3 playback.
  */
 export function unlockAudioForMobile(): void {
   if (typeof window === 'undefined') return;
@@ -302,29 +302,39 @@ export function unlockAudioForMobile(): void {
         void sharedAudioCtx.resume().catch(() => undefined);
       }
     }
-    if (!audioUnlocked) {
-      const el = getSharedAudioElement();
-      // Silent 1-sample WAV primes Safari's HTMLAudioElement gesture token synchronously
-      el.src =
-        'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-      el.volume = 0;
-      const p = el.play();
-      if (p) {
-        void p
-          .then(() => {
-            el.pause();
-            el.currentTime = 0;
-            el.volume = 1;
-            audioUnlocked = true;
-          })
-          .catch(() => {
-            el.volume = 1;
-          });
-      }
-    }
+    // Pre-create the shared element cleanly without overwriting its src during active playback
+    getSharedAudioElement();
   } catch {
     // Ignore restricted autoplay environments
   }
+}
+
+// One-time silent unlock on the very first tap anywhere in the app (uses a separate disposable Audio
+// element so it NEVER interferes with `sharedAudioEl` playing real MP3s)
+if (typeof window !== 'undefined') {
+  const primeAudioOnce = () => {
+    if (audioUnlocked) return;
+    unlockAudioForMobile();
+    try {
+      const primer = new Audio(
+        'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA'
+      );
+      primer.volume = 0;
+      const p = primer.play();
+      if (p) {
+        void p
+          .then(() => {
+            primer.pause();
+            audioUnlocked = true;
+          })
+          .catch(() => undefined);
+      }
+    } catch {
+      // Ignore
+    }
+  };
+  window.addEventListener('pointerdown', primeAudioOnce, { once: true, capture: true, passive: true });
+  window.addEventListener('touchstart', primeAudioOnce, { once: true, capture: true, passive: true });
 }
 
 export function getNeuralTtsStatus(): NeuralTtsStatus {
@@ -623,10 +633,22 @@ function playAudioUrl(
     emitSpeechState({ phase: 'speaking', source, activePromptKey: promptKey });
     const playPromise = audio.play();
     if (playPromise) {
-      void playPromise.catch(() => {
-        if (speechSessionId !== sessionId) return;
-        onFailure();
-      });
+      void playPromise
+        .then(() => {
+          audioUnlocked = true;
+        })
+        .catch((err: unknown) => {
+          if (speechSessionId !== sessionId) return;
+          const errName =
+            err && typeof err === 'object' && 'name' in err ? String((err as { name: string }).name) : '';
+          // If interrupted by a newer click (AbortError) or browser autoplay gate (NotAllowedError),
+          // stay idle instead of falling back to robotic browser speechSynthesis!
+          if (errName === 'AbortError' || errName === 'NotAllowedError') {
+            emitSpeechState({ phase: 'idle', source: 'none', activePromptKey: null });
+            return;
+          }
+          onFailure();
+        });
     }
   } catch {
     onFailure();
