@@ -405,6 +405,9 @@ export function MissionPlayer({
             <p className="font-display text-xl font-bold text-amber-600 sm:text-2xl">
               +{starsInMission + 2} ⭐
             </p>
+            <p className="mt-0.5 text-[10px] font-bold leading-tight text-amber-800">
+              {starsInMission} dos desafios + 2 bônus
+            </p>
           </div>
           <div>
             <p className="text-[11px] font-extrabold text-slate-500">1ª Tentativa</p>
