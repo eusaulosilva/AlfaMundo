@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alfamundo-v17';
+const CACHE_NAME = 'alfamundo-v18';
 const AUDIO_CACHE_NAME = 'alfamundo-audio-v1';
 const CORE_ASSETS = [
   '/',

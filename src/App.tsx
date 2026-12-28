@@ -1536,7 +1536,7 @@ export function App() {
       />
 
       {/* Main Content — Comfortable centered container on Desktop, edge-safe on Mobile/Tablet */}
-      <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
+      <main className="mx-auto w-full min-w-0 max-w-6xl space-y-4 overflow-x-clip px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
         <AppStatusBanners
           authReady={authReady}
           user={user}

@@ -454,9 +454,9 @@ export function TeacherDashboard({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6">
       {/* Executive Educator Header */}
-      <section className="rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900">
@@ -573,11 +573,11 @@ export function TeacherDashboard({
 
       {/* TAB 1: TURMA & INTERVENÇÕES */}
       {tab === 'turma' && (
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid min-w-0 gap-6 lg:grid-cols-3">
           {/* Left column: Student roster & create form */}
-          <div className="space-y-4">
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 space-y-4">
+            <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
                   <UserPlus className="h-5 w-5 text-amber-600" />
                   Cadastrar Estudante
@@ -761,12 +761,12 @@ export function TeacherDashboard({
               )}
             </div>
 
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-lg font-bold text-slate-900">
                   Turma ({filteredRoster.length})
                 </h3>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setShowClassReport(true)}
@@ -780,7 +780,7 @@ export function TeacherDashboard({
                     <select
                       value={turmaFilter}
                       onChange={(e) => setTurmaFilter(e.target.value)}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold"
+                      className="max-w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold"
                     >
                       <option value="todas">Todas as turmas</option>
                       {uniqueTurmas.map((t) => (
@@ -793,13 +793,13 @@ export function TeacherDashboard({
                 </div>
               </div>
 
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 space-y-2.5">
                 {filteredRoster.map((st) => {
                   const selected = st.id === activeStudent.id;
                   return (
                     <div
                       key={st.id}
-                      className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-2.5 transition ${
+                      className={`flex min-w-0 flex-col gap-2 rounded-2xl border-2 px-3.5 py-2.5 transition ${
                         selected
                           ? 'border-amber-400 bg-amber-50'
                           : 'border-slate-100 bg-slate-50 hover:border-slate-200'
@@ -808,7 +808,7 @@ export function TeacherDashboard({
                       <button
                         type="button"
                         onClick={() => onSelectStudent(st.id)}
-                        className="min-w-0 flex-1 text-left"
+                        className="min-w-0 w-full text-left"
                       >
                         <p className="truncate text-sm font-extrabold text-slate-900">{st.name}</p>
                         <p className="text-[11px] font-bold text-slate-500">
@@ -817,17 +817,17 @@ export function TeacherDashboard({
                           {st.totalStarsEarned}
                         </p>
                         {st.familyEmail && (
-                          <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
-                            <Link2 className="h-3 w-3" />
-                            {st.familyEmail}
+                          <p className="mt-0.5 flex min-w-0 max-w-full items-center gap-1 text-[10px] font-bold text-emerald-700">
+                            <Link2 className="h-3 w-3 shrink-0" />
+                            <span className="min-w-0 truncate">{st.familyEmail}</span>
                           </p>
                         )}
                       </button>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2">
                         <button
                           type="button"
                           onClick={() => void handleCopyWhatsApp(st)}
-                          className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-extrabold transition ${
+                          className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[10px] font-extrabold transition ${
                             whatsAppCopiedId === st.id
                               ? 'border-emerald-400 bg-emerald-500 text-white'
                               : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -840,7 +840,7 @@ export function TeacherDashboard({
                         <button
                           type="button"
                           onClick={() => setReportStudent(st)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-extrabold text-indigo-800 hover:bg-indigo-100"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10px] font-extrabold text-indigo-800 hover:bg-indigo-100"
                           title="Abrir Boletim Pedagógico Individual em PDF"
                         >
                           <FileText className="h-3.5 w-3.5" />
@@ -848,7 +848,10 @@ export function TeacherDashboard({
                         </button>
                         {isSignedIn && students.some((s) => s.id === st.id) && (
                           confirmDeleteStudentId === st.id ? (
-                            <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-1.5 py-0.5">
+                            <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-0.5">
+                              <span className="text-[10px] font-extrabold text-rose-800">
+                                Remover?
+                              </span>
                               <button
                                 type="button"
                                 disabled={deletingStudentId === st.id}
@@ -868,7 +871,7 @@ export function TeacherDashboard({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteStudentId(null)}
-                                className="rounded-md bg-white px-1.5 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                                className="rounded-md bg-white px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
                               >
                                 Não
                               </button>
@@ -877,7 +880,7 @@ export function TeacherDashboard({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteStudentId(st.id)}
-                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-100"
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-100"
                               title={`Remover ${st.name} da turma`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -894,7 +897,7 @@ export function TeacherDashboard({
           </div>
 
           {/* Right 2 columns: Selected student deep analytics */}
-          <div className="space-y-5 lg:col-span-2">
+          <div className="min-w-0 space-y-5 lg:col-span-2">
             {showClassReport && (
               <ClassReportPdf
                 students={students}
@@ -1040,7 +1043,7 @@ export function TeacherDashboard({
                         setSavingEmail(false);
                       }
                     }}
-                    className="flex shrink-0 items-center gap-2"
+                    className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap"
                   >
                     <input
                       type="email"
@@ -1048,12 +1051,12 @@ export function TeacherDashboard({
                       onChange={(e) => setFamilyEmailDraft(e.target.value)}
                       placeholder="familia@gmail.com"
                       maxLength={254}
-                      className="w-52 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                      className="min-w-0 flex-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold sm:w-52 sm:flex-none"
                     />
                     <button
                       type="submit"
                       disabled={savingEmail}
-                      className="rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-700 disabled:opacity-60"
+                      className="shrink-0 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-sky-700 disabled:opacity-60"
                     >
                       {savingEmail ? 'Salvando...' : 'Vincular'}
                     </button>

@@ -61,8 +61,8 @@ export function AppStatusBanners({
     <>
         {/* Compact mobile student picker when multiple students exist */}
         {user && cloudStudents.length > 1 && (
-          <div className="no-print flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 xl:hidden">
-            <span>👧 Estudante ativo:</span>
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 xl:hidden">
+            <span className="shrink-0">👧 Estudante ativo:</span>
             <select
               value={allowSelectAllStudents && allStudentsSelected ? '__ALL__' : activeStudent.id}
               onChange={(e) => {
@@ -73,7 +73,7 @@ export function AppStatusBanners({
                 }
               }}
               aria-label="Selecionar estudante"
-              className="max-w-52 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-slate-900"
+              className="min-w-0 max-w-full flex-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 sm:flex-none sm:max-w-64"
             >
               {allowSelectAllStudents && (
                 <option value="__ALL__">
