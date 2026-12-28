@@ -1,13 +1,7 @@
 import { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   BookMarked,
-  Calendar,
-  CalendarDays,
-  CalendarRange,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Edit3,
   Filter,
@@ -59,174 +53,15 @@ interface PedagogicalPlannerProps {
   onLoadAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
 }
 
-const SCOPE_META: Record<
-  PedagogicalPlanScope,
-  { label: string; shortLabel: string; description: string; icon: typeof Calendar }
-> = {
-  anual: {
-    label: 'Planejamento Anual',
-    shortLabel: 'Anual',
-    description: 'Visão macro do 1º Ano (metas de alfabetização, SEA e fluência leitora ao longo do ano).',
-    icon: Calendar,
-  },
-  bimestral: {
-    label: 'Planejamento Bimestral',
-    shortLabel: 'Bimestral (1º–4º)',
-    description: 'Organização pedagógica do 1º ao 4º bimestre com cobertura das habilidades BNCC.',
-    icon: CalendarRange,
-  },
-  semanal: {
-    label: 'Planejamento Semanal',
-    shortLabel: 'Semanal',
-    description: 'Rotina prática da semana com bancos de palavras, ditados, leitura em voz alta e atividades.',
-    icon: CalendarDays,
-  },
-};
-
-const STATUS_META: Record<
-  PedagogicalPlanStatus,
-  { label: string; badgeClass: string; dot: string }
-> = {
-  planejado: {
-    label: 'Planejado',
-    badgeClass: 'border-slate-300 bg-slate-100 text-slate-800',
-    dot: '🗓️',
-  },
-  em_andamento: {
-    label: 'Em andamento',
-    badgeClass: 'border-amber-300 bg-amber-100 text-amber-950',
-    dot: '⏳',
-  },
-  concluido: {
-    label: 'Concluído',
-    badgeClass: 'border-emerald-300 bg-emerald-100 text-emerald-950',
-    dot: '✅',
-  },
-};
-
-interface PlanStarterTemplate {
-  id: string;
-  label: string;
-  scope: PedagogicalPlanScope;
-  bimester: 0 | BimesterNumber;
-  title: string;
-  periodLabel: string;
-  bnccCodes: string[];
-  objectives: string;
-  activities: string;
-  preferredBankIds: string[];
-  resourcesNotes: string;
-  notes: string;
-}
-
-const STARTER_TEMPLATES: PlanStarterTemplate[] = [
-  {
-    id: 'tpl_anual_1ano',
-    label: 'Plano Anual 1º Ano (Alfabetização BNCC)',
-    scope: 'anual',
-    bimester: 0,
-    title: 'Plano Anual de Alfabetização — 1º Ano (SEA, Consciência Fonológica e Fluência)',
-    periodLabel: 'Ano Letivo Completo (1º ao 4º Bimestre)',
-    bnccCodes: [
-      'EF01LP01', 'EF01LP02', 'EF01LP04', 'EF01LP05', 'EF01LP06', 'EF01LP07',
-      'EF01LP08', 'EF01LP09', 'EF01LP10', 'EF01LP11', 'EF01LP12', 'EF01LP13',
-      'EF01LP16', 'EF12LP01',
-    ],
-    objectives:
-      'Garantir que todos os estudantes do 1º ano se apropriem do Sistema de Escrita Alfabética (SEA), desenvolvam consciência fonológica, reconheçam letra bastão/imprensa/cursiva e alcancem leitura inicial com fluência rumo a 60 PPM.',
-    activities:
-      '• 1º Bim: Vogais, alfabeto, rimas, segmentação silábica e sondagem diagnóstica inicial.\n• 2º Bim: Consoantes contínuas (F, V, S, Z, M, N, L) e sílabas canônicas CV.\n• 3º Bim: Oclusivas (P/B, T/D, C/G), escrita de frases com espaçamento e treino cronometrado.\n• 4º Bim: Sílabas complexas, parlendas/quadrinhas/pequenos textos e consolidação de 60 PPM.',
-    preferredBankIds: ['seed_silabas_simples', 'seed_dissilabas', 'seed_frases_curtas', 'seed_pequenos_textos'],
-    resourcesNotes: 'Quadro Fônico AlfaMundo, Caderno Digital, Ditado Mágico, Fichas A4 e alfabeto móvel.',
-    notes: 'Reavaliar agrupamentos produtivos após cada sondagem diagnóstica bimestral.',
-  },
-  {
-    id: 'tpl_bim1',
-    label: '1º Bimestre — Alfabeto & Consciência Silábica',
-    scope: 'bimestral',
-    bimester: 1,
-    title: '1º Bimestre: Protocolos de Leitura, Alfabeto e Sílabas Orais',
-    periodLabel: '1º Bimestre (Fev a Abr)',
-    bnccCodes: ['EF01LP01', 'EF01LP03', 'EF01LP04', 'EF01LP05', 'EF01LP06', 'EF01LP10', 'EF01LP11', 'EF01LP16'],
-    objectives:
-      'Distinguir letras de outros sinais gráficos, recitar e reconhecer o alfabeto em letra bastão, orientar a leitura da esquerda para a direita e segmentar palavras em sílabas oralmente.',
-    activities:
-      '• Chamada diária com crachás em letra bastão.\n• Roda de parlendas e cantigas com acompanhamento do dedo.\n• Jogos de contagem de sílabas com palmas e Ilha das Sílabas.\n• Aplicação do 1º Ditado Diagnóstico (tema Animais).',
-    preferredBankIds: ['seed_monossilabas', 'seed_silabas_simples'],
-    resourcesNotes: 'Crachás em caixa alta, cartaz do alfabeto, Quadro Fônico (Bloco 1).',
-    notes: 'Dar atenção especial aos estudantes na hipótese pré-silábica com atividades de som inicial.',
-  },
-  {
-    id: 'tpl_bim2',
-    label: '2º Bimestre — Fonemas Contínuos & Sílabas CV',
-    scope: 'bimestral',
-    bimester: 2,
-    title: '2º Bimestre: Relação Fonema-Grafema e Decodificação de Sílabas Simples',
-    periodLabel: '2º Bimestre (Mai a Jul)',
-    bnccCodes: ['EF01LP02', 'EF01LP05', 'EF01LP06', 'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP12', 'EF12LP01'],
-    objectives:
-      'Estabelecer correspondência fonema-grafema em sílabas canônicas (CV), comparar sílabas iniciais/mediais/finais e ler palavras dissílabas e trissílabas familiares.',
-    activities:
-      '• Treino articulatório de fonemas contínuos (F, V, S, M, N, L) com áudio da professora.\n• Montagem de palavras no Reino das Palavras e Caderno de Leitura.\n• 2º Ditado Diagnóstico (tema Brinquedos) e início do treino de fluência.',
-    preferredBankIds: ['seed_silabas_simples', 'seed_dissilabas', 'seed_trissilabas'],
-    resourcesNotes: 'Alfabeto móvel, espelhos para boquinhas fônicas, Caderno Digital.',
-    notes: 'Incentivar gravações curtas de leitura em família pelo Caderno.',
-  },
-  {
-    id: 'tpl_bim3',
-    label: '3º Bimestre — Espaçamento, Frases & Fluência',
-    scope: 'bimestral',
-    bimester: 3,
-    title: '3º Bimestre: Escrita de Frases, Espaçamento e Decodificação Fluente',
-    periodLabel: '3º Bimestre (Ago a Out)',
-    bnccCodes: ['EF01LP02', 'EF01LP07', 'EF01LP08', 'EF01LP09', 'EF01LP12', 'EF01LP13', 'EF01LP14', 'EF12LP01'],
-    objectives:
-      'Escrever frases curtas respeitando espaços em branco entre palavras, discriminar pares mínimos (P/B, T/D, C/G) e ampliar a velocidade e precisão leitora.',
-    activities:
-      '• Oficinas de fatiamento de frases (Trem das Frases).\n• Leitura cronometrada semanal (Teste de Fluência 60 PPM) com marcação de palavras difíceis.\n• 3º Ditado Diagnóstico (tema Alimentos).',
-    preferredBankIds: ['seed_trissilabas', 'seed_polissilabas', 'seed_frases_curtas'],
-    resourcesNotes: 'Banco de Frases Curtas, Cronômetro 60 PPM, Fichas Impressas A4.',
-    notes: 'Alternar entre letra bastão e imprensa minúscula para transição gradual (EF01LP11).',
-  },
-  {
-    id: 'tpl_bim4',
-    label: '4º Bimestre — Pequenos Textos & Meta 60 PPM',
-    scope: 'bimestral',
-    bimester: 4,
-    title: '4º Bimestre: Leitura de Pequenos Textos, Pontuação e Consolidação (60 PPM)',
-    periodLabel: '4º Bimestre (Out a Dez)',
-    bnccCodes: ['EF01LP02', 'EF01LP08', 'EF01LP11', 'EF01LP12', 'EF01LP14', 'EF01LP15', 'EF01LP16', 'EF12LP01'],
-    objectives:
-      'Ler e compreender quadrinhas, parlendas, bilhetes e mini-histórias com entonação adequada à pontuação e consolidar a fase alfabética com fluência próxima ou superior a 60 PPM.',
-    activities:
-      '• Sarau de leitura com parlendas e quadrinhas do banco de Pequenos Textos.\n• Produção coletiva e individual de bilhetes e listas.\n• 4º Ditado Diagnóstico (tema Natureza) e emissão do Boletim Individual A4.',
-    preferredBankIds: ['seed_frases_curtas', 'seed_pequenos_textos'],
-    resourcesNotes: 'Banco de Pequenos Textos, Boletim A4, Teste de Fluência 60 PPM.',
-    notes: 'Celebrar o avanço individual de cada estudante com a família no encerramento do ano.',
-  },
-  {
-    id: 'tpl_semanal',
-    label: 'Semana Modelo — Família Silábica + Fluência',
-    scope: 'semanal',
-    bimester: 2,
-    title: 'Semana: Consoantes Contínuas (M, P, B) + Leitura em Voz Alta',
-    periodLabel: 'Semana 01 (Segunda a Sexta)',
-    bnccCodes: ['EF01LP06', 'EF01LP07', 'EF01LP08', 'EF01LP12', 'EF12LP01'],
-    objectives:
-      'Associar os fonemas /m/, /p/ e /b/ às suas grafias, segmentar dissílabas e praticar leitura diária de 10 palavras com apoio sonoro.',
-    activities:
-      '• Seg: Roda de leitura de parlenda e apresentação do som no Quadro Fônico.\n• Ter: Montagem de palavras CV com alfabeto móvel.\n• Qua: Caderno de Leitura (10 palavras) + gravação de áudio.\n• Qui: Ditado ilustrado em duplas produtivas.\n• Sex: Desafio cronometrado de 1 minuto (Fluência 60 PPM).',
-    preferredBankIds: ['seed_silabas_simples', 'seed_dissilabas'],
-    resourcesNotes: 'Quadro Fônico, Banco Sílabas Simples, Caderno Digital.',
-    notes: 'Anotar estudantes que trocam P por B para reforço na sexta-feira.',
-  },
-];
-
-function formatDateBr(isoDate: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
-  const [y, m, d] = isoDate.split('-');
-  return `${d}/${m}/${y}`;
-}
+import { BnccCoveragePanel } from "./planning/BnccCoveragePanel";
+import {
+  formatDateBr,
+  SCOPE_META,
+  STARTER_TEMPLATES,
+  STATUS_META,
+  type PlanStarterTemplate,
+} from "./planning/planMeta";
+import { PlanPrintModal } from "./planning/PlanPrintModal";
 
 export function PedagogicalPlanner({
   bnccSkills,
@@ -635,134 +470,17 @@ export function PedagogicalPlanner({
           </button>
         </div>
 
-        {/* BNCC Coverage Indicator by Bimester (1º to 4º) */}
-        <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-extrabold text-indigo-950 sm:text-sm">
-                📊 Cobertura das Habilidades BNCC por Bimestre ({totalUniqueCoveredSkills}/
-                {bnccSkills.length} mapeadas no ano)
-              </p>
-              <p className="text-[11px] font-semibold text-indigo-900/80">
-                Toque em um código BNCC abaixo para filtrar os planos ou ver a descrição completa.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCoverageOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-[11px] font-extrabold text-indigo-900 shadow-2xs hover:bg-indigo-100"
-            >
-              {coverageOpen ? (
-                <>
-                  Recolher <ChevronUp className="h-3.5 w-3.5" />
-                </>
-              ) : (
-                <>
-                  Expandir <ChevronDown className="h-3.5 w-3.5" />
-                </>
-              )}
-            </button>
-          </div>
-
-          {coverageOpen && (
-            <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {bimesterCoverage.map((item) => (
-                <div
-                  key={item.bimester}
-                  className="rounded-2xl border border-indigo-200/80 bg-white p-3.5 shadow-2xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-bold text-slate-900">
-                      {item.bimester}º Bimestre
-                    </span>
-                    <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-extrabold text-indigo-900">
-                      {item.coveredCount}/{item.total} ({item.pct}%)
-                    </span>
-                  </div>
-
-                  {/* Dual progress bar: planned (indigo) + completed (emerald) */}
-                  <div className="relative mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className="absolute inset-y-0 left-0 rounded-full bg-indigo-300 transition-all duration-300"
-                      style={{ width: `${item.pct}%` }}
-                    />
-                    <div
-                      className="absolute inset-y-0 left-0 rounded-full bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${item.completedPct}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-[10px] font-bold text-slate-500">
-                    ✅ {item.completedCount} concluídas • 🗓️ {item.coveredCount} planejadas
-                  </p>
-
-                  <div className="mt-2.5 flex flex-wrap gap-1">
-                    {item.targetSkills.map((sk) => {
-                      const isDone = item.completedCodes.has(sk.code);
-                      const isPlanned = item.plannedCodes.has(sk.code);
-                      return (
-                        <button
-                          key={sk.code}
-                          type="button"
-                          onClick={() =>
-                            setExpandedSkillCode((prev) => (prev === sk.code ? null : sk.code))
-                          }
-                          title={`${sk.code}: ${sk.description}`}
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold transition ${
-                            isDone
-                              ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
-                              : isPlanned
-                                ? 'border-indigo-300 bg-indigo-100 text-indigo-950'
-                                : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-indigo-300'
-                          }`}
-                        >
-                          {sk.code}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {expandedSkillCode && skillByCode[expandedSkillCode] && (
-            <div className="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-indigo-300 bg-white p-3.5 text-xs">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
-                    {skillByCode[expandedSkillCode].code}
-                  </span>
-                  <span className="font-extrabold text-slate-900">
-                    {skillByCode[expandedSkillCode].knowledgeObject}
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    • {skillByCode[expandedSkillCode].axis}
-                  </span>
-                </div>
-                <p className="font-semibold leading-relaxed text-slate-700">
-                  {skillByCode[expandedSkillCode].description}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setBnccFilter(expandedSkillCode)}
-                  className="rounded-xl bg-indigo-50 px-3 py-1.5 text-[11px] font-extrabold text-indigo-900 hover:bg-indigo-100"
-                >
-                  Filtrar planos com {expandedSkillCode}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExpandedSkillCode(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  aria-label="Fechar detalhe da habilidade"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <BnccCoveragePanel
+          bnccSkills={bnccSkills}
+          skillByCode={skillByCode}
+          bimesterCoverage={bimesterCoverage}
+          totalUniqueCoveredSkills={totalUniqueCoveredSkills}
+          coverageOpen={coverageOpen}
+          expandedSkillCode={expandedSkillCode}
+          onToggleOpen={() => setCoverageOpen((v) => !v)}
+          onToggleExpandedSkill={setExpandedSkillCode}
+          onSelectBnccFilter={setBnccFilter}
+        />
 
         {/* 3 Scope Sub-tabs: Anual / Bimestral / Semanal */}
         <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1622,175 +1340,13 @@ export function PedagogicalPlanner({
         )}
       </section>
 
-      {printingPlan &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Imprimir Planejamento — ${printingPlan.title}`}
-            className="print-modal-sheet fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs print:static print:inset-auto print:bg-white print:p-0 sm:p-6"
-          >
-            <div className="mx-auto max-w-4xl rounded-3xl bg-white shadow-2xl print:max-w-none print:rounded-none print:shadow-none">
-              <div className="no-print sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
-                <div className="flex items-center gap-2">
-                  <img
-                    src="/icon-192.png?v=3"
-                    alt="Logo AlfaMundo — Coruja Lumi"
-                    className="h-7 w-7 rounded-lg object-cover"
-                  />
-                  <span className="text-sm font-extrabold text-slate-900">
-                    Planejamento Pedagógico BNCC (PDF / A4)
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700"
-                  >
-                    <Printer className="h-4 w-4" />
-                    Imprimir / Salvar em PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPrintingPlan(null)}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
-                  >
-                    <X className="h-4 w-4" />
-                    Fechar
-                  </button>
-                </div>
-              </div>
-
-              <article className="space-y-5 p-5 text-slate-900 sm:p-8 print:p-4">
-                <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-indigo-200 pb-4">
-                  <div className="flex items-center gap-3.5">
-                    <img
-                      src="/logo-alfamundo.png?v=3"
-                      alt="Logo Oficial AlfaMundo — Coruja Lumi"
-                      className="h-20 w-20 shrink-0 rounded-2xl object-cover shadow-xs ring-2 ring-lime-300"
-                    />
-                    <div>
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
-                        AlfaMundo • Planejamento {SCOPE_META[printingPlan.scope].label} • 1º Ano BNCC
-                      </p>
-                      <h1 className="mt-1 font-display text-2xl font-bold text-slate-950">
-                        {printingPlan.title}
-                      </h1>
-                      <p className="mt-1 text-xs font-semibold text-slate-600">
-                        {printingPlan.bimester > 0 ? `${printingPlan.bimester}º Bimestre • ` : ''}
-                        {printingPlan.periodLabel}
-                        {printingPlan.startDate && printingPlan.endDate
-                          ? ` (${formatDateBr(printingPlan.startDate)} a ${formatDateBr(printingPlan.endDate)})`
-                          : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-right text-[11px] font-extrabold text-slate-700">
-                    <p>Status: {STATUS_META[printingPlan.status].label}</p>
-                    <p>Emitido em {new Date().toLocaleDateString('pt-BR')}</p>
-                  </div>
-                </header>
-
-                {printingPlan.bnccCodes.length > 0 && (
-                  <section className="space-y-2">
-                    <h2 className="font-display text-base font-bold text-slate-900">
-                      Habilidades BNCC (1º Ano — Língua Portuguesa)
-                    </h2>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {printingPlan.bnccCodes.map((code) => {
-                        const skill = skillByCode[code];
-                        return (
-                          <div
-                            key={code}
-                            className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-2.5 text-xs"
-                          >
-                            <span className="font-mono text-[11px] font-black text-indigo-900">
-                              {code}
-                            </span>
-                            {skill && (
-                              <>
-                                <span className="ml-2 font-bold text-slate-800">
-                                  {skill.knowledgeObject}
-                                </span>
-                                <p className="mt-1 text-[11px] text-slate-600">
-                                  {skill.description}
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
-
-                {printingPlan.objectives && (
-                  <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 text-xs">
-                    <h2 className="text-[11px] font-extrabold uppercase tracking-wide text-indigo-800">
-                      Objetivos de Aprendizagem
-                    </h2>
-                    <p className="mt-1.5 whitespace-pre-line font-semibold leading-relaxed text-slate-800">
-                      {printingPlan.objectives}
-                    </p>
-                  </section>
-                )}
-
-                {printingPlan.activities && (
-                  <section className="rounded-2xl border border-slate-200 bg-white p-4 text-xs">
-                    <h2 className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-800">
-                      Conteúdos & Atividades Previstas
-                    </h2>
-                    <p className="mt-1.5 whitespace-pre-line font-semibold leading-relaxed text-slate-800">
-                      {printingPlan.activities}
-                    </p>
-                  </section>
-                )}
-
-                {printingPlan.familyGuidance && printingPlan.scope !== 'anual' && (
-                  <section className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs">
-                    <h2 className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-900">
-                      Orientações para a Família
-                    </h2>
-                    <p className="mt-1.5 whitespace-pre-line font-semibold leading-relaxed text-emerald-950">
-                      {printingPlan.familyGuidance}
-                    </p>
-                  </section>
-                )}
-
-                {(printingPlan.resourcesNotes || printingPlan.notes) && (
-                  <section className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 text-xs">
-                    {printingPlan.resourcesNotes && (
-                      <p className="font-semibold text-slate-700">
-                        <strong className="text-slate-900">Recursos & Materiais:</strong>{' '}
-                        {printingPlan.resourcesNotes}
-                      </p>
-                    )}
-                    {printingPlan.notes && (
-                      <p className="font-semibold text-slate-700">
-                        <strong className="text-slate-900">Observações Pedagógicas:</strong>{' '}
-                        {printingPlan.notes}
-                      </p>
-                    )}
-                  </section>
-                )}
-
-                <footer className="mt-6 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[10px] font-bold text-slate-500">
-                  <div className="flex items-center gap-2">
-                    <img
-                      src="/icon-192.png?v=3"
-                      alt="Logo AlfaMundo — Coruja Lumi"
-                      className="h-6 w-6 rounded-md object-cover"
-                    />
-                    <span>ALFAMUNDO • MASCOTE LUMI • PLANEJAMENTO PEDAGÓGICO 1º ANO BNCC</span>
-                  </div>
-                  <span>alfamundo.cloud.run</span>
-                </footer>
-              </article>
-            </div>
-          </div>,
-          document.body
-        )}
+      {printingPlan && (
+        <PlanPrintModal
+          plan={printingPlan}
+          skillByCode={skillByCode}
+          onClose={() => setPrintingPlan(null)}
+        />
+      )}
     </div>
   );
 }
