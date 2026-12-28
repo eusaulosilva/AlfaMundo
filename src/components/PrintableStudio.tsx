@@ -184,14 +184,14 @@ export function PrintableStudio({
           !isReport && uppercaseSheet ? 'uppercase tracking-wide' : ''
         }`}
       >
-        {/* Official School Header */}
+        {/* Official School Header with AlfaMundo + Lumi Owl Logo */}
         <header className="border-b-2 border-slate-800 pb-4">
           <div className="flex items-start justify-between gap-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3.5">
               <img
-                src="/mascote-lumi.png"
-                alt="Lumi — Mascote AlfaMundo"
-                className="h-14 w-14 shrink-0 object-contain"
+                src="/logo-alfamundo.png?v=3"
+                alt="Logo Oficial AlfaMundo — Coruja Lumi"
+                className="h-20 w-20 shrink-0 rounded-2xl object-cover ring-2 ring-lime-300"
               />
               <div>
                 <p className="text-xs font-extrabold text-slate-600">{schoolName}</p>
@@ -636,8 +636,15 @@ export function PrintableStudio({
           )}
         </div>
 
-        <footer className="mt-8 flex items-center justify-between border-t border-slate-300 pt-3 text-[10px] font-bold text-slate-500">
-          <span>ALFAMUNDO — PROJETO PEDAGÓGICO AUTORAL • 1º ANO EF</span>
+        <footer className="mt-8 flex items-center justify-between gap-3 border-t border-slate-300 pt-3 text-[10px] font-bold text-slate-500">
+          <div className="flex items-center gap-2">
+            <img
+              src="/icon-192.png?v=3"
+              alt="Logo AlfaMundo — Coruja Lumi"
+              className="h-6 w-6 rounded-md object-cover"
+            />
+            <span>ALFAMUNDO • MASCOTE LUMI — PROJETO PEDAGÓGICO AUTORAL • 1º ANO EF</span>
+          </div>
           <span>
             {isReport
               ? 'ALINHADO À BNCC, SAEB E CNCA (MEC)'

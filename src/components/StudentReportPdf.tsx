@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Award, BookOpen, FileText, Printer, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Award, BookOpen, Printer, X } from 'lucide-react';
 import { BNCC_SKILLS_1ANO_SEED } from '../data/bnccCatalog';
 import { PHASE_LABELS } from '../data/curriculum';
 import { DIAGNOSTIC_LEVEL_META } from '../lib/psychogenesisClassifier';
@@ -107,18 +108,22 @@ export function StudentReportPdf({
     year: 'numeric',
   });
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Boletim Pedagógico de ${student.name}`}
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs print:static print:inset-auto print:bg-white print:p-0 sm:p-6"
+      className="print-modal-sheet fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 p-3 backdrop-blur-xs print:static print:inset-auto print:bg-white print:p-0 sm:p-6"
     >
       <div className="mx-auto max-w-4xl rounded-3xl bg-white shadow-2xl print:max-w-none print:rounded-none print:shadow-none">
         {/* Top action bar (hidden when printing) */}
         <div className="no-print sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-indigo-600" />
+            <img
+              src="/icon-192.png?v=3"
+              alt="Logo AlfaMundo Lumi"
+              className="h-7 w-7 rounded-lg object-cover"
+            />
             <span className="text-sm font-extrabold text-slate-900">
               Boletim Pedagógico Individual (PDF / Impressão A4)
             </span>
@@ -145,13 +150,13 @@ export function StudentReportPdf({
 
         {/* Printable Document Body */}
         <article className="space-y-6 p-5 text-slate-900 sm:p-8 print:p-4">
-          {/* Header */}
+          {/* Header with Official AlfaMundo + Lumi Owl Logo */}
           <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-indigo-200 pb-4">
             <div className="flex items-center gap-3.5">
               <img
-                src="/mascote-lumi.png"
-                alt="Lumi — AlfaMundo"
-                className="h-16 w-16 shrink-0 object-contain"
+                src="/logo-alfamundo.png?v=3"
+                alt="Logo Oficial AlfaMundo — Coruja Lumi"
+                className="h-20 w-20 shrink-0 rounded-2xl object-cover shadow-xs ring-2 ring-lime-300"
               />
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
@@ -386,21 +391,35 @@ export function StudentReportPdf({
             )}
           </section>
 
-          {/* Signatures */}
-          <footer className="mt-8 grid grid-cols-2 gap-8 border-t border-slate-200 pt-8 text-center text-xs font-bold text-slate-600">
-            <div>
-              <div className="mx-auto mb-2 w-4/5 border-b border-slate-400" />
-              <p>{teacherName}</p>
-              <p className="text-[10px] font-semibold text-slate-500">Professora Responsável</p>
+          {/* Signatures + Official Lumi Branded Footer */}
+          <footer className="mt-8 space-y-6 border-t border-slate-200 pt-8 text-center text-xs font-bold text-slate-600">
+            <div className="grid grid-cols-2 gap-8">
+              <div>
+                <div className="mx-auto mb-2 w-4/5 border-b border-slate-400" />
+                <p>{teacherName}</p>
+                <p className="text-[10px] font-semibold text-slate-500">Professora Responsável</p>
+              </div>
+              <div>
+                <div className="mx-auto mb-2 w-4/5 border-b border-slate-400" />
+                <p>Assinatura do Responsável</p>
+                <p className="text-[10px] font-semibold text-slate-500">Família de {student.name}</p>
+              </div>
             </div>
-            <div>
-              <div className="mx-auto mb-2 w-4/5 border-b border-slate-400" />
-              <p>Assinatura do Responsável</p>
-              <p className="text-[10px] font-semibold text-slate-500">Família de {student.name}</p>
+            <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-left text-[10px] font-bold text-slate-500">
+              <div className="flex items-center gap-2">
+                <img
+                  src="/icon-192.png?v=3"
+                  alt="Logo AlfaMundo — Coruja Lumi"
+                  className="h-6 w-6 rounded-md object-cover"
+                />
+                <span>ALFAMUNDO • MASCOTE LUMI • ALFABETIZAÇÃO 1º ANO BNCC</span>
+              </div>
+              <span>alfamundo.cloud.run</span>
             </div>
           </footer>
         </article>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

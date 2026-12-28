@@ -185,11 +185,16 @@
   animation: confettiFall 1.8s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
 }
 
-/* Clean A4 printing for Atividades Impressas */
+/* Clean A4 printing for Atividades Impressas, Boletins e Planejamentos (preserving Lumi logo colors) */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 14mm;
+    margin: 12mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   body {
@@ -208,5 +213,19 @@
     padding: 0 !important;
     width: 100% !important;
     max-width: none !important;
+  }
+
+  /* When a portal-mounted printable PDF modal (Boletim / Planejamento) is open, hide #root cleanly */
+  body:has(> .print-modal-sheet) > #root {
+    display: none !important;
+  }
+
+  .print-modal-sheet {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    box-shadow: none !important;
   }
 }
