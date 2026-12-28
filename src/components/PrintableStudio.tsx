@@ -187,14 +187,21 @@ export function PrintableStudio({
         {/* Official School Header */}
         <header className="border-b-2 border-slate-800 pb-4">
           <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-extrabold text-slate-600">{schoolName}</p>
-              <h1 className="font-display text-2xl font-bold text-slate-900">
-                {isReport
-                  ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
-                  : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
-              </h1>
-              <p className="text-xs font-bold text-slate-700">{teacherLabel}</p>
+            <div className="flex items-center gap-3">
+              <img
+                src="/mascote-lumi.png"
+                alt="Lumi — Mascote AlfaMundo"
+                className="h-14 w-14 shrink-0 object-contain"
+              />
+              <div>
+                <p className="text-xs font-extrabold text-slate-600">{schoolName}</p>
+                <h1 className="font-display text-2xl font-bold text-slate-900">
+                  {isReport
+                    ? 'BOLETIM PEDAGÓGICO INDIVIDUAL — ALFAMUNDO (1º ANO)'
+                    : 'ALFAMUNDO — ATIVIDADE COMPLEMENTAR (1º ANO)'}
+                </h1>
+                <p className="text-xs font-bold text-slate-700">{teacherLabel}</p>
+              </div>
             </div>
             <div className="rounded-xl border border-slate-800 px-3 py-1.5 text-right text-[11px] font-extrabold">
               <p>BNCC + SAEB / CNCA</p>

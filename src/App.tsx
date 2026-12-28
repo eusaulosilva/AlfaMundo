@@ -2176,9 +2176,9 @@ export function App() {
               className="flex min-w-0 items-center gap-2 text-left"
             >
               <img
-                src="/icon-192.png"
-                alt="AlfaMundo"
-                className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-amber-300/70"
+                src="/icon-192.png?v=3"
+                alt="AlfaMundo — Mascote Lumi"
+                className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-lime-400/70"
               />
               <div className="min-w-0">
                 <h1 className="truncate font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">

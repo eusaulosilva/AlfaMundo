@@ -192,8 +192,20 @@ export function WorldMap({
           {/* Illustrated Explorer Progress Card */}
           <div className="flex shrink-0 flex-row items-center gap-4 rounded-3xl border-2 border-amber-200 bg-white/95 p-4 shadow-xs md:w-60 md:flex-col md:items-stretch">
             <div className="flex items-center gap-3 md:justify-between">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-orange-100 text-4xl shadow-inner animate-float-slow">
-                {avatar.emoji}
+              <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-lime-50 via-amber-50 to-pink-50 p-1 shadow-inner animate-float-slow">
+                <img
+                  src="/mascote-lumi.png"
+                  alt="Lumi, mascote do AlfaMundo"
+                  className="h-full w-full object-contain drop-shadow-xs"
+                />
+                {avatar.id !== 'avatar_coruja' && (
+                  <span
+                    className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-amber-100 text-base shadow-xs"
+                    title={avatar.name}
+                  >
+                    {avatar.emoji}
+                  </span>
+                )}
               </div>
               <div className="space-y-1 md:text-right">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-950">
