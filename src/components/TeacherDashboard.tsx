@@ -36,6 +36,9 @@ import type { PedagogicalPlanInput } from "../lib/firestoreStore";
 import type { LetterStyle } from "../lib/literacyFormat";
 import type { NeuralTtsStatus } from "../lib/speech";
 import { buildFamilyWhatsAppSummary } from "../lib/whatsappSummary";
+import {
+  ALL_GRADE_YEARS,
+} from "../data/pedagogicalCatalog";
 import type {
   AttemptLog,
   AuthorizedTeacher,
@@ -45,16 +48,23 @@ import type {
   DiagnosticHypothesis,
   DiagnosticSession,
   DiagnosticSurvey,
+  EnrollmentRequest,
   FluencyLevel,
   FluencyRecord,
   FluencyTimedTest,
+  GradeYear,
+  LearningIndicatorId,
   LiteracyPhase,
+  MissionAttemptRecord,
+  MultiYearMission,
+  PedagogicalIntervention,
   PedagogicalPlan,
   PedagogicalPlanAttachment,
   ReadingBank,
   ReadingBankCategory,
   ReadingBankItem,
   ReadingEntry,
+  RecompositionAssignment,
   SchoolShift,
   StudentProfile,
   TerritoryId,
@@ -67,7 +77,10 @@ import { PedagogicalPlanner } from "./PedagogicalPlanner";
 import type { PlanAttachmentUploadPayload } from "./PlanAttachmentsManager";
 import { StudentReportPdf } from "./StudentReportPdf";
 import { WordBankManager } from "./WordBankManager";
+import { TeacherEnrollmentQueue } from "./teacher/TeacherEnrollmentQueue";
 import { TeacherFluencyTab } from "./teacher/TeacherFluencyTab";
+import { TeacherMultiYearOperationsPanel } from "./teacher/TeacherMultiYearOperationsPanel";
+import { TeacherRecompositionPanel } from "./teacher/TeacherRecompositionPanel";
 import { TeacherSaebTab } from "./teacher/TeacherSaebTab";
 import { TeacherSondagemTab } from "./teacher/TeacherSondagemTab";
 import { TeacherVoiceStudioTab } from "./teacher/TeacherVoiceStudioTab";
@@ -100,6 +113,7 @@ interface TeacherDashboardProps {
     name: string;
     turma: string;
     turno: SchoolShift;
+    gradeYear: GradeYear;
     phase: LiteracyPhase;
     familyEmail: string;
   }) => Promise<void>;
@@ -107,10 +121,17 @@ interface TeacherDashboardProps {
     rawNames: string;
     turma: string;
     turno: SchoolShift;
+    gradeYear: GradeYear;
     phase: LiteracyPhase;
   }) => Promise<number>;
   onUpdatePhase: (studentId: string, phase: LiteracyPhase) => Promise<void>;
   onUpdateFamilyEmail: (studentId: string, familyEmail: string) => Promise<void>;
+  onTransferStudentClass?: (
+    studentId: string,
+    input: { turma: string; turno: SchoolShift; gradeYear: GradeYear }
+  ) => Promise<void>;
+  onRemoveStudentEnrollment?: (studentId: string) => Promise<void>;
+  onReactivateStudentEnrollment?: (studentId: string, gradeYear?: GradeYear) => Promise<void>;
   onDeleteStudent: (studentId: string) => Promise<void>;
   onAddAuthorizedTeacher: (input: { email: string; name: string; school: string }) => Promise<void>;
   onRemoveAuthorizedTeacher: (email: string) => Promise<void>;
@@ -218,11 +239,46 @@ interface TeacherDashboardProps {
   onLoadPlanAttachmentChunks: (attachmentId: string, expectedChunks: number) => Promise<string[]>;
   onSaveReleaseDoc: (nextDoc: TeacherReleaseSettingsDoc) => Promise<void>;
   classCodes: ClassCode[];
+  enrollmentRequests?: EnrollmentRequest[];
+  missionAttempts?: MissionAttemptRecord[];
+  recompositionAssignments?: RecompositionAssignment[];
+  pedagogicalInterventions?: PedagogicalIntervention[];
+  onRecordManualPrintAttempt?: (input: {
+    student: StudentProfile;
+    mission: MultiYearMission;
+    indicatorId: LearningIndicatorId;
+    score: number;
+    starsEarned: number;
+    teacherNote: string;
+  }) => Promise<void>;
+  onCreateIntervention?: (input: {
+    scope: 'aluno' | 'turma';
+    studentId?: string;
+    studentName?: string;
+    turma: string;
+    gradeYear: GradeYear;
+    date: string;
+    focusSkill: string;
+    indicatorBefore?: LearningIndicatorId;
+    notes: string;
+  }) => Promise<void>;
+  onDeleteIntervention?: (id: string) => Promise<void>;
+  onAssignRecompositionMission?: (
+    student: StudentProfile,
+    mission: MultiYearMission,
+    options: { reason: string; source: 'diagnostico_validado' | 'recomendacao_docente' }
+  ) => Promise<void>;
+  onRemoveRecompositionAssignment?: (assignmentId: string) => Promise<void>;
+  onApproveEnrollmentRequest?: (request: EnrollmentRequest) => Promise<void>;
+  onRejectEnrollmentRequest?: (requestId: string, note?: string) => Promise<void>;
   onCreateClassCode: (input: {
     teacherName: string;
     turma: string;
     turno: SchoolShift;
+    gradeYear: GradeYear;
+    schoolYear: number;
   }) => Promise<string>;
+  onRegenerateClassCode?: (code: ClassCode) => Promise<string>;
   onUpdateClassCodeTeacherName?: (code: string, teacherName: string) => Promise<void>;
   onToggleClassCodeActive: (code: string, active: boolean) => Promise<void>;
   onDeleteClassCode: (code: string) => Promise<void>;
@@ -282,6 +338,9 @@ export function TeacherDashboard({
   onBatchCreateStudents,
   onUpdatePhase,
   onUpdateFamilyEmail,
+  onTransferStudentClass,
+  onRemoveStudentEnrollment,
+  onReactivateStudentEnrollment,
   onDeleteStudent,
   onAddAuthorizedTeacher,
   onRemoveAuthorizedTeacher,
@@ -307,7 +366,19 @@ export function TeacherDashboard({
   onLoadPlanAttachmentChunks,
   onSaveReleaseDoc,
   classCodes,
+  enrollmentRequests = [],
+  missionAttempts = [],
+  recompositionAssignments = [],
+  pedagogicalInterventions = [],
+  onRecordManualPrintAttempt,
+  onCreateIntervention,
+  onDeleteIntervention,
+  onAssignRecompositionMission,
+  onRemoveRecompositionAssignment,
+  onApproveEnrollmentRequest,
+  onRejectEnrollmentRequest,
   onCreateClassCode,
+  onRegenerateClassCode,
   onUpdateClassCodeTeacherName,
   onToggleClassCodeActive,
   onDeleteClassCode,
@@ -327,11 +398,17 @@ export function TeacherDashboard({
   const [whatsAppCopiedId, setWhatsAppCopiedId] = useState<string | null>(null);
   const [confirmDeleteStudentId, setConfirmDeleteStudentId] = useState<string | null>(null);
   const [deletingStudentId, setDeletingStudentId] = useState<string | null>(null);
+  const [transferStudentId, setTransferStudentId] = useState<string | null>(null);
+  const [transferGradeYear, setTransferGradeYear] = useState<GradeYear>(1);
+  const [transferTurma, setTransferTurma] = useState('1º Ano A');
+  const [transferTurno, setTransferTurno] = useState<SchoolShift>('Manhã');
+  const [transferring, setTransferring] = useState(false);
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
   const [studentAddMode, setStudentAddMode] = useState<'single' | 'batch'>('single');
   const [batchRawNames, setBatchRawNames] = useState('');
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [newGradeYear, setNewGradeYear] = useState<GradeYear>(1);
   const [newTurma, setNewTurma] = useState('1º Ano A');
   const [newTurno, setNewTurno] = useState<SchoolShift>('Manhã');
   const [newPhase, setNewPhase] = useState<LiteracyPhase>('silabico');
@@ -441,8 +518,9 @@ export function TeacherDashboard({
     try {
       await onCreateStudent({
         name: newName.trim(),
-        turma: newTurma.trim(),
+        turma: newTurma.trim() || `${newGradeYear}º Ano A`,
         turno: newTurno,
+        gradeYear: newGradeYear,
         phase: newPhase,
         familyEmail: newFamilyEmail.trim(),
       });
@@ -624,14 +702,15 @@ export function TeacherDashboard({
                     try {
                       const count = await onBatchCreateStudents({
                         rawNames: batchRawNames,
-                        turma: newTurma.trim() || '1º Ano A',
+                        turma: newTurma.trim() || `${newGradeYear}º Ano A`,
                         turno: newTurno,
+                        gradeYear: newGradeYear,
                         phase: newPhase,
                       });
                       setBatchRawNames('');
                       setBatchNotice(
                         count > 0
-                          ? `✅ ${count} estudante(s) cadastrados em ${newTurma || '1º Ano A'}! Envie o Código da Turma no WhatsApp dos pais.`
+                          ? `✅ ${count} estudante(s) cadastrados em ${newTurma || `${newGradeYear}º Ano A`} (${newGradeYear}º ano • matrícula aprovada)!`
                           : 'Nenhum nome válido encontrado (mín. 2 letras por linha).'
                       );
                     } finally {
@@ -648,12 +727,30 @@ export function TeacherDashboard({
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                     required
                   />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={newGradeYear}
+                      onChange={(e) => {
+                        const nextY = Number(e.target.value) as GradeYear;
+                        setNewGradeYear(nextY);
+                        if (/^[1-5]º Ano/i.test(newTurma.trim())) {
+                          setNewTurma(newTurma.trim().replace(/^[1-5]º Ano/i, `${nextY}º Ano`));
+                        }
+                      }}
+                      aria-label="Ano escolar"
+                      className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-extrabold text-indigo-900 focus:border-amber-500 focus:outline-none"
+                    >
+                      {ALL_GRADE_YEARS.map((y) => (
+                        <option key={y} value={y}>
+                          {y}º Ano
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="text"
                       value={newTurma}
                       onChange={(e) => setNewTurma(e.target.value)}
-                      placeholder="Turma (1º Ano A)"
+                      placeholder={`Turma (${newGradeYear}º Ano A)`}
                       maxLength={40}
                       className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                     />
@@ -663,9 +760,9 @@ export function TeacherDashboard({
                       aria-label="Turno escolar"
                       className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                     >
-                      <option value="Manhã">Turno: Manhã</option>
-                      <option value="Tarde">Turno: Tarde</option>
-                      <option value="Integral">Turno: Integral</option>
+                      <option value="Manhã">Manhã</option>
+                      <option value="Tarde">Tarde</option>
+                      <option value="Integral">Integral</option>
                       <option value="">Sem turno</option>
                     </select>
                   </div>
@@ -700,17 +797,35 @@ export function TeacherDashboard({
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Nome completo da criança (ex.: Maria Clara Silva)"
+                    placeholder="Nome completo do estudante (ex.: Maria Clara Silva)"
                     maxLength={60}
                     required
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold focus:border-amber-500 focus:outline-none"
                   />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={newGradeYear}
+                      onChange={(e) => {
+                        const nextY = Number(e.target.value) as GradeYear;
+                        setNewGradeYear(nextY);
+                        if (/^[1-5]º Ano/i.test(newTurma.trim())) {
+                          setNewTurma(newTurma.trim().replace(/^[1-5]º Ano/i, `${nextY}º Ano`));
+                        }
+                      }}
+                      aria-label="Ano escolar"
+                      className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-extrabold text-indigo-900 focus:border-amber-500 focus:outline-none"
+                    >
+                      {ALL_GRADE_YEARS.map((y) => (
+                        <option key={y} value={y}>
+                          {y}º Ano
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="text"
                       value={newTurma}
                       onChange={(e) => setNewTurma(e.target.value)}
-                      placeholder="Turma (1º Ano A)"
+                      placeholder={`Turma (${newGradeYear}º Ano A)`}
                       maxLength={40}
                       className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                     />
@@ -720,9 +835,9 @@ export function TeacherDashboard({
                       aria-label="Turno escolar"
                       className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-amber-500 focus:outline-none"
                     >
-                      <option value="Manhã">Turno: Manhã</option>
-                      <option value="Tarde">Turno: Tarde</option>
-                      <option value="Integral">Turno: Integral</option>
+                      <option value="Manhã">Manhã</option>
+                      <option value="Tarde">Tarde</option>
+                      <option value="Integral">Integral</option>
                       <option value="">Sem turno</option>
                     </select>
                   </div>
@@ -810,7 +925,29 @@ export function TeacherDashboard({
                         onClick={() => onSelectStudent(st.id)}
                         className="min-w-0 w-full text-left"
                       >
-                        <p className="truncate text-sm font-extrabold text-slate-900">{st.name}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-extrabold text-slate-900">{st.name}</p>
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                            {st.gradeYear || 1}º ano
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              st.enrollmentStatus === 'removed' || st.enrollmentStatus === 'rejected'
+                                ? 'bg-rose-100 text-rose-800'
+                                : st.enrollmentStatus === 'pending'
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {st.enrollmentStatus === 'removed'
+                              ? 'Vínculo removido'
+                              : st.enrollmentStatus === 'rejected'
+                                ? 'Recusado'
+                                : st.enrollmentStatus === 'pending'
+                                  ? 'Pendente'
+                                  : 'Aprovado'}
+                          </span>
+                        </div>
                         <p className="text-[11px] font-bold text-slate-500">
                           {st.turma}
                           {st.turno ? ` (${st.turno})` : ''} • {PHASE_LABELS[st.phase]} • ⭐{' '}
@@ -823,6 +960,82 @@ export function TeacherDashboard({
                           </p>
                         )}
                       </button>
+
+                      {transferStudentId === st.id && onTransferStudentClass && (
+                        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 space-y-2">
+                          <p className="text-[11px] font-extrabold text-indigo-900">
+                            Transferir {st.name} para outra turma/ano:
+                          </p>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <select
+                              value={transferGradeYear}
+                              onChange={(e) => {
+                                const ny = Number(e.target.value) as GradeYear;
+                                setTransferGradeYear(ny);
+                                if (/^[1-5]º Ano/i.test(transferTurma.trim())) {
+                                  setTransferTurma(
+                                    transferTurma.trim().replace(/^[1-5]º Ano/i, `${ny}º Ano`)
+                                  );
+                                }
+                              }}
+                              className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[11px] font-extrabold text-indigo-900"
+                            >
+                              {ALL_GRADE_YEARS.map((y) => (
+                                <option key={y} value={y}>
+                                  {y}º Ano
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              value={transferTurma}
+                              onChange={(e) => setTransferTurma(e.target.value)}
+                              maxLength={40}
+                              className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-900"
+                            />
+                            <select
+                              value={transferTurno}
+                              onChange={(e) => setTransferTurno(e.target.value as SchoolShift)}
+                              className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-900"
+                            >
+                              <option value="Manhã">Manhã</option>
+                              <option value="Tarde">Tarde</option>
+                              <option value="Integral">Integral</option>
+                              <option value="">—</option>
+                            </select>
+                          </div>
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={transferring}
+                              onClick={async () => {
+                                setTransferring(true);
+                                try {
+                                  await onTransferStudentClass(st.id, {
+                                    turma: transferTurma.trim() || `${transferGradeYear}º Ano A`,
+                                    turno: transferTurno,
+                                    gradeYear: transferGradeYear,
+                                  });
+                                  setTransferStudentId(null);
+                                } finally {
+                                  setTransferring(false);
+                                }
+                              }}
+                              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              {transferring ? 'Salvando...' : 'Confirmar transferência'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setTransferStudentId(null)}
+                              className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2">
                         <button
                           type="button"
@@ -846,11 +1059,58 @@ export function TeacherDashboard({
                           <FileText className="h-3.5 w-3.5" />
                           PDF
                         </button>
+                        {isSignedIn && students.some((s) => s.id === st.id) && onTransferStudentClass && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTransferStudentId(st.id);
+                              setTransferGradeYear(st.gradeYear || 1);
+                              setTransferTurma(st.turma || `${st.gradeYear || 1}º Ano A`);
+                              setTransferTurno(st.turno || 'Manhã');
+                            }}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[10px] font-extrabold text-sky-800 hover:bg-sky-100"
+                            title={`Transferir ${st.name} para outra turma ou ano escolar`}
+                          >
+                            Transferir
+                          </button>
+                        )}
+                        {isSignedIn &&
+                          students.some((s) => s.id === st.id) &&
+                          (st.enrollmentStatus === 'removed' ? (
+                            onReactivateStudentEnrollment && (
+                              <button
+                                type="button"
+                                onClick={() => void onReactivateStudentEnrollment(st.id, st.gradeYear || 1)}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                Reativar
+                              </button>
+                            )
+                          ) : (
+                            onRemoveStudentEnrollment && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Remover o vínculo escolar de ${st.name}? O acesso do estudante será bloqueado imediatamente até novo vínculo ou reativação.`
+                                    )
+                                  ) {
+                                    void onRemoveStudentEnrollment(st.id);
+                                  }
+                                }}
+                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold text-amber-900 hover:bg-amber-100"
+                                title={`Remover vínculo de turma de ${st.name} (bloqueia acesso sem apagar histórico)`}
+                              >
+                                Desvincular
+                              </button>
+                            )
+                          ))}
                         {isSignedIn && students.some((s) => s.id === st.id) && (
                           confirmDeleteStudentId === st.id ? (
                             <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-0.5">
                               <span className="text-[10px] font-extrabold text-rose-800">
-                                Remover?
+                                Excluir?
                               </span>
                               <button
                                 type="button"
@@ -881,10 +1141,10 @@ export function TeacherDashboard({
                               type="button"
                               onClick={() => setConfirmDeleteStudentId(st.id)}
                               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-100"
-                              title={`Remover ${st.name} da turma`}
+                              title={`Excluir ${st.name} permanentemente`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              Remover
+                              Excluir
                             </button>
                           )
                         )}
@@ -925,16 +1185,51 @@ export function TeacherDashboard({
               />
             )}
 
-            {/* Quick Class Invite Code Manager */}
+            {/* Fila de Solicitações de Matrícula Pendentes (Aprovação Docente Obrigatória) */}
+            {isSignedIn && onApproveEnrollmentRequest && onRejectEnrollmentRequest && (
+              <TeacherEnrollmentQueue
+                requests={enrollmentRequests}
+                onApprove={onApproveEnrollmentRequest}
+                onReject={onRejectEnrollmentRequest}
+              />
+            )}
+
+            {/* Quick Class Invite Code Manager (1º ao 5º ano) */}
             {isSignedIn && (
               <ClassCodeManager
                 classCodes={classCodes}
                 turmaSuggestions={uniqueTurmas}
                 teacherName={teacherName}
                 onCreateCode={onCreateClassCode}
+                onRegenerateCode={onRegenerateClassCode}
                 onUpdateTeacherName={onUpdateClassCodeTeacherName}
                 onToggleActive={onToggleClassCodeActive}
                 onDeleteCode={onDeleteClassCode}
+              />
+            )}
+
+            {/* Portal da Recomposição das Aprendizagens & Recomendações Adaptativas (Etapa 7) */}
+            {isSignedIn && activeStudent && onAssignRecompositionMission && onRemoveRecompositionAssignment && (
+              <TeacherRecompositionPanel
+                student={activeStudent}
+                missionAttempts={missionAttempts}
+                recompositionAssignments={recompositionAssignments}
+                onAssignMission={onAssignRecompositionMission}
+                onRemoveAssignment={onRemoveRecompositionAssignment}
+              />
+            )}
+
+            {/* Painel Multi-Ano (3 indicadores, CSV/PDF, Folha A4 AM-..., Registro Impresso e Intervenções — Etapa 8) */}
+            {isSignedIn && activeStudent && onRecordManualPrintAttempt && onCreateIntervention && onDeleteIntervention && (
+              <TeacherMultiYearOperationsPanel
+                teacherName={teacherName}
+                students={students}
+                activeStudent={activeStudent}
+                missionAttempts={missionAttempts}
+                interventions={pedagogicalInterventions}
+                onRecordManualPrintAttempt={onRecordManualPrintAttempt}
+                onCreateIntervention={onCreateIntervention}
+                onDeleteIntervention={onDeleteIntervention}
               />
             )}
 

@@ -7,3 +7,6 @@ export * from "./firestore/studentService";
 export * from "./firestore/diagnosticService";
 export * from "./firestore/planningService";
 export * from "./firestore/classroomService";
+export * from "./firestore/missionAttemptService";
+export * from "./firestore/recompositionService";
+export * from "./firestore/interventionService";

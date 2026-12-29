@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   setDoc,
@@ -14,10 +15,13 @@ import {
   buildDefaultReleasedMap,
   type TeacherReleaseSettingsDoc,
 } from "../../data/activityCatalog";
+import { isValidGradeYear } from "../../data/pedagogicalCatalog";
 import { db, handleFirestoreError, OperationType } from "../firebase";
 import { findMatchingClassroomStudent } from "../studentDedupe";
 import type {
   ClassCode,
+  EnrollmentRequest,
+  GradeYear,
   LiteracyPhase,
   SchoolShift,
   StudentCreatorRole,
@@ -25,7 +29,7 @@ import type {
   VoiceClip,
 } from "../../types/alfamundo";
 import { linkStudentAccountToTeacher } from "./accountService";
-import { normalizeEmail } from "./shared";
+import { inferGradeYearFromTurma, normalizeEmail } from "./shared";
 import { findExistingFamilyStudentsByEmail } from "./studentService";
 
 export function subscribeVoiceClips(
@@ -191,7 +195,7 @@ export async function saveTeacherReleaseSettingsInCloud(
 }
 
 // =========================================================================
-// Vínculo Rápido por Código da Turma (/classCodes/{code})
+// Códigos de Turma Multi-Ano (/classCodes/{code}) e Solicitações de Matrícula (/enrollmentRequests/{id})
 // =========================================================================
 
 const CLASS_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -204,27 +208,27 @@ export function normalizeClassCode(raw: string): string {
     .slice(0, 16);
 }
 
-export function generateClassCodeString(turma: string): string {
-  const prefixRaw = turma
+export function generateClassCodeString(turma: string, gradeYear?: GradeYear): string {
+  const resolvedYear: GradeYear = gradeYear || inferGradeYearFromTurma(turma);
+  const letterMatch = turma
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 5);
-  const prefix = prefixRaw.length >= 2 ? prefixRaw : 'TURMA';
+    .match(/\b([A-Z])\b$/);
+  const sectionLetter = letterMatch ? letterMatch[1] : 'A';
   let suffix = '';
-  const randomBytes = new Uint8Array(6);
+  const randomBytes = new Uint8Array(4);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     crypto.getRandomValues(randomBytes);
   } else {
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       randomBytes[i] = Math.floor(Math.random() * 256);
     }
   }
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     suffix += CLASS_CODE_ALPHABET[randomBytes[i] % CLASS_CODE_ALPHABET.length];
   }
-  return `${prefix}-${suffix}`;
+  return `AM-${resolvedYear}${sectionLetter}-${suffix}`;
 }
 
 export function subscribeTeacherClassCodes(
@@ -235,10 +239,18 @@ export function subscribeTeacherClassCodes(
   return onSnapshot(
     q,
     (snap) => {
-      const items: ClassCode[] = snap.docs.map((d) => ({
-        ...(d.data() as Omit<ClassCode, 'code'>),
-        code: d.id,
-      }));
+      const items: ClassCode[] = snap.docs.map((d) => {
+        const raw = d.data() as Omit<ClassCode, 'code'>;
+        const gradeYear: GradeYear = isValidGradeYear(raw.gradeYear)
+          ? raw.gradeYear
+          : inferGradeYearFromTurma(raw.turma);
+        return {
+          ...raw,
+          code: d.id,
+          gradeYear,
+          schoolYear: typeof raw.schoolYear === 'number' ? raw.schoolYear : new Date().getFullYear(),
+        };
+      });
       items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       onData(items);
     },
@@ -248,16 +260,30 @@ export function subscribeTeacherClassCodes(
 
 export async function createClassCodeInCloud(
   ownerId: string,
-  input: { teacherName: string; turma: string; turno: SchoolShift }
+  input: {
+    teacherName: string;
+    turma: string;
+    turno: SchoolShift;
+    gradeYear?: GradeYear;
+    schoolYear?: number;
+  }
 ): Promise<string> {
   const now = new Date().toISOString();
-  const code = generateClassCodeString(input.turma);
+  const cleanTurma = input.turma.trim().slice(0, 40) || '1º Ano A';
+  const gradeYear: GradeYear = input.gradeYear || inferGradeYearFromTurma(cleanTurma);
+  const schoolYear =
+    typeof input.schoolYear === 'number' && input.schoolYear >= 2024 && input.schoolYear <= 2035
+      ? Math.floor(input.schoolYear)
+      : new Date().getFullYear();
+  const code = generateClassCodeString(cleanTurma, gradeYear);
   const payload: ClassCode = {
     code,
     ownerId,
-    teacherName: input.teacherName.trim().slice(0, 80) || 'Professora',
-    turma: input.turma.trim().slice(0, 40) || '1º Ano A',
+    teacherName: input.teacherName.trim().slice(0, 80) || 'Professora Kátia Valeria Rocha',
+    turma: cleanTurma,
     turno: input.turno || '',
+    gradeYear,
+    schoolYear,
     active: true,
     createdAt: now,
     updatedAt: now,
@@ -268,6 +294,23 @@ export async function createClassCodeInCloud(
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `classCodes/${code}`);
   }
+}
+
+export async function regenerateClassCodeInCloud(
+  ownerId: string,
+  previousCode: ClassCode
+): Promise<string> {
+  const nextCode = await createClassCodeInCloud(ownerId, {
+    teacherName: previousCode.teacherName,
+    turma: previousCode.turma,
+    turno: previousCode.turno,
+    gradeYear: previousCode.gradeYear || inferGradeYearFromTurma(previousCode.turma),
+    schoolYear: previousCode.schoolYear || new Date().getFullYear(),
+  });
+  if (previousCode.active) {
+    await toggleClassCodeActiveInCloud(previousCode.code, false);
+  }
+  return nextCode;
 }
 
 export async function toggleClassCodeActiveInCloud(code: string, active: boolean): Promise<void> {
@@ -307,25 +350,83 @@ export async function deleteClassCodeInCloud(code: string): Promise<void> {
   }
 }
 
-export async function joinClassByCodeInCloud(input: {
+export function subscribeTeacherEnrollmentRequests(
+  teacherOwnerId: string,
+  onData: (requests: EnrollmentRequest[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'enrollmentRequests'),
+    where('teacherOwnerId', '==', teacherOwnerId)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: EnrollmentRequest[] = snap.docs.map((d) => ({
+        ...(d.data() as Omit<EnrollmentRequest, 'id'>),
+        id: d.id,
+      }));
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'enrollmentRequests')
+  );
+}
+
+export function subscribeParentEnrollmentRequests(
+  parentUid: string,
+  onData: (requests: EnrollmentRequest[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'enrollmentRequests'), where('parentUid', '==', parentUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: EnrollmentRequest[] = snap.docs.map((d) => ({
+        ...(d.data() as Omit<EnrollmentRequest, 'id'>),
+        id: d.id,
+      }));
+      items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, 'enrollmentRequests')
+  );
+}
+
+export interface RequestClassEnrollmentResult {
+  status: 'pending' | 'approved';
+  requestId?: string;
+  studentId?: string;
+  teacherName: string;
+  turma: string;
+  gradeYear: GradeYear;
+  teacherOwnerId: string;
+}
+
+/**
+ * Solicita entrada do estudante em uma turma via Código de Turma.
+ * Regra estrita: toda nova solicitação nasce como 'pending' e mantém o conteúdo BLOQUEADO
+ * até aprovação explícita da professora no Painel Docente.
+ * (Se a professora já pré-cadastrou este aluno com o mesmo e-mail verificado e status 'approved', vincula imediatamente.)
+ */
+export async function requestClassEnrollmentByCodeInCloud(input: {
   parentUid: string;
+  parentName: string;
   parentEmail: string;
   emailVerified: boolean;
   childName: string;
   rawCode: string;
-}): Promise<{ studentId: string; teacherName: string; turma: string; teacherOwnerId: string }> {
+}): Promise<RequestClassEnrollmentResult> {
   if (!input.emailVerified || !normalizeEmail(input.parentEmail)) {
     throw new Error(
-      'Verifique seu e-mail antes de entrar em uma turma escolar (contas Google já entram verificadas).'
+      'Verifique seu e-mail antes de solicitar entrada em uma turma escolar (contas Google já entram verificadas).'
     );
   }
   const code = normalizeClassCode(input.rawCode);
   if (code.length < 6) {
-    throw new Error('Digite o código completo informado pela professora (ex.: 1ANOA-7X9K2M).');
+    throw new Error('Digite o código completo informado pela professora (ex.: AM-1A-7X4K).');
   }
   const cleanChildName = input.childName.trim().slice(0, 60);
   if (cleanChildName.length < 2) {
-    throw new Error('Informe o nome completo da criança para vincular à turma.');
+    throw new Error('Informe o nome completo do estudante para solicitar a matrícula.');
   }
 
   let codeSnap;
@@ -346,6 +447,10 @@ export async function joinClassByCodeInCloud(input: {
     throw new Error('Você é a professora responsável por este código.');
   }
 
+  const gradeYear: GradeYear = isValidGradeYear(classData.gradeYear) ? classData.gradeYear : 1;
+  const schoolYear =
+    typeof classData.schoolYear === 'number' ? classData.schoolYear : new Date().getFullYear();
+
   const normalizedEmail = normalizeEmail(input.parentEmail);
   const existingForEmail = await findExistingFamilyStudentsByEmail(
     normalizedEmail,
@@ -357,42 +462,127 @@ export async function joinClassByCodeInCloud(input: {
     classData.ownerId
   );
 
-  if (existingTeacherMatch) {
+  // Se o professor já fez o vínculo direto (status approved), apenas conectamos a conta do responsável
+  if (existingTeacherMatch && existingTeacherMatch.enrollmentStatus === 'approved') {
     await linkStudentAccountToTeacher(
       input.parentUid,
       existingTeacherMatch.id,
       classData.ownerId
     );
     return {
+      status: 'approved',
       studentId: existingTeacherMatch.id,
       teacherName: classData.teacherName,
       turma: existingTeacherMatch.turma || classData.turma,
+      gradeYear: existingTeacherMatch.gradeYear || gradeYear,
       teacherOwnerId: classData.ownerId,
     };
   }
 
-  const studentId = `join_${code}_${input.parentUid}`.slice(0, 80);
-  const studentRef = doc(db, 'students', studentId);
+  const requestId = `req_${code}_${input.parentUid}`.slice(0, 80);
   const now = new Date().toISOString();
+  const payload: Omit<EnrollmentRequest, 'id'> = {
+    classCode: code,
+    teacherOwnerId: classData.ownerId,
+    teacherName: classData.teacherName,
+    turma: classData.turma,
+    turno: (classData.turno || '') as SchoolShift,
+    gradeYear,
+    schoolYear,
+    parentUid: input.parentUid,
+    parentName: input.parentName.trim().slice(0, 80) || 'Responsável',
+    parentEmail: normalizedEmail,
+    studentName: cleanChildName,
+    status: 'pending',
+    approvedStudentId: '',
+    teacherNote: '',
+    createdAt: now,
+    updatedAt: now,
+  };
 
-  let alreadyExists = false;
   try {
-    const existingSnap = await getDoc(studentRef);
-    alreadyExists = existingSnap.exists();
-  } catch {
-    alreadyExists = false;
+    await setDoc(doc(db, 'enrollmentRequests', requestId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `enrollmentRequests/${requestId}`);
   }
 
-  if (!alreadyExists) {
+  return {
+    status: 'pending',
+    requestId,
+    teacherName: classData.teacherName,
+    turma: classData.turma,
+    gradeYear,
+    teacherOwnerId: classData.ownerId,
+  };
+}
+
+/**
+ * Aprova uma solicitação pendente no Painel da Professora:
+ * cria ou reativa o registro do estudante na turma com enrollmentStatus = 'approved'
+ * e libera acesso exclusivo ao ano escolar da turma.
+ */
+export async function approveEnrollmentRequestInCloud(
+  request: EnrollmentRequest,
+  teacherUid: string
+): Promise<string> {
+  const now = new Date().toISOString();
+  const normalizedEmail = normalizeEmail(request.parentEmail);
+
+  // Verifica se a professora já tem um aluno com o mesmo nome/email nesta conta
+  let existingStudentId: string | null = null;
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'students'), where('ownerId', '==', teacherUid))
+    );
+    const match = snap.docs.find((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const sameEmail = normalizeEmail(String(data.familyEmail || '')) === normalizedEmail;
+      const sameName =
+        String(data.name || '')
+          .trim()
+          .toLowerCase() === request.studentName.trim().toLowerCase();
+      return sameEmail && sameName;
+    });
+    if (match) {
+      existingStudentId = match.id;
+    }
+  } catch {
+    // Segue para criação determinística
+  }
+
+  const studentId =
+    existingStudentId || `join_${request.classCode}_${request.parentUid}`.slice(0, 80);
+  const studentRef = doc(db, 'students', studentId);
+
+  if (existingStudentId) {
+    try {
+      await updateDoc(studentRef, {
+        familyEmail: normalizedEmail,
+        turma: request.turma,
+        turno: request.turno || '',
+        gradeYear: request.gradeYear,
+        enrollmentStatus: 'approved',
+        classCodeUsed: request.classCode,
+        enrollmentReviewedAt: now,
+        updatedAt: now,
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `students/${studentId}`);
+    }
+  } else {
     const studentPayload = {
-      ownerId: classData.ownerId,
+      ownerId: teacherUid,
       parentUid: '',
       createdByRole: 'teacher' as StudentCreatorRole,
       familyEmail: normalizedEmail,
-      name: cleanChildName,
-      turma: classData.turma,
-      turno: (classData.turno || '') as SchoolShift,
-      phase: 'silabico' as LiteracyPhase,
+      name: request.studentName.trim().slice(0, 60),
+      turma: request.turma,
+      turno: (request.turno || '') as SchoolShift,
+      gradeYear: request.gradeYear,
+      enrollmentStatus: 'approved' as const,
+      classCodeUsed: request.classCode,
+      enrollmentReviewedAt: now,
+      phase: (request.gradeYear === 1 ? 'silabico' : 'alfabetico') as LiteracyPhase,
       stars: 5,
       totalStarsEarned: 5,
       avatarId: 'avatar_coruja',
@@ -424,12 +614,59 @@ export async function joinClassByCodeInCloud(input: {
     }
   }
 
-  await linkStudentAccountToTeacher(input.parentUid, studentId, classData.ownerId);
+  try {
+    await updateDoc(doc(db, 'enrollmentRequests', request.id), {
+      status: 'approved',
+      approvedStudentId: studentId,
+      updatedAt: now,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `enrollmentRequests/${request.id}`);
+  }
 
-  return {
-    studentId,
-    teacherName: classData.teacherName,
-    turma: classData.turma,
-    teacherOwnerId: classData.ownerId,
-  };
+  return studentId;
+}
+
+export async function rejectEnrollmentRequestInCloud(
+  requestId: string,
+  teacherNote = ''
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'enrollmentRequests', requestId), {
+      status: 'rejected',
+      teacherNote: teacherNote.trim().slice(0, 200),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `enrollmentRequests/${requestId}`);
+  }
+}
+
+export async function cancelEnrollmentRequestInCloud(requestId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'enrollmentRequests', requestId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `enrollmentRequests/${requestId}`);
+  }
+}
+
+/**
+ * Compatibilidade retroativa: redireciona chamadas antigas para o novo fluxo com aprovação docente.
+ */
+export async function joinClassByCodeInCloud(input: {
+  parentUid: string;
+  parentName?: string;
+  parentEmail: string;
+  emailVerified: boolean;
+  childName: string;
+  rawCode: string;
+}): Promise<RequestClassEnrollmentResult> {
+  return requestClassEnrollmentByCodeInCloud({
+    parentUid: input.parentUid,
+    parentName: input.parentName || 'Responsável',
+    parentEmail: input.parentEmail,
+    emailVerified: input.emailVerified,
+    childName: input.childName,
+    rawCode: input.rawCode,
+  });
 }

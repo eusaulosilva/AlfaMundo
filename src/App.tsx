@@ -1,5 +1,7 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import './data/trails';
+import { AccessibilityBar } from './components/AccessibilityBar';
 import { ChildOnboardingModal } from './components/ChildOnboardingModal';
 import {
   DailyChallengeModal,
@@ -12,6 +14,10 @@ import {
 } from './components/LoginPortal';
 import { MobileMoreDrawer } from './components/MobileMoreDrawer';
 import {
+  MultiYearMissionPlayer,
+  type MultiYearMissionCompletionPayload,
+} from './components/MultiYearMissionPlayer';
+import {
   buildParentNotifications,
   countUnreadParentNotifications,
 } from './components/ParentNotificationsPanel';
@@ -20,7 +26,13 @@ import { PaywallScreen } from './components/PaywallScreen';
 import type { PlanAttachmentUploadPayload } from './components/PlanAttachmentsManager';
 import type { PrintableBatchScope, SheetKind } from './components/PrintableStudio';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { RecompositionPortalModal } from './components/RecompositionPortalModal';
+import { StudentPassportModal } from './components/StudentPassportModal';
+import { canStudentAccessMission } from './lib/recompositionEngine';
 import type { TeacherTabId } from './components/TeacherDashboard';
+import { EnrollmentGateScreen } from './components/EnrollmentGateScreen';
+import { GradeTrailOverview } from './components/GradeTrailOverview';
+import { GradeYearSelector } from './components/GradeYearSelector';
 import { WorldMap } from './components/WorldMap';
 import { AppHeader } from "./components/layout/AppHeader";
 import { AppStatusBanners } from "./components/layout/AppStatusBanners";
@@ -38,6 +50,11 @@ import {
 } from './data/activityCatalog';
 import { createDemoStudent, MARKET_ITEMS } from './data/curriculum';
 import {
+  ALFAMUNDO_INSTITUTIONAL_TITLE,
+  ALFAMUNDO_PEDAGOGICAL_AUTHOR,
+  ALFAMUNDO_STAGE_LABEL,
+} from './data/pedagogicalCatalog';
+import {
   auth,
   resendVerificationEmail,
   sendPasswordReset,
@@ -48,8 +65,10 @@ import {
 } from './lib/firebase';
 import {
   addAuthorizedTeacherInCloud,
+  approveEnrollmentRequestInCloud,
   batchCreateStudentsInCloud,
   BOOTSTRAPPED_ADMIN_EMAIL,
+  cancelEnrollmentRequestInCloud,
   completeChildOnboardingInCloud,
   createClassCodeInCloud,
   createDiagnosticSessionInCloud,
@@ -69,12 +88,22 @@ import {
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
   findExistingFamilyStudentsByEmail,
-  joinClassByCodeInCloud,
   loadPlanAttachmentChunksFromCloud,
   normalizeEmail,
+  reactivateStudentEnrollmentInCloud,
+  assignRecompositionMissionInCloud,
+  completeRecompositionAssignmentInCloud,
+  createPedagogicalInterventionInCloud,
+  deletePedagogicalInterventionInCloud,
   recordAttemptLogInCloud,
+  recordMissionAttemptInCloud,
+  regenerateClassCodeInCloud,
+  rejectEnrollmentRequestInCloud,
   removeAuthorizedTeacherInCloud,
+  removeRecompositionAssignmentInCloud,
+  removeStudentEnrollmentInCloud,
   replacePlanAttachmentFileInCloud,
+  requestClassEnrollmentByCodeInCloud,
   reviewFluencyRecordInCloud,
   saveDiagnosticSurveyInCloud,
   saveReadingEntryInCloud,
@@ -82,6 +111,7 @@ import {
   saveVoiceClipInCloud,
   toggleClassCodeActiveInCloud,
   toggleReadingBankActiveInCloud,
+  transferStudentClassInCloud,
   updateClassCodeTeacherNameInCloud,
   updatePedagogicalPlanInCloud,
   updatePlanAttachmentSharingInCloud,
@@ -117,15 +147,21 @@ import type {
   AppView,
   AttemptLog,
   BimesterNumber,
+  ClassCode,
   DiagnosticHypothesis,
   DiagnosticSession,
   DiagnosticSurvey,
+  EnrollmentRequest,
   FluencyLevel,
   FluencyRecord,
   FluencyTimedTest,
+  GradeYear,
   InclusiveSettings,
+  LearningIndicatorId,
   LiteracyPhase,
   MarketItem,
+  MissionAttemptRecord,
+  MultiYearMission,
   PedagogicalPlanAttachment,
   ReadingBankCategory,
   ReadingBankItem,
@@ -199,6 +235,10 @@ export function App() {
   const [demoDiagnosticSessions, setDemoDiagnosticSessions] = useState<DiagnosticSession[]>([]);
   const [demoFluency] = useState<FluencyRecord[]>([]);
   const [demoTimedTests, setDemoTimedTests] = useState<FluencyTimedTest[]>([]);
+  const [demoMissionAttempts, setDemoMissionAttempts] = useState<MissionAttemptRecord[]>([]);
+  const [activeMultiYearMission, setActiveMultiYearMission] = useState<MultiYearMission | null>(null);
+  const [showPassportModal, setShowPassportModal] = useState(false);
+  const [showRecompositionModal, setShowRecompositionModal] = useState(false);
 
   const [areaMode, setAreaMode] = useState<UserAreaMode>("estudante");
   const [view, setView] = useState<AppView>("mapa");
@@ -213,6 +253,7 @@ export function App() {
   const [printScope, setPrintScope] = useState<PrintableBatchScope>("single");
   const [activeTerritory, setActiveTerritory] = useState<TerritoryId>("ilha");
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber | null>(null);
+  const [teacherSelectedGradeYear, setTeacherSelectedGradeYear] = useState<GradeYear>(1);
   const [showInclusiveBar, setShowInclusiveBar] = useState(false);
   const [showDailyChallenge, setShowDailyChallenge] = useState(false);
   const [dailyChallengeVersion, setDailyChallengeVersion] = useState(0);
@@ -245,6 +286,10 @@ export function App() {
     fluencyTimedTests,
     voiceClips,
     classCodes,
+    enrollmentRequests,
+    missionAttempts,
+    recompositionAssignments,
+    pedagogicalInterventions,
     authorizedTeachers,
     bnccSkills,
     readingBanks,
@@ -294,9 +339,239 @@ export function App() {
     return demoStudent;
   }, [user, cloudStudents, selectedStudentId, demoStudent]);
 
+  // Sincroniza tamanho de fonte e modo de redução de estímulos no <html> para todas as telas
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const scale = activeStudent.inclusiveSettings?.fontScale || 'normal';
+    const reduced = Boolean(
+      activeStudent.inclusiveSettings?.reducedMotion ||
+        activeStudent.inclusiveSettings?.highContrast
+    );
+    document.documentElement.dataset.fontScale = scale;
+    document.documentElement.dataset.reducedMotion = reduced ? 'true' : 'false';
+  }, [
+    activeStudent.inclusiveSettings?.fontScale,
+    activeStudent.inclusiveSettings?.reducedMotion,
+    activeStudent.inclusiveSettings?.highContrast,
+  ]);
+
+  const effectiveMissionAttempts = user ? missionAttempts : demoMissionAttempts;
+
+  const handleCompleteMultiYearMission = async (
+    payload: MultiYearMissionCompletionPayload
+  ) => {
+    const now = new Date().toISOString();
+    if (!auth.currentUser) {
+      setDemoMissionAttempts((prev) => [
+        {
+          id: `demo_${Date.now()}`,
+          ownerId: 'demo',
+          parentUid: '',
+          familyEmail: '',
+          studentId: activeStudent.id,
+          studentName: activeStudent.name,
+          missionCode: payload.mission.missionCode,
+          gradeYear: payload.mission.gradeYear,
+          phaseNumber: payload.mission.phaseNumber,
+          bimester: payload.mission.bimester,
+          activityType: payload.mission.activityType,
+          bnccCodes: payload.mission.bnccCodes,
+          saebCodes: payload.mission.saebCodes,
+          score: payload.score,
+          totalQuestions: payload.totalQuestions,
+          starsEarned: payload.starsEarned,
+          indicatorId: payload.indicatorId,
+          fluencyMetrics: payload.fluencyMetrics,
+          writtenResponse: payload.writtenResponse,
+          adaptedModeUsed: payload.adaptedModeUsed,
+          source: 'digital',
+          createdAt: now,
+        },
+        ...prev,
+      ]);
+      setDemoStudent((prev) => ({
+        ...prev,
+        stars: prev.stars + payload.starsEarned,
+        totalStarsEarned: prev.totalStarsEarned + payload.starsEarned,
+        updatedAt: now,
+      }));
+      return;
+    }
+
+    try {
+      const targetStudent = approvedStudentForFamily || activeStudent;
+      await recordMissionAttemptInCloud(targetStudent.ownerId, {
+        parentUid: '',
+        familyEmail: targetStudent.familyEmail || user?.email || '',
+        studentId: targetStudent.id,
+        studentName: targetStudent.name,
+        missionCode: payload.mission.missionCode,
+        gradeYear: payload.mission.gradeYear,
+        phaseNumber: payload.mission.phaseNumber,
+        bimester: payload.mission.bimester,
+        activityType: payload.mission.activityType,
+        bnccCodes: payload.mission.bnccCodes,
+        saebCodes: payload.mission.saebCodes,
+        score: payload.score,
+        totalQuestions: payload.totalQuestions,
+        starsEarned: payload.starsEarned,
+        indicatorId: payload.indicatorId,
+        fluencyMetrics: payload.fluencyMetrics,
+        writtenResponse: payload.writtenResponse,
+        adaptedModeUsed: payload.adaptedModeUsed,
+        source: 'digital',
+      });
+      await updateStudentInCloud(targetStudent.id, {
+        stars: targetStudent.stars + payload.starsEarned,
+        totalStarsEarned: targetStudent.totalStarsEarned + payload.starsEarned,
+      });
+      // Se esta missão estava atribuída no Portal da Recomposição, marca como concluída
+      // (nunca altera gradeYear nem retira estrelas/medalhas).
+      const matchingAssignment = recompositionAssignments.find(
+        (a) =>
+          a.studentId === targetStudent.id &&
+          a.missionCode === payload.mission.missionCode &&
+          a.status === 'ativa'
+      );
+      if (matchingAssignment) {
+        await completeRecompositionAssignmentInCloud(
+          targetStudent.id,
+          payload.mission.missionCode
+        );
+      }
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : 'Não foi possível salvar o progresso da missão.'
+      );
+    }
+  };
+
+  const handleStartMultiYearMission = (mission: MultiYearMission) => {
+    const targetStudent = approvedStudentForFamily || activeStudent;
+    if (
+      !canStudentAccessMission(
+        targetStudent,
+        mission,
+        recompositionAssignments,
+        isTeacherAccount
+      )
+    ) {
+      setErrorBanner(
+        'Esta atividade pertence a outro ano escolar e só pode ser acessada quando liberada pela professora no Portal da Recomposição.'
+      );
+      return;
+    }
+    setActiveMultiYearMission(mission);
+  };
+
+  const handleAssignRecompositionMission = async (
+    student: StudentProfile,
+    mission: MultiYearMission,
+    options: { reason: string; source: 'diagnostico_validado' | 'recomendacao_docente' }
+  ) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    await assignRecompositionMissionInCloud(auth.currentUser.uid, student, mission, options);
+  };
+
+  const handleRemoveRecompositionAssignment = async (assignmentId: string) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    await removeRecompositionAssignmentInCloud(assignmentId);
+  };
+
+  const handleRecordManualPrintAttempt = async (input: {
+    student: StudentProfile;
+    mission: MultiYearMission;
+    indicatorId: LearningIndicatorId;
+    score: number;
+    starsEarned: number;
+    teacherNote: string;
+  }) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    await recordMissionAttemptInCloud(auth.currentUser.uid, {
+      parentUid: '',
+      familyEmail: input.student.familyEmail || '',
+      studentId: input.student.id,
+      studentName: input.student.name,
+      missionCode: input.mission.missionCode,
+      gradeYear: input.mission.gradeYear,
+      phaseNumber: input.mission.phaseNumber,
+      bimester: input.mission.bimester,
+      activityType: input.mission.activityType,
+      bnccCodes: input.mission.bnccCodes,
+      saebCodes: input.mission.saebCodes,
+      score: input.score,
+      totalQuestions: input.mission.questions.length,
+      starsEarned: input.starsEarned,
+      indicatorId: input.indicatorId,
+      adaptedModeUsed: false,
+      source: 'impresso',
+      teacherNote: input.teacherNote,
+    });
+    await updateStudentInCloud(input.student.id, {
+      stars: input.student.stars + input.starsEarned,
+      totalStarsEarned: input.student.totalStarsEarned + input.starsEarned,
+    });
+  };
+
+  const handleCreateIntervention = async (input: {
+    scope: 'aluno' | 'turma';
+    studentId?: string;
+    studentName?: string;
+    turma: string;
+    gradeYear: GradeYear;
+    date: string;
+    focusSkill: string;
+    indicatorBefore?: LearningIndicatorId;
+    notes: string;
+  }) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    await createPedagogicalInterventionInCloud(auth.currentUser.uid, input);
+  };
+
+  const handleDeleteIntervention = async (id: string) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    await deletePedagogicalInterventionInCloud(id);
+  };
+
+  // Regra estrita de bloqueio por matrícula aprovada:
+  // Contas autenticadas de Estudante/Pais só acessam trilhas quando há matrícula aprovada em uma turma docente.
+  const approvedStudentForFamily = useMemo(() => {
+    if (!user || isTeacherAccount) return null;
+    if (
+      activeStudent.ownerId !== user.uid &&
+      activeStudent.enrollmentStatus === 'approved'
+    ) {
+      return activeStudent;
+    }
+    return (
+      cloudStudents.find(
+        (s) => s.ownerId !== user.uid && s.enrollmentStatus === 'approved'
+      ) || null
+    );
+  }, [user, isTeacherAccount, activeStudent, cloudStudents]);
+
+  const isEnrollmentBlocked = Boolean(
+    user && !isTeacherAccount && studentsLoaded && !approvedStudentForFamily
+  );
+
+  const enrolledGradeYear: GradeYear | null = isTeacherAccount
+    ? null
+    : approvedStudentForFamily?.gradeYear || (user ? null : 1);
+
+  // Alunos/Pais ficam estritamente travados no ano escolar da sua matrícula aprovada.
+  const effectiveGradeYear: GradeYear = isTeacherAccount
+    ? teacherSelectedGradeYear
+    : enrolledGradeYear || 1;
+
+  const handleSelectGradeYear = (year: GradeYear) => {
+    if (!isTeacherAccount) return;
+    setTeacherSelectedGradeYear(year);
+  };
+
   const isClassroomLinkedStudent = Boolean(
     user &&
       !isTeacherAccount &&
+      approvedStudentForFamily &&
       accountProfile?.linkedTeacherId &&
       activeStudent.ownerId !== user.uid
   );
@@ -935,11 +1210,20 @@ export function App() {
     teacherName: string;
     turma: string;
     turno: SchoolShift;
+    gradeYear: GradeYear;
+    schoolYear: number;
   }): Promise<string> => {
     if (!user || !isTeacherAccount) {
       throw new Error('Apenas contas docentes autorizadas podem gerar códigos de turma.');
     }
     return createClassCodeInCloud(user.uid, input);
+  };
+
+  const handleRegenerateClassCode = async (previousCode: ClassCode): Promise<string> => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem regenerar códigos de turma.');
+    }
+    return regenerateClassCodeInCloud(user.uid, previousCode);
   };
 
   const handleToggleClassCodeActive = async (code: string, active: boolean) => {
@@ -969,27 +1253,56 @@ export function App() {
   ): Promise<{ teacherName: string; turma: string }> => {
     if (!user) {
       setShowLoginPortal(true);
-      throw new Error('Entre com sua conta de responsável antes de vincular a criança à turma.');
+      throw new Error('Entre com sua conta de responsável antes de solicitar matrícula na turma.');
     }
-    const result = await joinClassByCodeInCloud({
+    const result = await requestClassEnrollmentByCodeInCloud({
       parentUid: user.uid,
+      parentName: accountProfile?.displayName || user.displayName || 'Responsável',
       parentEmail: user.email || '',
       emailVerified: Boolean(user.emailVerified),
       childName,
       rawCode,
     });
-    setSelectedStudentId(result.studentId);
-    setAccountProfile((prev) =>
-      prev
-        ? {
-            ...prev,
-            linkedStudentId: result.studentId,
-            linkedTeacherId: result.teacherOwnerId,
-            childOnboardingDone: true,
-          }
-        : prev
-    );
-    return { teacherName: result.teacherName, turma: result.turma };
+    if (result.status === 'approved' && result.studentId) {
+      setSelectedStudentId(result.studentId);
+      setAccountProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              linkedStudentId: result.studentId || prev.linkedStudentId,
+              linkedTeacherId: result.teacherOwnerId,
+              childOnboardingDone: true,
+            }
+          : prev
+      );
+    }
+    return {
+      teacherName: result.teacherName,
+      turma:
+        result.status === 'pending'
+          ? `${result.turma} (${result.gradeYear}º ano — aguardando aprovação da professora)`
+          : result.turma,
+    };
+  };
+
+  const handleApproveEnrollmentRequest = async (request: EnrollmentRequest) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem aprovar matrículas.');
+    }
+    const studentId = await approveEnrollmentRequestInCloud(request, user.uid);
+    setSelectedStudentId(studentId);
+  };
+
+  const handleRejectEnrollmentRequest = async (requestId: string, note?: string) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem recusar solicitações.');
+    }
+    await rejectEnrollmentRequestInCloud(requestId, note || '');
+  };
+
+  const handleCancelEnrollmentRequest = async (requestId: string) => {
+    if (!user) return;
+    await cancelEnrollmentRequestInCloud(requestId);
   };
 
   // Etapa 4: Parental Gate — guards leaving Child Area for Parent Area, settings, subscription, or logout.
@@ -1168,6 +1481,7 @@ export function App() {
     name: string;
     turma: string;
     turno: SchoolShift;
+    gradeYear: GradeYear;
     phase: LiteracyPhase;
     familyEmail: string;
   }) => {
@@ -1194,6 +1508,9 @@ export function App() {
           name: input.name.trim().slice(0, 60),
           turma: input.turma.trim().slice(0, 40) || existingMatch.turma,
           turno: input.turno,
+          gradeYear: input.gradeYear,
+          enrollmentStatus: 'approved',
+          enrollmentReviewedAt: new Date().toISOString(),
           phase: input.phase,
         });
         setSelectedStudentId(existingMatch.id);
@@ -1202,6 +1519,7 @@ export function App() {
 
       const newId = await createStudentInCloud(auth.currentUser.uid, {
         ...input,
+        enrollmentStatus: 'approved',
         createdByRole: 'teacher',
         parentUid: '',
       });
@@ -1215,6 +1533,7 @@ export function App() {
     rawNames: string;
     turma: string;
     turno: SchoolShift;
+    gradeYear: GradeYear;
     phase: LiteracyPhase;
   }): Promise<number> => {
     if (!auth.currentUser || !isTeacherAccount) {
@@ -1228,6 +1547,36 @@ export function App() {
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Erro ao cadastrar lista em lote.');
       return 0;
+    }
+  };
+
+  const handleTransferStudentClass = async (
+    studentId: string,
+    input: { turma: string; turno: SchoolShift; gradeYear: GradeYear }
+  ) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    try {
+      await transferStudentClassInCloud(studentId, input);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao transferir estudante de turma.');
+    }
+  };
+
+  const handleRemoveStudentEnrollment = async (studentId: string) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    try {
+      await removeStudentEnrollmentInCloud(studentId);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao remover vínculo do estudante.');
+    }
+  };
+
+  const handleReactivateStudentEnrollment = async (studentId: string, gradeYear?: GradeYear) => {
+    if (!auth.currentUser || !isTeacherAccount) return;
+    try {
+      await reactivateStudentEnrollmentInCloud(studentId, gradeYear);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Erro ao reativar matrícula do estudante.');
     }
   };
 
@@ -1569,6 +1918,21 @@ export function App() {
             onSimulateState={handleSimulateSubscription}
             onSignOut={signOutUser}
           />
+        ) : isEnrollmentBlocked && view !== 'familia' ? (
+          <EnrollmentGateScreen
+            student={cloudStudents[0] || null}
+            parentName={accountProfile?.displayName || user?.displayName || 'Responsável'}
+            parentEmail={user?.email || ''}
+            emailVerified={Boolean(user?.emailVerified)}
+            enrollmentRequests={enrollmentRequests}
+            onSubmitClassCode={async ({ childName, rawCode }) => {
+              await handleJoinClassByCode(rawCode, childName);
+            }}
+            onCancelRequest={handleCancelEnrollmentRequest}
+            onOpenFamilySpace={() => setView('familia')}
+            onResendVerification={resendVerificationEmail}
+            onSignOut={signOutUser}
+          />
         ) : (
           <Suspense
             fallback={
@@ -1578,38 +1942,83 @@ export function App() {
               </div>
             }
           >
-            {view === 'mapa' && (
-              <WorldMap
-                student={activeStudent}
-                voiceClips={voiceClips}
-                selectedBimester={selectedBimester}
-                letterStyle={letterStyle}
-                showReadingGuides={showReadingGuides}
-                releaseEnforced={isClassroomLinkedStudent}
-                lockedVisibility={effectiveReleaseConfig.lockedVisibility}
-                isActivityReleased={checkActivityReleased}
-                weeklyMission={releaseDoc?.weeklyMission || null}
-                dailyChallengeDone={isDailyChallengeDoneToday}
-                readingEntries={effectiveReading}
-                attemptLogs={effectiveLogs}
-                timedTests={effectiveTimedTests}
-                diagnosticSessions={effectiveDiagnosticSessions}
-                onChangeLetterStyle={handleChangeLetterStyle}
-                onToggleReadingGuides={handleToggleReadingGuides}
-                onSelectBimester={setSelectedBimester}
-                onStartMission={(territory) => {
-                  if (!checkActivityReleased(`territory:${territory}`)) return;
-                  setActiveTerritory(territory);
-                  setView('missao');
-                }}
-                onOpenPhonics={() => setView('fonico')}
-                onOpenTracing={() => setView('tracado')}
-                onOpenDailyChallenge={() => setShowDailyChallenge(true)}
-                onOpenCaderno={() => setView('caderno')}
-                onOpenTimedFluency={() => setView('fluencia')}
-                onOpenDiagnostic={() => setView('diagnostico')}
-                onOpenMercadinho={() => setView('mercadinho')}
+            {!isAdultPanelView && (
+              <AccessibilityBar
+                settings={activeStudent.inclusiveSettings}
+                onUpdate={handleUpdateInclusive}
+                onOpenPassport={() => setShowPassportModal(true)}
+                onOpenRecomposition={() => setShowRecompositionModal(true)}
+                activeRecompositionCount={
+                  recompositionAssignments.filter(
+                    (a) =>
+                      a.studentId === (approvedStudentForFamily || activeStudent).id &&
+                      a.status === 'ativa'
+                  ).length
+                }
               />
+            )}
+
+            {view === 'mapa' && (
+              activeMultiYearMission ? (
+                <MultiYearMissionPlayer
+                  mission={activeMultiYearMission}
+                  student={approvedStudentForFamily || activeStudent}
+                  onComplete={handleCompleteMultiYearMission}
+                  onExit={() => setActiveMultiYearMission(null)}
+                />
+              ) : (
+                <div className="space-y-4">
+                  <GradeYearSelector
+                    selectedGradeYear={effectiveGradeYear}
+                    enrolledGradeYear={enrolledGradeYear}
+                    isTeacherOrAdmin={isTeacherAccount}
+                    studentTurma={approvedStudentForFamily?.turma || activeStudent.turma}
+                    onSelectGradeYear={handleSelectGradeYear}
+                  />
+
+                  {effectiveGradeYear === 1 ? (
+                    <WorldMap
+                      student={activeStudent}
+                      voiceClips={voiceClips}
+                      selectedBimester={selectedBimester}
+                      letterStyle={letterStyle}
+                      showReadingGuides={showReadingGuides}
+                      releaseEnforced={isClassroomLinkedStudent}
+                      lockedVisibility={effectiveReleaseConfig.lockedVisibility}
+                      isActivityReleased={checkActivityReleased}
+                      weeklyMission={releaseDoc?.weeklyMission || null}
+                      dailyChallengeDone={isDailyChallengeDoneToday}
+                      readingEntries={effectiveReading}
+                      attemptLogs={effectiveLogs}
+                      timedTests={effectiveTimedTests}
+                      diagnosticSessions={effectiveDiagnosticSessions}
+                      onChangeLetterStyle={handleChangeLetterStyle}
+                      onToggleReadingGuides={handleToggleReadingGuides}
+                      onSelectBimester={setSelectedBimester}
+                      onStartMission={(territory) => {
+                        if (!checkActivityReleased(`territory:${territory}`)) return;
+                        setActiveTerritory(territory);
+                        setView('missao');
+                      }}
+                      onOpenPhonics={() => setView('fonico')}
+                      onOpenTracing={() => setView('tracado')}
+                      onOpenDailyChallenge={() => setShowDailyChallenge(true)}
+                      onOpenCaderno={() => setView('caderno')}
+                      onOpenTimedFluency={() => setView('fluencia')}
+                      onOpenDiagnostic={() => setView('diagnostico')}
+                      onOpenMercadinho={() => setView('mercadinho')}
+                    />
+                  ) : (
+                    <GradeTrailOverview
+                      gradeYear={effectiveGradeYear}
+                      student={approvedStudentForFamily || activeStudent}
+                      isTeacherOrAdmin={isTeacherAccount}
+                      missionAttempts={effectiveMissionAttempts}
+                      onStartMission={handleStartMultiYearMission}
+                    />
+                  )}
+                </div>
+              )
             )}
 
             {view === 'fonico' && (
@@ -1804,11 +2213,25 @@ export function App() {
                 voiceClips={voiceClips}
                 authorizedTeachers={authorizedTeachers}
                 classCodes={classCodes}
+                enrollmentRequests={enrollmentRequests}
+                missionAttempts={effectiveMissionAttempts}
+                recompositionAssignments={recompositionAssignments}
+                pedagogicalInterventions={pedagogicalInterventions}
+                onRecordManualPrintAttempt={handleRecordManualPrintAttempt}
+                onCreateIntervention={handleCreateIntervention}
+                onDeleteIntervention={handleDeleteIntervention}
+                onAssignRecompositionMission={handleAssignRecompositionMission}
+                onRemoveRecompositionAssignment={handleRemoveRecompositionAssignment}
+                onApproveEnrollmentRequest={handleApproveEnrollmentRequest}
+                onRejectEnrollmentRequest={handleRejectEnrollmentRequest}
                 onSelectStudent={setSelectedStudentId}
                 onCreateStudent={handleCreateStudent}
                 onBatchCreateStudents={handleBatchCreateStudents}
                 onUpdatePhase={handleUpdatePhase}
                 onUpdateFamilyEmail={handleUpdateFamilyEmail}
+                onTransferStudentClass={handleTransferStudentClass}
+                onRemoveStudentEnrollment={handleRemoveStudentEnrollment}
+                onReactivateStudentEnrollment={handleReactivateStudentEnrollment}
                 onDeleteStudent={handleDeleteStudent}
                 onAddAuthorizedTeacher={handleAddAuthorizedTeacher}
                 onRemoveAuthorizedTeacher={handleRemoveAuthorizedTeacher}
@@ -1834,6 +2257,7 @@ export function App() {
                 onLoadPlanAttachmentChunks={handleLoadTeacherAttachmentChunks}
                 onSaveReleaseDoc={handleSaveReleaseDoc}
                 onCreateClassCode={handleCreateClassCode}
+                onRegenerateClassCode={handleRegenerateClassCode}
                 onUpdateClassCodeTeacherName={handleUpdateClassCodeTeacherName}
                 onToggleClassCodeActive={handleToggleClassCodeActive}
                 onDeleteClassCode={handleDeleteClassCode}
@@ -1873,6 +2297,16 @@ export function App() {
             )}
           </Suspense>
         )}
+
+        <footer className="mt-8 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-center text-[11px] font-semibold text-slate-600 shadow-2xs">
+          <p className="font-display font-extrabold text-slate-800">
+            {ALFAMUNDO_INSTITUTIONAL_TITLE}
+          </p>
+          <p className="mt-0.5">
+            Autoria pedagógica: <strong className="text-indigo-800">{ALFAMUNDO_PEDAGOGICAL_AUTHOR}</strong> •{' '}
+            {ALFAMUNDO_STAGE_LABEL}
+          </p>
+        </footer>
       </main>
 
       {/* Etapa 4: PWA Install Banner — Strictly Mobile/Tablet (<1024px), hidden when installed or in active child activities */}
@@ -1899,6 +2333,34 @@ export function App() {
           letterStyle={letterStyle}
           onCompleteDaily={handleCompleteDailyChallenge}
           onClose={() => setShowDailyChallenge(false)}
+        />
+      )}
+
+      {/* Digital Student Passport Modal (1º ao 5º ano) */}
+      {showPassportModal && (
+        <StudentPassportModal
+          student={approvedStudentForFamily || activeStudent}
+          gradeYear={effectiveGradeYear}
+          missionAttempts={effectiveMissionAttempts}
+          onOpenMarket={() => {
+            setShowPassportModal(false);
+            setView('mercadinho');
+          }}
+          onClose={() => setShowPassportModal(false)}
+        />
+      )}
+
+      {/* Portal da Recomposição das Aprendizagens (Etapa 7) */}
+      {showRecompositionModal && (
+        <RecompositionPortalModal
+          student={approvedStudentForFamily || activeStudent}
+          missionAttempts={effectiveMissionAttempts}
+          recompositionAssignments={recompositionAssignments}
+          onStartMission={(mission) => {
+            setView('mapa');
+            handleStartMultiYearMission(mission);
+          }}
+          onClose={() => setShowRecompositionModal(false)}
         />
       )}
     </div>

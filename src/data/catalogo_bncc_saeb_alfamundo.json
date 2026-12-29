@@ -1,0 +1,3431 @@
+{
+  "metadados": {
+    "projeto": "AlfaMundo – Da alfabetização à formação de leitores",
+    "autoriaPedagogica": "Professora Kátia Valeria Rocha",
+    "etapaEscolar": "Ensino Fundamental – Anos Iniciais (1º ao 5º ano)",
+    "componenteCurricular": "Língua Portuguesa",
+    "versaoCatalogo": "1.1.0",
+    "dataConferencia": "2026-12-29",
+    "padraoCodigoMissao": "AM-[ANO]-F[FASE]-M[NUMERO]",
+    "observacao": "Os textos em resumoPedagogico são sínteses autorais baseadas nos documentos indicados em fontes. A BNCC define aprendizagens curriculares; as matrizes do SAEB e do CNCA definem recortes avaliativos. Identificadores internos AMREF não são códigos oficiais.",
+    "escopoRevisao": "Catálogo consolidado e conferido a partir dos documentos oficiais do MEC/Inep (BNCC 2018, SAEB 2001 e 2022 alinhado à BNCC, e Guia CNCA), integrando todas as habilidades BNCC, descritores oficiais SAEB/CNCA, trilha de referência do 1º ano e as 5 trilhas completas do 1º ao 5º ano (12 fases por ano letivo, 60 fases no total). Catálogo seletivo, não exaustivo.",
+    "indicadoresAprendizagem": [
+      {
+        "id": "ainda_nao_demonstrada",
+        "rotulo": "Ainda não demonstrada"
+      },
+      {
+        "id": "realiza_com_apoio",
+        "rotulo": "Realiza com apoio"
+      },
+      {
+        "id": "realiza_com_autonomia",
+        "rotulo": "Realiza com autonomia"
+      }
+    ],
+    "notaAvaliacao": "Indicadores são registros formativos do AlfaMundo, não níveis de proficiência obtidos em testes padronizados. As missões impressas e digitais podem compartilhar critérios e códigos de acompanhamento.",
+    "notaAnoReferencia": "O prefixo da habilidade BNCC indica o ano ou bloco curricular. A avaliação formativa pode mobilizar habilidades de outros anos para sondagem ou recomposição; a referência do guia CNCA é mantida sem alterar o ano curricular oficial."
+  },
+  "fontes": [
+    {
+      "id": "BNCC_2018",
+      "instituicao": "MEC",
+      "titulo": "Base Nacional Comum Curricular – Educação Infantil e Ensino Fundamental",
+      "url": "https://www.gov.br/mec/pt-br/escola-em-tempo-integral/BNCC_EI_EF_110518_versaofinal.pdf",
+      "referencia": "2018, seção Língua Portuguesa, anos iniciais, pp. 94–135"
+    },
+    {
+      "id": "SAEB_LP_BNCC_2022",
+      "instituicao": "Inep",
+      "titulo": "Matrizes de referência de Língua Portuguesa/Linguagens alinhadas à BNCC",
+      "url": "https://download.inep.gov.br/educacao_basica/saeb/matriz-de-referencia-de-linguagens_BNCC.pdf",
+      "referencia": "2022, quadro 1 (2º ano), quadro 2 (5º ano, apenas eixos pertinentes à Língua Portuguesa)"
+    },
+    {
+      "id": "SAEB_LP_5_2001",
+      "instituicao": "Inep",
+      "titulo": "Matriz de referência de Língua Portuguesa do Saeb – 5º ano",
+      "url": "https://download.inep.gov.br/educacao_basica/prova_brasil_saeb/menu_do_professor/o_que_cai_nas_provas/Matriz_de_Referencia_de_Lingua_Portuguesa.pdf",
+      "referencia": "Matriz tradicional de 2001, página 1"
+    },
+    {
+      "id": "CNCA_GUIA",
+      "instituicao": "MEC",
+      "titulo": "Guia da Avaliação Contínua da Aprendizagem – Compromisso Nacional Criança Alfabetizada",
+      "url": "https://www.gov.br/mec/pt-br/crianca-alfabetizada/pdf/CNCAGuiadaAvaliaoContnua.pdf",
+      "referencia": "p. 12, matrizes de leitura do 1º e 2º ano e quadro de avaliação somativa"
+    },
+    {
+      "id": "SAEB_2025",
+      "instituicao": "Inep",
+      "titulo": "Apresentação de resultados do Saeb 2025",
+      "url": "https://download.inep.gov.br/saeb/resultados/apresentacao_saeb_2025.pdf",
+      "referencia": "Quadro de séries, áreas e matrizes avaliadas, inclusive estudos experimentais"
+    },
+    {
+      "id": "SAEB_MATRIZES",
+      "instituicao": "Inep",
+      "titulo": "Matrizes e Escalas do Saeb",
+      "url": "https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/saeb/matrizes-e-escalas",
+      "referencia": "Página institucional, atualização consultada de 07/07/2026"
+    },
+    {
+      "id": "CNCA_PADRAO",
+      "instituicao": "Inep",
+      "titulo": "Padrão nacional de alfabetização – Compromisso Nacional Criança Alfabetizada",
+      "url": "https://download.inep.gov.br/avaliacao_da_alfabetizacao/brasil.pdf",
+      "referencia": "Meta de alfabetização até o fim do 2º ano e recomposição do 3º ao 5º ano"
+    }
+  ],
+  "catalogoBNCC": [
+    {
+      "codigo": "EF15LP01",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Identificar a função social dos textos, sua finalidade, circulação, autoria e destinatários.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP02",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Antecipar sentidos a partir do gênero, suporte e pistas textuais, confirmando ou revendo hipóteses ao ler.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP03",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Encontrar informações expressas diretamente no texto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP04",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Interpretar sentidos produzidos por elementos gráficos e visuais dos textos multissemióticos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP05",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Planejar textos com orientação docente, considerando gênero, assunto, finalidade, interlocutores, suporte e informações necessárias.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP06",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Revisar o próprio texto com mediação docente e colaboração dos colegas, aperfeiçoando conteúdo, organização e convenções da escrita.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP07",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Editar a versão definitiva do texto com orientação e colaboração, adequando suporte e ilustração quando pertinente.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP09",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Oralidade",
+      "resumoPedagogico": "Comunicar-se oralmente de modo compreensível, com articulação, volume de voz e ritmo apropriados.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP10",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Oralidade",
+      "resumoPedagogico": "Escutar professores e colegas atentamente e formular perguntas ou pedidos de esclarecimento pertinentes.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF15LP14",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Interpretar histórias em quadrinhos e tirinhas articulando imagens, palavras, balões e recursos gráficos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP15",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Valorizar a literatura como manifestação artística, imaginativa e cultural.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP16",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender narrativas mais extensas, inicialmente em leitura compartilhada e, progressivamente, de modo autônomo.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF15LP18",
+      "anoReferencia": "1º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Associar o conteúdo verbal de um texto às ilustrações e a outros componentes visuais.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF12LP01",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Decodificar com precisão palavras novas e reconhecer globalmente palavras de uso habitual.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF12LP04",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender gêneros cotidianos, com mediação ou certa autonomia, relacionando organização, assunto e finalidade.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF12LP05",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Planejar e elaborar colaborativamente recontos, poemas, quadrinhas, cordéis, tiras e quadrinhos, considerando propósito e situação comunicativa.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF12LP07",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer e reproduzir rimas, aliterações, assonâncias e efeitos rítmicos em textos da tradição oral.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF12LP17",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender colaborativamente textos investigativos, como enunciados, diagramas, curiosidades, relatos de experimentos e verbetes infantis.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF12LP18",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Apreciar poemas e textos versificados, percebendo seus jogos sonoros, imaginativos e estéticos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF12LP19",
+      "anoReferencia": "1º e 2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Perceber rimas, sonoridades, jogos verbais e comparações na poesia, relacionando-os a impressões e associações.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP01",
+      "anoReferencia": "1º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Reconhecer a orientação convencional da leitura e da escrita na página: da esquerda para a direita e de cima para baixo.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP02",
+      "anoReferencia": "1º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Registrar palavras e frases, espontaneamente ou sob ditado, representando os fonemas por grafemas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP03",
+      "anoReferencia": "1º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Comparar a própria escrita com formas convencionais, percebendo pontos de aproximação e diferença.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF01LP04",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Distinguir as letras de outros tipos de sinais gráficos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP05",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Entender que o sistema alfabético registra sons da fala.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP06",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Dividir oralmente as palavras em suas sílabas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP07",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer fonemas e as letras correspondentes.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP08",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Associar sílabas, fonemas e outros segmentos sonoros à representação gráfica.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP09",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Comparar os sons das sílabas iniciais de diferentes palavras.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP10",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Nomear letras e recitar o alfabeto em sua sequência convencional.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP11",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Relacionar as formas maiúsculas e minúsculas, de imprensa e cursivas, das letras.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP12",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer os espaços que delimitam palavras na escrita.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP13",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Comparar semelhanças e diferenças sonoras nas sílabas mediais e finais de palavras.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP14",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer sinais de pontuação e seus efeitos sobre a entonação.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF01LP16",
+      "anoReferencia": "1º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender, com mediação e colaboração, quadrinhas, parlendas e trava-línguas, relacionando forma, assunto e finalidade.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP17",
+      "anoReferencia": "1º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Planejar e produzir coletivamente gêneros cotidianos, com auxílio docente, considerando contexto e finalidade.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF01LP18",
+      "anoReferencia": "1º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Registrar coletivamente textos da tradição oral, com orientação do professor.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF01LP20",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer e reproduzir a apresentação gráfica própria de listas, agendas, calendários, regras, avisos, convites, receitas, instruções e legendas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF01LP25",
+      "anoReferencia": "1º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Recontar ou criar narrativas com o professor como escriba, observando os elementos narrativos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF01LP26",
+      "anoReferencia": "1º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Identificar personagens, trama, tempo e espaço em narrativas lidas ou ouvidas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF02LP01",
+      "anoReferencia": "2º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Escrever palavras de grafia conhecida, segmentar palavras, usar iniciais maiúsculas em frases e nomes próprios e empregar pontuação final.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP02",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Segmentar palavras e criar outras mediante supressão ou substituição de sílabas iniciais, internas ou finais.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP03",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e registrar palavras com correspondências regulares de F/V, T/D, P/B, C/Q e E/O átonos no final de palavra.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP04",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e escrever palavras com sílabas CV, V, CVC e CCV, reconhecendo que toda sílaba possui vogal.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP05",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e escrever palavras empregando marcas de nasalidade: til, M e N.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP06",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Perceber o princípio acrofônico presente no nome das letras.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF02LP07",
+      "anoReferencia": "2º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Registrar palavras, frases e textos breves com letra de imprensa e cursiva.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP08",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Separar convencionalmente as palavras ao produzir frases e textos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP09",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Empregar ponto final, interrogação e exclamação de modo adequado.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP10",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer nuances entre sinônimos de palavras lidas e formar antônimos mediante os prefixos IN- e IM-.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP12",
+      "anoReferencia": "2º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender cantigas e letras de canções, entre outros gêneros cotidianos, com certa autonomia e atenção à finalidade e organização.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP13",
+      "anoReferencia": "2º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Planejar e produzir bilhetes e cartas em suportes impressos ou digitais, considerando assunto, propósito e destinatário.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP16",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Identificar e reproduzir a apresentação típica de bilhetes, recados, avisos, cartas, e-mails, receitas e relatos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP17",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Organizar acontecimentos nos relatos pessoais com expressões de passagem do tempo.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF02LP26",
+      "anoReferencia": "2º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender textos literários variados com certa autonomia, desenvolvendo interesse pela leitura.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF02LP27",
+      "anoReferencia": "2º",
+      "eixo": "Escrita",
+      "resumoPedagogico": "Reescrever narrativas literárias apresentadas pelo professor.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF02LP28",
+      "anoReferencia": "2º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer o problema central e a solução de narrativas ficcionais, bem como expressões que caracterizam personagens e ambientes.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP01",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender textos breves adequados à etapa mediante leitura silenciosa e posterior leitura em voz alta, com autonomia e fluência.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP03",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Reconhecer a ideia principal e o sentido global do texto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP04",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Deduzir informações não enunciadas diretamente nos textos lidos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP05",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Deduzir sentidos de palavras ou expressões desconhecidas a partir do contexto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP06",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Reconhecer retomadas lexicais e pronominais que asseguram continuidade entre partes do texto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP07",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Empregar ortografia, concordância básica e pontuação adequadas ao escrever, inclusive em diálogos quando pertinente.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP08",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Usar retomadas, vocabulário adequado ao gênero e articuladores de tempo, causa, oposição, conclusão e comparação para construir coesão.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP09",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Distribuir o conteúdo em parágrafos e unidades de sentido conforme as convenções do gênero.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP11",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Oralidade",
+      "resumoPedagogico": "Reconhecer e respeitar variedades linguísticas regionais, sociais e culturais, rejeitando o preconceito.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF35LP12",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Consultar dicionário para resolver incertezas ortográficas, sobretudo em relações irregulares entre som e grafia.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP13",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Memorizar grafias frequentes irregulares, incluindo palavras com H inicial sem valor fonêmico.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP14",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Identificar e utilizar pronomes pessoais, possessivos e demonstrativos para retomar referentes no texto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP15",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Defender posição sobre tema controverso vivido na escola ou comunidade, com linguagem formal e organização argumentativa apropriada.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP21",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender literatura autonomamente, inclusive sem ilustrações, desenvolvendo preferências por gêneros, temas e autores.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP25",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Produção de textos",
+      "resumoPedagogico": "Criar narrativas ficcionais com certa autonomia, usando descrição, sequência de acontecimentos e marcadores narrativos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF35LP26",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender narrativas ficcionais com certa autonomia, considerando trama, espaço, tempo, personagens, narrador e os discursos direto e indireto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP29",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Identificar cenário, personagem central, conflito, resolução e perspectiva narrativa, distinguindo primeira e terceira pessoas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF35LP31",
+      "anoReferencia": "3º ao 5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Interpretar efeitos de ritmo, sonoridade e metáforas em textos versificados.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF03LP01",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e escrever palavras com regularidades contextuais C/QU, G/GU, R/RR, S/SS, E/O átonos finais e marcas de nasalidade.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP02",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e escrever palavras com estruturas CV, V, CVC, CCV, VC, VV e CVV, observando a presença de vogais nas sílabas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP03",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e escrever palavras com os dígrafos LH, NH e CH.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP04",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Acentuar monossílabos tônicos e oxítonas terminados em A, E ou O, conforme as condições de terminação previstas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP05",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Contar sílabas e classificar palavras em monossílabas, dissílabas, trissílabas e polissílabas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP06",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Localizar a sílaba tônica e classificar palavras em oxítonas, paroxítonas e proparoxítonas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP07",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Compreender e empregar pontuação final, dois-pontos e travessão na representação de diálogos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP08",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Diferenciar substantivos e verbos em textos, percebendo funções vinculadas a agente, ação e objeto da ação.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP09",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer adjetivos e as propriedades que atribuem aos substantivos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP10",
+      "anoReferencia": "3º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer e empregar prefixos e sufixos produtivos na formação e compreensão de palavras.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF03LP11",
+      "anoReferencia": "3º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender autonomamente textos instrucionais, considerando etapas, imperativos, recursos visuais e contexto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP18",
+      "anoReferencia": "3º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender autonomamente notícias e cartas enviadas a veículos de comunicação, considerando convenções do gênero e situação comunicativa.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF03LP19",
+      "anoReferencia": "3º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Refletir sobre recursos persuasivos de mensagens publicitárias.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF04LP01",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Escrever palavras aplicando correspondências ortográficas regulares diretas e dependentes do contexto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP02",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Ler e escrever palavras com estruturas VV e CVV, especialmente ditongos AI, EI e OU que podem sofrer redução na fala.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP03",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Consultar dicionário e selecionar a acepção compatível com o contexto de uso.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP04",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Empregar acentos em paroxítonas com terminações I(S), L, R e ÃO(S).",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP05",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Compreender e usar pontuação final, sinais de diálogo e vírgulas em enumerações, vocativos e apostos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP06",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Identificar e aplicar na escrita a concordância do verbo com o substantivo ou pronome pessoal sujeito.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP07",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Identificar e aplicar a concordância entre artigo, substantivo e adjetivo.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP08",
+      "anoReferencia": "4º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer e grafar derivados com sufixos como -AGEM, -OSO, -EZA, -IZAR/-ISAR.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF04LP10",
+      "anoReferencia": "4º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender autonomamente cartas pessoais de reclamação, considerando convenções, tema, finalidade e situação comunicativa.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP14",
+      "anoReferencia": "4º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Reconhecer o acontecimento noticiado, seus participantes, lugar e momento.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP15",
+      "anoReferencia": "4º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Diferenciar fatos de opiniões e sugestões em textos informativos, jornalísticos ou publicitários.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP19",
+      "anoReferencia": "4º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender textos expositivos de divulgação científica destinados a crianças, considerando o tema e a situação comunicativa.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF04LP20",
+      "anoReferencia": "4º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender a função de gráficos, diagramas e tabelas como apresentação de informações.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF05LP01",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Grafar palavras conforme regularidades sonoro-gráficas, contextuais e morfológicas, incluindo grafias irregulares de uso habitual.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP02",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer os diferentes significados de uma mesma palavra em contextos de uso.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF05LP03",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Aplicar as regras de acentuação às palavras oxítonas, paroxítonas e proparoxítonas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP04",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Distinguir usos de vírgula, ponto e vírgula e dois-pontos na leitura e interpretar efeitos das reticências, aspas e parênteses.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP05",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer presente, passado e futuro nas formas verbais do indicativo.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP06",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Flexionar verbos em concordância com os sujeitos, na escrita e na fala.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP07",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Reconhecer conjunções que estabelecem adição, oposição, tempo, causa, condição ou finalidade entre partes do texto.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP08",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Distinguir palavras primitivas, compostas e derivadas por prefixação ou sufixação.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    },
+    {
+      "codigo": "EF05LP09",
+      "anoReferencia": "5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender autonomamente instruções de regras de jogo, considerando organização, contexto e propósito.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP10",
+      "anoReferencia": "5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender autonomamente anedotas, piadas e cartuns, considerando as convenções e a finalidade desses gêneros.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP15",
+      "anoReferencia": "5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Ler ou assistir e compreender notícias, reportagens e vlogs argumentativos, considerando gênero e situação comunicativa.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP16",
+      "anoReferencia": "5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Comparar versões de um acontecimento em diferentes mídias e justificar qual fonte oferece informação mais confiável.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP22",
+      "anoReferencia": "5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Compreender verbetes de dicionário, incluindo organização, abreviaturas gramaticais e informações sobre significados.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP23",
+      "anoReferencia": "5º",
+      "eixo": "Leitura/escuta",
+      "resumoPedagogico": "Comparar dados e informações organizados em gráficos ou tabelas.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP26",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Aplicar concordância, convenções de citações, pontuação e ortografia durante a produção textual.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "catalogo_enviado"
+    },
+    {
+      "codigo": "EF05LP27",
+      "anoReferencia": "5º",
+      "eixo": "Análise linguística/semiótica",
+      "resumoPedagogico": "Usar coesão pronominal e articuladores de tempo, causa, oposição, conclusão e comparação ao produzir textos.",
+      "fonteId": "BNCC_2018",
+      "statusConferencia": "conferido_sintese_pedagogica",
+      "origem": "complemento_pedagogico"
+    }
+  ],
+  "catalogoSAEB": {
+    "ano2": [
+      {
+        "codigo": "D01",
+        "eixo": "Apropriação do Sistema de Escrita Alfabética",
+        "resumoPedagogico": "Associar componentes sonoros das palavras aos registros gráficos.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D02",
+        "eixo": "Apropriação do Sistema de Escrita Alfabética",
+        "resumoPedagogico": "Realizar a leitura de palavras.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D03",
+        "eixo": "Leitura",
+        "resumoPedagogico": "Compreender frases lidas.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D04",
+        "eixo": "Leitura",
+        "resumoPedagogico": "Encontrar dados explícitos em textos.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D05",
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer o propósito comunicativo do texto.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D06",
+        "eixo": "Leitura",
+        "resumoPedagogico": "Deduzir o assunto tratado.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D07",
+        "eixo": "Leitura",
+        "resumoPedagogico": "Deduzir informações em textos exclusivamente verbais.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D08",
+        "eixo": "Leitura",
+        "resumoPedagogico": "Deduzir informações pela integração dos componentes verbais e não verbais.",
+        "tipoCodigo": "descritor_no_guia_CNCA",
+        "fonteId": "CNCA_GUIA",
+        "referenciaMatriz": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "AMREF-SAEB2-ESCRITA_PALAVRAS",
+        "codigoOficial": null,
+        "eixo": "Apropriação do Sistema de Escrita Alfabética",
+        "resumoPedagogico": "Registrar palavras por escrito.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB2-PRODUCAO_TEXTO",
+        "codigoOficial": null,
+        "eixo": "Produção textual",
+        "resumoPedagogico": "Produzir um texto escrito.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_publicado"
+      }
+    ],
+    "ano5": [
+      {
+        "codigo": "D1",
+        "eixo": "Procedimentos de leitura",
+        "resumoPedagogico": "Encontrar informação expressa diretamente no texto.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D2",
+        "eixo": "Coerência e coesão",
+        "resumoPedagogico": "Perceber retomadas e substituições responsáveis pela continuidade textual.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D3",
+        "eixo": "Procedimentos de leitura",
+        "resumoPedagogico": "Deduzir o significado de palavras ou expressões.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D4",
+        "eixo": "Procedimentos de leitura",
+        "resumoPedagogico": "Deduzir informação não explicitada.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D5",
+        "eixo": "Suporte, gênero e enunciador",
+        "resumoPedagogico": "Interpretar o texto com auxílio de elementos e materiais gráficos.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D6",
+        "eixo": "Procedimentos de leitura",
+        "resumoPedagogico": "Reconhecer o tema tratado.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D7",
+        "eixo": "Coerência e coesão",
+        "resumoPedagogico": "Reconhecer a situação-problema e os elementos estruturantes da narrativa.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D8",
+        "eixo": "Coerência e coesão",
+        "resumoPedagogico": "Relacionar causas aos respectivos efeitos na organização textual.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D9",
+        "eixo": "Suporte, gênero e enunciador",
+        "resumoPedagogico": "Reconhecer os propósitos de diferentes gêneros.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D10",
+        "eixo": "Variação linguística",
+        "resumoPedagogico": "Reconhecer marcas da linguagem que indicam quem fala e a quem se dirige.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D11",
+        "eixo": "Procedimentos de leitura",
+        "resumoPedagogico": "Diferenciar acontecimentos de julgamentos sobre esses acontecimentos.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D12",
+        "eixo": "Coerência e coesão",
+        "resumoPedagogico": "Reconhecer relações lógico-discursivas sinalizadas por conjunções, advérbios e outros recursos.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D13",
+        "eixo": "Recursos expressivos e efeitos de sentido",
+        "resumoPedagogico": "Perceber efeitos humorísticos ou irônicos.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D14",
+        "eixo": "Recursos expressivos e efeitos de sentido",
+        "resumoPedagogico": "Interpretar efeitos da pontuação e de outras marcas gráficas.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      },
+      {
+        "codigo": "D15",
+        "eixo": "Relação entre textos",
+        "resumoPedagogico": "Comparar o tratamento de informações sobre um mesmo assunto, considerando contextos de produção e recepção.",
+        "tipoCodigo": "descritor_oficial_matriz_2001",
+        "fonteId": "SAEB_LP_5_2001",
+        "statusConferencia": "conferido"
+      }
+    ],
+    "ano5_matriz_alinhada_bncc_2022": [
+      {
+        "codigo": "AMREF-SAEB5-2022-L-R01",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Identificar a ideia principal.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-R02",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 2,
+        "resumoPedagogico": "Encontrar informações explícitas.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-R03",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 3,
+        "resumoPedagogico": "Reconhecer gêneros textuais variados.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-R04",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 4,
+        "resumoPedagogico": "Reconhecer componentes das narrativas.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-R05",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 5,
+        "resumoPedagogico": "Distinguir modos de organizar textos em versos.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-R06",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 6,
+        "resumoPedagogico": "Reconhecer marcas estruturais de textos dramáticos.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A01",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Examinar características constitutivas de gêneros variados.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A02",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 2,
+        "resumoPedagogico": "Examinar relações causais.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A03",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 3,
+        "resumoPedagogico": "Examinar estratégias de persuasão em materiais verbais e multimodais.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A04",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 4,
+        "resumoPedagogico": "Diferenciar fatos de opiniões.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A05",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 5,
+        "resumoPedagogico": "Interpretar dados em gráficos, infográficos e tabelas.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A06",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 6,
+        "resumoPedagogico": "Deduzir informações implícitas.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A07",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 7,
+        "resumoPedagogico": "Deduzir sentidos de palavras e expressões.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A08",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 8,
+        "resumoPedagogico": "Examinar efeitos de recursos multissemióticos em diferentes suportes.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-A09",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 9,
+        "resumoPedagogico": "Interpretar a construção de sentidos em textos versificados.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-L-AV01",
+        "codigoOficial": null,
+        "eixo": "Leitura",
+        "eixoCognitivo": "Avaliar",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Julgar a confiabilidade de versões de um acontecimento divulgadas em mídias diferentes.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-R01",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Reconhecer funções da pontuação.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-R02",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 2,
+        "resumoPedagogico": "Identificar sentidos de palavras derivadas considerando seus afixos.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-R03",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 3,
+        "resumoPedagogico": "Reconhecer variedades linguísticas.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-R04",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 4,
+        "resumoPedagogico": "Identificar recursos que asseguram a progressão textual.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-R05",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Reconhecer",
+        "numeroNaCelulaOficial": 5,
+        "resumoPedagogico": "Identificar retomadas lexicais e pronominais.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-A01",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Interpretar efeitos de pontuação.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-A02",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 2,
+        "resumoPedagogico": "Interpretar efeitos de verbos que introduzem falas.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-A03",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 3,
+        "resumoPedagogico": "Interpretar efeitos de adjetivos.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-A04",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Analisar",
+        "numeroNaCelulaOficial": 4,
+        "resumoPedagogico": "Interpretar efeitos de advérbios.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-AL-AV01",
+        "codigoOficial": null,
+        "eixo": "Análise linguística/semiótica",
+        "eixoCognitivo": "Avaliar",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Julgar a força persuasiva de argumentos.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      },
+      {
+        "codigo": "AMREF-SAEB5-2022-PT-P01",
+        "codigoOficial": null,
+        "eixo": "Produção de textos",
+        "eixoCognitivo": "Produzir",
+        "numeroNaCelulaOficial": 1,
+        "resumoPedagogico": "Elaborar texto adequado ao gênero e ao tema solicitado.",
+        "tipoCodigo": "identificador_interno_alfamundo",
+        "fonteId": "SAEB_LP_BNCC_2022",
+        "statusConferencia": "habilidade_conferida_sem_codigo_alfanumerico_publicado"
+      }
+    ],
+    "orientacoes": {
+      "ano2": "Matriz alinhada à BNCC; os oito descritores D01–D08 são a identificação empregada no guia do CNCA. As duas habilidades de escrita foram incluídas com identificadores internos distintos, pois a publicação oficial consultada não informa código alfanumérico para elas.",
+      "ano5": "Matriz tradicional de 2001. Na edição de 2025 também houve aplicação experimental amostral da nova matriz alinhada à BNCC.",
+      "ano5_matriz_alinhada_bncc_2022": "Numeração por eixo e eixo cognitivo conforme quadro 2; AMREF é identificação interna, não código oficial do Inep.",
+      "anos1_3_4": "Não criar descritores SAEB próprios destes anos. Utilizar BNCC e objetivos de progressão ou recomposição, conforme pertinente.",
+      "edicao2027": "Confirmar atos e matrizes da edição de 2027 antes de marcar qualquer referência como vigente nesta edição.",
+      "codigosOriginaisNaoValidados": [
+        "2L1.1",
+        "2L1.2",
+        "2L1.3",
+        "2L1.4",
+        "2L1.5",
+        "2L2.1",
+        "2L2.2",
+        "2L2.3",
+        "2E1.1",
+        "2E1.2"
+      ],
+      "tratamentoCodigosOriginais": "Não utilizados como referências oficiais, pois a publicação do Inep consultada não os apresenta. As habilidades correspondentes foram reorganizadas nos eixos documentados."
+    }
+  },
+  "catalogoCNCA": {
+    "ano1": [
+      {
+        "codigo": "1EF01_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Diferenciar letras de desenhos e outros sinais.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP04"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF02_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer letras do alfabeto.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP10"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF03_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer a direção convencional da escrita.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP01"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF04_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Identificar a separação convencional de palavras escritas.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP12"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF05_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Identificar a posição de inserção de uma palavra em sequência alfabética.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP10"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF06_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer palavras que rimam.",
+        "bnccReferenciadaNoGuia": [
+          "EF12LP19"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF07_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Perceber semelhanças entre sílabas iniciais, mediais e finais.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP09"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF08_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Ler palavras compostas apenas por sílabas canônicas.",
+        "bnccReferenciadaNoGuia": [
+          "EF02LP04"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF09_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Ler palavras que contêm sílabas não canônicas.",
+        "bnccReferenciadaNoGuia": [
+          "EF02LP04"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF10_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Ler frases em ordem direta com sujeito, verbo e um complemento.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP02"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF11_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Encontrar informação explícita mediante repetição de termos do texto.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF12_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer assunto de um texto ouvido.",
+        "bnccReferenciadaNoGuia": [
+          "EF35LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF13_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Inferir informação em texto com linguagem verbal e não verbal.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP14"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF14_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer gênero textual da vida cotidiana.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP02"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF15_P",
+        "anoAvaliado": 1,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Identificar a finalidade de um texto cotidiano.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP01"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      }
+    ],
+    "ano2": [
+      {
+        "codigo": "1EF05_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Identificar a posição de inserção de uma palavra em sequência alfabética.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP10"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF06_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer palavras que rimam.",
+        "bnccReferenciadaNoGuia": [
+          "EF12LP19"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF07_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Perceber semelhanças entre sílabas iniciais, mediais e finais.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP09"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF08_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Ler palavras compostas apenas por sílabas canônicas.",
+        "bnccReferenciadaNoGuia": [
+          "EF02LP04"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF09_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Ler palavras que contêm sílabas não canônicas.",
+        "bnccReferenciadaNoGuia": [
+          "EF02LP04"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF12_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer assunto de um texto ouvido.",
+        "bnccReferenciadaNoGuia": [
+          "EF35LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF13_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Inferir informação em texto com linguagem verbal e não verbal.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP14"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF14_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer gênero textual da vida cotidiana.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP02"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "1EF15_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Identificar a finalidade de um texto cotidiano.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP01"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "2EF06_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Ler frases em ordem direta com sujeito, verbo e mais de um complemento.",
+        "bnccReferenciadaNoGuia": [
+          "EF01LP02"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "2EF07_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Encontrar informações explícitas mediante repetição de termos.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "2EF08_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Encontrar informação explícita formulada como paráfrase.",
+        "bnccReferenciadaNoGuia": [
+          "EF15LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "2EF10_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer assunto indicado no título.",
+        "bnccReferenciadaNoGuia": [
+          "EF35LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "2EF11_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Reconhecer assunto apresentado no primeiro parágrafo.",
+        "bnccReferenciadaNoGuia": [
+          "EF35LP03"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      },
+      {
+        "codigo": "2EF13_P",
+        "anoAvaliado": 2,
+        "eixo": "Leitura",
+        "resumoPedagogico": "Inferir informação em texto exclusivamente verbal.",
+        "bnccReferenciadaNoGuia": [
+          "EF35LP04"
+        ],
+        "fonteId": "CNCA_GUIA",
+        "statusConferencia": "conferido_no_guia_nao_equivale_a_matriz_de_todos_os_ciclos"
+      }
+    ],
+    "ano3": [],
+    "ano4": [],
+    "ano5": [],
+    "orientacoes": {
+      "ano1_ano2": "Recorte de leitura publicado no Guia da Avaliação Contínua. O guia reutiliza habilidades com prefixo 1EF no 2º ano e indica correspondências BNCC de diferentes anos. Os códigos e referências não devem ser alterados pelo AlfaMundo.",
+      "anos3_4_5": "O CNCA prevê recomposição da aprendizagem. Códigos específicos de leitura e escrita dos ciclos do 3º ao 5º ano deverão ser conferidos na matriz disponibilizada pelo MEC/CAEd; não foram inventados nem extrapolados.",
+      "ciclos": "Consultar as matrizes específicas de cada ciclo avaliativo antes de vincular missões a provas ou resultados. A lista deste guia não representa a totalidade dos instrumentos de avaliação.",
+      "escrita": "A escrita deverá ser trabalhada e acompanhada pela BNCC. Códigos CNCA específicos de escrita não foram cadastrados por falta de matriz correspondente no material conferido."
+    }
+  },
+  "trilhaReferenciaAno1": [
+    {
+      "fase": 1,
+      "nome": "Floresta das Letras",
+      "bncc": [
+        "EF01LP01",
+        "EF01LP04",
+        "EF01LP05",
+        "EF01LP07",
+        "EF01LP10",
+        "EF01LP11"
+      ],
+      "cnca": [
+        "1EF01_P",
+        "1EF02_P",
+        "1EF03_P",
+        "1EF05_P"
+      ],
+      "saebAno2ReferenciaFutura": [
+        "D01"
+      ],
+      "natureza": "organizacao_pedagogica_autoral"
+    },
+    {
+      "fase": 2,
+      "nome": "Ilha das Sílabas",
+      "bncc": [
+        "EF01LP06",
+        "EF01LP08",
+        "EF01LP09",
+        "EF01LP13",
+        "EF12LP07",
+        "EF12LP19"
+      ],
+      "cnca": [
+        "1EF06_P",
+        "1EF07_P"
+      ],
+      "saebAno2ReferenciaFutura": [
+        "D01"
+      ],
+      "natureza": "organizacao_pedagogica_autoral"
+    },
+    {
+      "fase": 3,
+      "nome": "Reino das Palavras",
+      "bncc": [
+        "EF01LP02",
+        "EF01LP03",
+        "EF01LP05",
+        "EF01LP07",
+        "EF01LP08",
+        "EF12LP01"
+      ],
+      "cnca": [
+        "1EF08_P",
+        "1EF09_P"
+      ],
+      "saebAno2ReferenciaFutura": [
+        "D02",
+        "AMREF-SAEB2-ESCRITA_PALAVRAS"
+      ],
+      "natureza": "organizacao_pedagogica_autoral"
+    },
+    {
+      "fase": 4,
+      "nome": "Trem das Frases",
+      "bncc": [
+        "EF01LP02",
+        "EF01LP12",
+        "EF01LP14",
+        "EF12LP01"
+      ],
+      "cnca": [
+        "1EF04_P",
+        "1EF10_P"
+      ],
+      "saebAno2ReferenciaFutura": [
+        "D03"
+      ],
+      "natureza": "organizacao_pedagogica_autoral"
+    },
+    {
+      "fase": 5,
+      "nome": "Vila das Histórias",
+      "bncc": [
+        "EF01LP16",
+        "EF01LP17",
+        "EF01LP26",
+        "EF12LP04",
+        "EF15LP01",
+        "EF15LP02",
+        "EF15LP03",
+        "EF15LP14",
+        "EF15LP16",
+        "EF15LP18"
+      ],
+      "cnca": [
+        "1EF11_P",
+        "1EF12_P",
+        "1EF13_P",
+        "1EF14_P",
+        "1EF15_P"
+      ],
+      "saebAno2ReferenciaFutura": [
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "AMREF-SAEB2-PRODUCAO_TEXTO"
+      ],
+      "natureza": "organizacao_pedagogica_autoral"
+    },
+    {
+      "fase": 6,
+      "nome": "Castelo dos Leitores",
+      "bncc": [
+        "EF12LP01",
+        "EF12LP04",
+        "EF15LP03",
+        "EF15LP16",
+        "EF01LP02",
+        "EF01LP26"
+      ],
+      "cnca": [
+        "1EF01_P",
+        "1EF02_P",
+        "1EF03_P",
+        "1EF04_P",
+        "1EF05_P",
+        "1EF06_P",
+        "1EF07_P",
+        "1EF08_P",
+        "1EF09_P",
+        "1EF10_P",
+        "1EF11_P",
+        "1EF12_P",
+        "1EF13_P",
+        "1EF14_P",
+        "1EF15_P"
+      ],
+      "saebAno2ReferenciaFutura": [
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "AMREF-SAEB2-ESCRITA_PALAVRAS",
+        "AMREF-SAEB2-PRODUCAO_TEXTO"
+      ],
+      "natureza": "retomada_e_consolidacao_pedagogica_autoral"
+    }
+  ],
+  "trilhas": [
+    {
+      "ano": 1,
+      "titulo": "1º ano – Descobrindo a leitura",
+      "preservarModuloExistente": true,
+      "focoFluencia": "Decodificação inicial de palavras canônicas, consciência fonológica, frases curtas e parlendas, acompanhando precisão e ritmo sem meta única rígida.",
+      "fases": [
+        {
+          "numero": 1,
+          "codigoBase": "AM-1-F1",
+          "exemploCodigoMissao": "AM-1-F1-M01",
+          "nome": "Mundo das Letras",
+          "bimestreSugerido": 1,
+          "foco": "Alfabeto, orientação da escrita e reconhecimento de formatos de letras.",
+          "habilidadesBNCC": [
+            "EF01LP01",
+            "EF01LP04",
+            "EF01LP10",
+            "EF01LP11"
+          ],
+          "habilidadesCNCA": [
+            "1EF01_P",
+            "1EF02_P",
+            "1EF03_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 2,
+          "codigoBase": "AM-1-F2",
+          "exemploCodigoMissao": "AM-1-F2-M01",
+          "nome": "Ilha das Vogais e Formatos",
+          "bimestreSugerido": 1,
+          "foco": "Diferenciação entre letras e outros sinais gráficos, ordem alfabética e reconhecimento de imprensa/cursiva e maiúsculas/minúsculas.",
+          "habilidadesBNCC": [
+            "EF01LP04",
+            "EF01LP05",
+            "EF01LP10",
+            "EF01LP11"
+          ],
+          "habilidadesCNCA": [
+            "1EF01_P",
+            "1EF02_P",
+            "1EF05_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 3,
+          "codigoBase": "AM-1-F3",
+          "exemploCodigoMissao": "AM-1-F3-M01",
+          "nome": "Trilha dos Sons e Sílabas",
+          "bimestreSugerido": 1,
+          "foco": "Consciência fonológica, segmentação silábica e relação fonema-grafema.",
+          "habilidadesBNCC": [
+            "EF01LP05",
+            "EF01LP06",
+            "EF01LP07",
+            "EF01LP08"
+          ],
+          "habilidadesCNCA": [
+            "1EF07_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 4,
+          "codigoBase": "AM-1-F4",
+          "exemploCodigoMissao": "AM-1-F4-M01",
+          "nome": "Fábrica de Palavras",
+          "bimestreSugerido": 2,
+          "foco": "Comparação de sílabas iniciais, mediais e finais, escrita alfabética inicial e comparação com formas convencionais.",
+          "habilidadesBNCC": [
+            "EF01LP09",
+            "EF01LP13",
+            "EF01LP02",
+            "EF01LP03"
+          ],
+          "habilidadesCNCA": [
+            "1EF07_P",
+            "1EF08_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 5,
+          "codigoBase": "AM-1-F5",
+          "exemploCodigoMissao": "AM-1-F5-M01",
+          "nome": "Bosque das Rimas e Sonoridades",
+          "bimestreSugerido": 2,
+          "foco": "Jogos de palavras, rimas, aliterações, assonâncias e apreciação sonora de poemas e cantigas.",
+          "habilidadesBNCC": [
+            "EF12LP07",
+            "EF12LP18",
+            "EF12LP19",
+            "EF01LP06",
+            "EF01LP09"
+          ],
+          "habilidadesCNCA": [
+            "1EF06_P",
+            "1EF07_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 6,
+          "codigoBase": "AM-1-F6",
+          "exemploCodigoMissao": "AM-1-F6-M01",
+          "nome": "Caminho das Frases",
+          "bimestreSugerido": 2,
+          "foco": "Espaçamento entre palavras, leitura de palavras frequentes, frases curtas e sinais de pontuação na entonação.",
+          "habilidadesBNCC": [
+            "EF01LP12",
+            "EF01LP14",
+            "EF12LP01",
+            "EF01LP02"
+          ],
+          "habilidadesCNCA": [
+            "1EF04_P",
+            "1EF08_P",
+            "1EF10_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 7,
+          "codigoBase": "AM-1-F7",
+          "exemploCodigoMissao": "AM-1-F7-M01",
+          "nome": "Jardim das Parlendas",
+          "bimestreSugerido": 3,
+          "foco": "Leitura lúdica de parlendas, quadrinhas, trava-línguas e cantigas populares.",
+          "habilidadesBNCC": [
+            "EF01LP16",
+            "EF01LP20",
+            "EF12LP04",
+            "EF12LP19"
+          ],
+          "habilidadesCNCA": [
+            "1EF06_P",
+            "1EF14_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 8,
+          "codigoBase": "AM-1-F8",
+          "exemploCodigoMissao": "AM-1-F8-M01",
+          "nome": "Vila dos Bilhetes e Listas",
+          "bimestreSugerido": 3,
+          "foco": "Leitura, reconhecimento da estrutura e produção coletiva de listas, bilhetes, convites e avisos do cotidiano.",
+          "habilidadesBNCC": [
+            "EF01LP17",
+            "EF01LP20",
+            "EF12LP04",
+            "EF15LP01",
+            "EF01LP02"
+          ],
+          "habilidadesCNCA": [
+            "1EF14_P",
+            "1EF15_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 9,
+          "codigoBase": "AM-1-F9",
+          "exemploCodigoMissao": "AM-1-F9-M01",
+          "nome": "Oficina das Quadrinhas e Cantigas",
+          "bimestreSugerido": 3,
+          "foco": "Oralidade expressiva, escuta atenta e registro coletivo de textos da tradição oral.",
+          "habilidadesBNCC": [
+            "EF12LP05",
+            "EF01LP16",
+            "EF01LP18",
+            "EF15LP09",
+            "EF15LP10",
+            "EF01LP08"
+          ],
+          "habilidadesCNCA": [
+            "1EF06_P",
+            "1EF12_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 10,
+          "codigoBase": "AM-1-F10",
+          "exemploCodigoMissao": "AM-1-F10-M01",
+          "nome": "Galeria das Tirinhas e Imagens",
+          "bimestreSugerido": 4,
+          "foco": "Articulação entre texto verbal, ilustrações e recursos gráfico-visuais em tirinhas e livros ilustrados.",
+          "habilidadesBNCC": [
+            "EF15LP04",
+            "EF15LP14",
+            "EF15LP18",
+            "EF15LP02"
+          ],
+          "habilidadesCNCA": [
+            "1EF13_P",
+            "1EF14_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 11,
+          "codigoBase": "AM-1-F11",
+          "exemploCodigoMissao": "AM-1-F11-M01",
+          "nome": "Clube das Histórias e Descobertas",
+          "bimestreSugerido": 4,
+          "foco": "Leitura compartilhada e reconto de narrativas, identificação de elementos narrativos e leitura de textos informativos curtos.",
+          "habilidadesBNCC": [
+            "EF01LP25",
+            "EF01LP26",
+            "EF12LP17",
+            "EF15LP15",
+            "EF15LP16",
+            "EF15LP03"
+          ],
+          "habilidadesCNCA": [
+            "1EF11_P",
+            "1EF12_P"
+          ],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 12,
+          "codigoBase": "AM-1-F12",
+          "exemploCodigoMissao": "AM-1-F12-M01",
+          "nome": "Estação dos Primeiros Leitores",
+          "bimestreSugerido": 4,
+          "foco": "Leitura inicial de pequenos textos, antecipação, localização de informações explícitas e consolidação alfabética.",
+          "habilidadesBNCC": [
+            "EF12LP01",
+            "EF15LP01",
+            "EF15LP02",
+            "EF15LP03",
+            "EF01LP02",
+            "EF01LP03",
+            "EF01LP14"
+          ],
+          "habilidadesCNCA": [
+            "1EF08_P",
+            "1EF09_P",
+            "1EF10_P",
+            "1EF11_P",
+            "1EF15_P"
+          ],
+          "descritoresSAEB": []
+        }
+      ]
+    },
+    {
+      "ano": 2,
+      "titulo": "2º ano – Consolidando a alfabetização",
+      "preservarModuloExistente": false,
+      "focoFluencia": "Consolidação da precisão na decodificação de sílabas simples e complexas, ritmo de frases e compreensão de textos curtos.",
+      "fases": [
+        {
+          "numero": 1,
+          "codigoBase": "AM-2-F1",
+          "exemploCodigoMissao": "AM-2-F1-M01",
+          "nome": "Floresta da Alfabetização",
+          "bimestreSugerido": 1,
+          "foco": "Retomada das relações entre letras e sons, princípio acrofônico, manipulação silábica e leitura de palavras.",
+          "habilidadesBNCC": [
+            "EF12LP01",
+            "EF02LP02",
+            "EF02LP06",
+            "EF02LP07",
+            "EF01LP08"
+          ],
+          "habilidadesCNCA": [
+            "1EF05_P",
+            "1EF07_P",
+            "1EF08_P"
+          ],
+          "descritoresSAEB": [
+            "D01",
+            "D02",
+            "AMREF-SAEB2-ESCRITA_PALAVRAS"
+          ]
+        },
+        {
+          "numero": 2,
+          "codigoBase": "AM-2-F2",
+          "exemploCodigoMissao": "AM-2-F2-M01",
+          "nome": "Trilha das Sílabas Complexas",
+          "bimestreSugerido": 1,
+          "foco": "Leitura e escrita de palavras com estruturas silábicas CV, V, CVC e CCV, reconhecendo a vogal como núcleo silábico.",
+          "habilidadesBNCC": [
+            "EF02LP04",
+            "EF02LP02",
+            "EF12LP01"
+          ],
+          "habilidadesCNCA": [
+            "1EF08_P",
+            "1EF09_P"
+          ],
+          "descritoresSAEB": [
+            "D01",
+            "D02",
+            "AMREF-SAEB2-ESCRITA_PALAVRAS"
+          ]
+        },
+        {
+          "numero": 3,
+          "codigoBase": "AM-2-F3",
+          "exemploCodigoMissao": "AM-2-F3-M01",
+          "nome": "Montanha da Ortografia",
+          "bimestreSugerido": 1,
+          "foco": "Correspondências regulares (F/V, T/D, P/B, C/Q e E/O átonos finais), marcas de nasalidade (til, M e N) e sinônimos/antônimos com IN-/IM-.",
+          "habilidadesBNCC": [
+            "EF02LP03",
+            "EF02LP05",
+            "EF02LP10"
+          ],
+          "habilidadesCNCA": [
+            "1EF08_P",
+            "1EF09_P"
+          ],
+          "descritoresSAEB": [
+            "D01",
+            "D02",
+            "AMREF-SAEB2-ESCRITA_PALAVRAS"
+          ]
+        },
+        {
+          "numero": 4,
+          "codigoBase": "AM-2-F4",
+          "exemploCodigoMissao": "AM-2-F4-M01",
+          "nome": "Ponte das Frases",
+          "bimestreSugerido": 2,
+          "foco": "Organização de frases, segmentação convencional, uso de maiúscula, pontuação final e escrita revisada.",
+          "habilidadesBNCC": [
+            "EF02LP01",
+            "EF02LP08",
+            "EF02LP09",
+            "EF15LP06"
+          ],
+          "habilidadesCNCA": [
+            "2EF06_P"
+          ],
+          "descritoresSAEB": [
+            "D03",
+            "AMREF-SAEB2-PRODUCAO_TEXTO"
+          ]
+        },
+        {
+          "numero": 5,
+          "codigoBase": "AM-2-F5",
+          "exemploCodigoMissao": "AM-2-F5-M01",
+          "nome": "Jardim das Rimas e Poemas",
+          "bimestreSugerido": 2,
+          "foco": "Apreciação de poemas, cantigas e canções, explorando ritmo, rimas, aliterações e produção colaborativa em versos.",
+          "habilidadesBNCC": [
+            "EF12LP05",
+            "EF12LP07",
+            "EF12LP18",
+            "EF12LP19",
+            "EF02LP12"
+          ],
+          "habilidadesCNCA": [
+            "1EF06_P",
+            "1EF12_P"
+          ],
+          "descritoresSAEB": [
+            "D03",
+            "D06"
+          ]
+        },
+        {
+          "numero": 6,
+          "codigoBase": "AM-2-F6",
+          "exemploCodigoMissao": "AM-2-F6-M01",
+          "nome": "Vila dos Textos",
+          "bimestreSugerido": 2,
+          "foco": "Leitura, forma composicional e produção de bilhetes, cartas, avisos e relatos pessoais com marcadores temporais.",
+          "habilidadesBNCC": [
+            "EF12LP04",
+            "EF02LP13",
+            "EF02LP16",
+            "EF02LP17",
+            "EF15LP05"
+          ],
+          "habilidadesCNCA": [
+            "1EF14_P",
+            "1EF15_P"
+          ],
+          "descritoresSAEB": [
+            "D05",
+            "D06",
+            "AMREF-SAEB2-PRODUCAO_TEXTO"
+          ]
+        },
+        {
+          "numero": 7,
+          "codigoBase": "AM-2-F7",
+          "exemploCodigoMissao": "AM-2-F7-M01",
+          "nome": "Estação das Tirinhas e Quadrinhos",
+          "bimestreSugerido": 3,
+          "foco": "Construção de sentido articulando palavras, balões, expressões e ilustrações em textos multissemióticos.",
+          "habilidadesBNCC": [
+            "EF15LP04",
+            "EF15LP14",
+            "EF15LP18",
+            "EF15LP02"
+          ],
+          "habilidadesCNCA": [
+            "1EF13_P",
+            "2EF07_P"
+          ],
+          "descritoresSAEB": [
+            "D04",
+            "D08"
+          ]
+        },
+        {
+          "numero": 8,
+          "codigoBase": "AM-2-F8",
+          "exemploCodigoMissao": "AM-2-F8-M01",
+          "nome": "Vale da Compreensão",
+          "bimestreSugerido": 3,
+          "foco": "Localização de informações explícitas, sequência de acontecimentos, finalidade e inferências em textos verbais e multimodais.",
+          "habilidadesBNCC": [
+            "EF15LP01",
+            "EF15LP02",
+            "EF15LP03",
+            "EF02LP28"
+          ],
+          "habilidadesCNCA": [
+            "1EF15_P",
+            "2EF07_P",
+            "2EF08_P",
+            "2EF13_P"
+          ],
+          "descritoresSAEB": [
+            "D04",
+            "D05",
+            "D07",
+            "D08"
+          ]
+        },
+        {
+          "numero": 9,
+          "codigoBase": "AM-2-F9",
+          "exemploCodigoMissao": "AM-2-F9-M01",
+          "nome": "Ilha das Curiosidades",
+          "bimestreSugerido": 3,
+          "foco": "Leitura e compreensão de textos investigativos e curiosidades infantis, identificando tema e nuances de vocabulário.",
+          "habilidadesBNCC": [
+            "EF12LP17",
+            "EF15LP03",
+            "EF02LP10",
+            "EF15LP01"
+          ],
+          "habilidadesCNCA": [
+            "2EF07_P",
+            "2EF10_P",
+            "2EF11_P"
+          ],
+          "descritoresSAEB": [
+            "D04",
+            "D06",
+            "D07"
+          ]
+        },
+        {
+          "numero": 10,
+          "codigoBase": "AM-2-F10",
+          "exemploCodigoMissao": "AM-2-F10-M01",
+          "nome": "Bosque das Narrativas",
+          "bimestreSugerido": 4,
+          "foco": "Leitura autônoma e reescrita de contos e fábulas, identificando personagens, problema central e solução.",
+          "habilidadesBNCC": [
+            "EF02LP26",
+            "EF02LP27",
+            "EF02LP28",
+            "EF15LP15",
+            "EF15LP16"
+          ],
+          "habilidadesCNCA": [
+            "1EF12_P",
+            "2EF08_P",
+            "2EF13_P"
+          ],
+          "descritoresSAEB": [
+            "D06",
+            "D07",
+            "AMREF-SAEB2-PRODUCAO_TEXTO"
+          ]
+        },
+        {
+          "numero": 11,
+          "codigoBase": "AM-2-F11",
+          "exemploCodigoMissao": "AM-2-F11-M01",
+          "nome": "Oficina dos Pequenos Autores",
+          "bimestreSugerido": 4,
+          "foco": "Planejamento, escrita, reescrita, revisão e edição de relatos e pequenos textos com pontuação e legibilidade.",
+          "habilidadesBNCC": [
+            "EF15LP05",
+            "EF15LP06",
+            "EF15LP07",
+            "EF02LP01",
+            "EF02LP09",
+            "EF02LP17",
+            "EF02LP27"
+          ],
+          "habilidadesCNCA": [
+            "2EF06_P",
+            "1EF14_P"
+          ],
+          "descritoresSAEB": [
+            "AMREF-SAEB2-ESCRITA_PALAVRAS",
+            "AMREF-SAEB2-PRODUCAO_TEXTO"
+          ]
+        },
+        {
+          "numero": 12,
+          "codigoBase": "AM-2-F12",
+          "exemploCodigoMissao": "AM-2-F12-M01",
+          "nome": "Castelo dos Pequenos Leitores",
+          "bimestreSugerido": 4,
+          "foco": "Consolidação da leitura e escrita autônomas, fluência e desafios alinhados à matriz do SAEB/CNCA do 2º ano.",
+          "habilidadesBNCC": [
+            "EF12LP01",
+            "EF12LP17",
+            "EF02LP26",
+            "EF02LP01",
+            "EF02LP04"
+          ],
+          "habilidadesCNCA": [
+            "1EF08_P",
+            "1EF09_P",
+            "2EF06_P",
+            "2EF08_P",
+            "2EF10_P",
+            "2EF11_P",
+            "2EF13_P"
+          ],
+          "descritoresSAEB": [
+            "D01",
+            "D02",
+            "D03",
+            "D04",
+            "D05",
+            "D06",
+            "D07",
+            "D08",
+            "AMREF-SAEB2-ESCRITA_PALAVRAS",
+            "AMREF-SAEB2-PRODUCAO_TEXTO"
+          ]
+        }
+      ]
+    },
+    {
+      "ano": 3,
+      "titulo": "3º ano – Aventura da fluência",
+      "preservarModuloExistente": false,
+      "focoFluencia": "Leitura em voz alta e silenciosa com precisão, ritmo, entonação expressiva, respeito à pontuação e compreensão global.",
+      "fases": [
+        {
+          "numero": 1,
+          "codigoBase": "AM-3-F1",
+          "exemploCodigoMissao": "AM-3-F1-M01",
+          "nome": "Portal da Recomposição",
+          "bimestreSugerido": 1,
+          "foco": "Diagnóstico e retomada de habilidades de alfabetização, correspondências regulares, sílabas complexas e segmentação.",
+          "habilidadesBNCC": [
+            "EF12LP01",
+            "EF02LP03",
+            "EF02LP04",
+            "EF02LP08"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 2,
+          "codigoBase": "AM-3-F2",
+          "exemploCodigoMissao": "AM-3-F2-M01",
+          "nome": "Reino da Ortografia",
+          "bimestreSugerido": 1,
+          "foco": "Regularidades contextuais (C/QU, G/GU, R/RR, S/SS, nasalidade), estruturas silábicas variadas e dígrafos LH, NH e CH.",
+          "habilidadesBNCC": [
+            "EF03LP01",
+            "EF03LP02",
+            "EF03LP03",
+            "EF35LP13"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 3,
+          "codigoBase": "AM-3-F3",
+          "exemploCodigoMissao": "AM-3-F3-M01",
+          "nome": "Torre das Sílabas e Acentos",
+          "bimestreSugerido": 1,
+          "foco": "Contagem e classificação silábica, tonicidade, acentuação de monossílabos e oxítonas, afixos produtivos e consulta ao dicionário.",
+          "habilidadesBNCC": [
+            "EF03LP04",
+            "EF03LP05",
+            "EF03LP06",
+            "EF03LP10",
+            "EF35LP12"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 4,
+          "codigoBase": "AM-3-F4",
+          "exemploCodigoMissao": "AM-3-F4-M01",
+          "nome": "Ponte da Fluência",
+          "bimestreSugerido": 2,
+          "foco": "Leitura fluente com precisão, ritmo e expressividade, escuta atenta, pontuação de diálogos e respeito às variedades linguísticas.",
+          "habilidadesBNCC": [
+            "EF35LP01",
+            "EF03LP07",
+            "EF15LP09",
+            "EF15LP10",
+            "EF15LP16",
+            "EF35LP11"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 5,
+          "codigoBase": "AM-3-F5",
+          "exemploCodigoMissao": "AM-3-F5-M01",
+          "nome": "Floresta da Compreensão",
+          "bimestreSugerido": 2,
+          "foco": "Informações explícitas, inferências iniciais, sentido contextual e ideia central.",
+          "habilidadesBNCC": [
+            "EF15LP03",
+            "EF35LP03",
+            "EF35LP04",
+            "EF35LP05"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 6,
+          "codigoBase": "AM-3-F6",
+          "exemploCodigoMissao": "AM-3-F6-M01",
+          "nome": "Laboratório das Palavras e Frases",
+          "bimestreSugerido": 2,
+          "foco": "Diferenciação entre substantivos, verbos e adjetivos, prefixos e sufixos, pontuação em diálogos e retomada por pronomes.",
+          "habilidadesBNCC": [
+            "EF03LP07",
+            "EF03LP08",
+            "EF03LP09",
+            "EF03LP10",
+            "EF35LP14"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 7,
+          "codigoBase": "AM-3-F7",
+          "exemploCodigoMissao": "AM-3-F7-M01",
+          "nome": "Ilha dos Textos Instrucionais",
+          "bimestreSugerido": 3,
+          "foco": "Leitura autônoma e função social de receitas, regras de jogos, tutoriais e textos do cotidiano.",
+          "habilidadesBNCC": [
+            "EF03LP11",
+            "EF15LP01",
+            "EF15LP02",
+            "EF15LP03"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 8,
+          "codigoBase": "AM-3-F8",
+          "exemploCodigoMissao": "AM-3-F8-M01",
+          "nome": "Praça das Notícias e Publicidade",
+          "bimestreSugerido": 3,
+          "foco": "Leitura de notícias e cartas de leitor, análise de recursos persuasivos em anúncios e posicionamento sobre temas cotidianos.",
+          "habilidadesBNCC": [
+            "EF03LP18",
+            "EF03LP19",
+            "EF15LP01",
+            "EF35LP03",
+            "EF35LP15"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 9,
+          "codigoBase": "AM-3-F9",
+          "exemploCodigoMissao": "AM-3-F9-M01",
+          "nome": "Ilha dos Gêneros Textuais",
+          "bimestreSugerido": 3,
+          "foco": "Leitura e apreciação de fábulas, contos, poemas e quadrinhos, explorando ritmo, metáforas e articulação texto-imagem.",
+          "habilidadesBNCC": [
+            "EF15LP14",
+            "EF15LP15",
+            "EF15LP18",
+            "EF35LP21",
+            "EF35LP31"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 10,
+          "codigoBase": "AM-3-F10",
+          "exemploCodigoMissao": "AM-3-F10-M01",
+          "nome": "Vale das Narrativas",
+          "bimestreSugerido": 4,
+          "foco": "Compreensão e criação de narrativas ficcionais considerando enredo, personagens, foco narrativo e coesão textual.",
+          "habilidadesBNCC": [
+            "EF35LP25",
+            "EF35LP26",
+            "EF35LP29",
+            "EF35LP06",
+            "EF35LP14"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 11,
+          "codigoBase": "AM-3-F11",
+          "exemploCodigoMissao": "AM-3-F11-M01",
+          "nome": "Oficina de Parágrafos e Coesão",
+          "bimestreSugerido": 4,
+          "foco": "Organização de textos em parágrafos, uso de conectivos, pontuação e aplicação das convenções ortográficas.",
+          "habilidadesBNCC": [
+            "EF35LP07",
+            "EF35LP08",
+            "EF35LP09",
+            "EF03LP01"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 12,
+          "codigoBase": "AM-3-F12",
+          "exemploCodigoMissao": "AM-3-F12-M01",
+          "nome": "Castelo dos Escritores",
+          "bimestreSugerido": 4,
+          "foco": "Planejamento, produção, organização em parágrafos, revisão e edição final de textos autorais.",
+          "habilidadesBNCC": [
+            "EF15LP05",
+            "EF15LP06",
+            "EF15LP07",
+            "EF03LP08",
+            "EF03LP09",
+            "EF35LP07",
+            "EF35LP09",
+            "EF35LP25"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        }
+      ]
+    },
+    {
+      "ano": 4,
+      "titulo": "4º ano – Exploradores do conhecimento",
+      "preservarModuloExistente": false,
+      "focoFluencia": "Precisão, expressividade e sustentação da compreensão em textos narrativos e informativos progressivamente mais extensos.",
+      "fases": [
+        {
+          "numero": 1,
+          "codigoBase": "AM-4-F1",
+          "exemploCodigoMissao": "AM-4-F1-M01",
+          "nome": "Portal da Aprendizagem",
+          "bimestreSugerido": 1,
+          "foco": "Sondagem diagnóstica e recomposição das habilidades essenciais de leitura, fluência e ortografia.",
+          "habilidadesBNCC": [
+            "EF35LP01",
+            "EF03LP01",
+            "EF03LP03",
+            "EF15LP03"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 2,
+          "codigoBase": "AM-4-F2",
+          "exemploCodigoMissao": "AM-4-F2-M01",
+          "nome": "Vale da Fluência",
+          "bimestreSugerido": 1,
+          "foco": "Leitura precisa e expressiva com pontuação adequada e compreensão de textos narrativos mais longos.",
+          "habilidadesBNCC": [
+            "EF35LP01",
+            "EF04LP05",
+            "EF35LP21",
+            "EF35LP26"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 3,
+          "codigoBase": "AM-4-F3",
+          "exemploCodigoMissao": "AM-4-F3-M01",
+          "nome": "Trilha da Ortografia e Derivação",
+          "bimestreSugerido": 1,
+          "foco": "Regras ortográficas regulares e contextuais, ditongos AI/EI/OU, derivados com sufixos produtivos e grafias irregulares.",
+          "habilidadesBNCC": [
+            "EF04LP01",
+            "EF04LP02",
+            "EF04LP08",
+            "EF35LP13"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 4,
+          "codigoBase": "AM-4-F4",
+          "exemploCodigoMissao": "AM-4-F4-M01",
+          "nome": "Laboratório das Palavras",
+          "bimestreSugerido": 2,
+          "foco": "Consulta contextualizada ao dicionário, acentuação gráfica de paroxítonas, formação de palavras e ampliação de vocabulário.",
+          "habilidadesBNCC": [
+            "EF04LP03",
+            "EF04LP04",
+            "EF04LP08",
+            "EF35LP12",
+            "EF35LP05"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 5,
+          "codigoBase": "AM-4-F5",
+          "exemploCodigoMissao": "AM-4-F5-M01",
+          "nome": "Oficina de Concordância",
+          "bimestreSugerido": 2,
+          "foco": "Concordância verbal e nominal, pontuação em diálogos e vírgula em enumerações, vocativos e apostos.",
+          "habilidadesBNCC": [
+            "EF04LP06",
+            "EF04LP07",
+            "EF04LP05",
+            "EF35LP07"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 6,
+          "codigoBase": "AM-4-F6",
+          "exemploCodigoMissao": "AM-4-F6-M01",
+          "nome": "Floresta dos Investigadores",
+          "bimestreSugerido": 2,
+          "foco": "Informações explícitas e implícitas, ideia central, inferências contextuais e coesão pronominal.",
+          "habilidadesBNCC": [
+            "EF15LP03",
+            "EF35LP03",
+            "EF35LP04",
+            "EF35LP05",
+            "EF35LP06",
+            "EF35LP14"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 7,
+          "codigoBase": "AM-4-F7",
+          "exemploCodigoMissao": "AM-4-F7-M01",
+          "nome": "Redação das Notícias",
+          "bimestreSugerido": 3,
+          "foco": "Elementos centrais da notícia e distinção entre fatos relatados e opiniões em textos informativos.",
+          "habilidadesBNCC": [
+            "EF04LP14",
+            "EF04LP15",
+            "EF15LP01",
+            "EF35LP15"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 8,
+          "codigoBase": "AM-4-F8",
+          "exemploCodigoMissao": "AM-4-F8-M01",
+          "nome": "Estação da Ciência e Gráficos",
+          "bimestreSugerido": 3,
+          "foco": "Leitura de textos de divulgação científica infantil e compreensão da função de gráficos, diagramas e tabelas.",
+          "habilidadesBNCC": [
+            "EF04LP19",
+            "EF04LP20",
+            "EF15LP02",
+            "EF15LP04",
+            "EF15LP18"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 9,
+          "codigoBase": "AM-4-F9",
+          "exemploCodigoMissao": "AM-4-F9-M01",
+          "nome": "Universo dos Textos",
+          "bimestreSugerido": 3,
+          "foco": "Leitura de cartas pessoais de reclamação, poemas, quadrinhos e narrativas, observando variedades linguísticas, metáforas e foco narrativo.",
+          "habilidadesBNCC": [
+            "EF04LP10",
+            "EF15LP14",
+            "EF15LP15",
+            "EF35LP11",
+            "EF35LP29",
+            "EF35LP31"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 10,
+          "codigoBase": "AM-4-F10",
+          "exemploCodigoMissao": "AM-4-F10-M01",
+          "nome": "Ponte da Coesão Textual",
+          "bimestreSugerido": 4,
+          "foco": "Uso de pronomes, substituições lexicais, conectivos e paragrafação para dar continuidade ao texto.",
+          "habilidadesBNCC": [
+            "EF35LP06",
+            "EF35LP08",
+            "EF35LP09",
+            "EF35LP14"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 11,
+          "codigoBase": "AM-4-F11",
+          "exemploCodigoMissao": "AM-4-F11-M01",
+          "nome": "Arena dos Argumentos e Revisão",
+          "bimestreSugerido": 4,
+          "foco": "Escuta atenta, posicionamento crítico fundamentado, releitura e revisão ortográfica, pontual e de concordância.",
+          "habilidadesBNCC": [
+            "EF15LP10",
+            "EF35LP15",
+            "EF15LP06",
+            "EF04LP06",
+            "EF04LP07",
+            "EF35LP07"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        },
+        {
+          "numero": 12,
+          "codigoBase": "AM-4-F12",
+          "exemploCodigoMissao": "AM-4-F12-M01",
+          "nome": "Castelo dos Autores",
+          "bimestreSugerido": 4,
+          "foco": "Planejamento, produção textual e narrativa com coesão e conectivos, revisão e edição final.",
+          "habilidadesBNCC": [
+            "EF15LP05",
+            "EF15LP06",
+            "EF15LP07",
+            "EF35LP07",
+            "EF35LP08",
+            "EF35LP09",
+            "EF35LP25"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": []
+        }
+      ]
+    },
+    {
+      "ano": 5,
+      "titulo": "5º ano – Mestres da leitura",
+      "preservarModuloExistente": false,
+      "focoFluencia": "Leitura autônoma, precisa, expressiva e crítica de múltiplos gêneros, integrando fluência à interpretação profunda.",
+      "fases": [
+        {
+          "numero": 1,
+          "codigoBase": "AM-5-F1",
+          "exemploCodigoMissao": "AM-5-F1-M01",
+          "nome": "Portal da Recomposição",
+          "bimestreSugerido": 1,
+          "foco": "Diagnóstico e recuperação das habilidades essenciais de leitura, pontuação, ortografia e finalidade textual.",
+          "habilidadesBNCC": [
+            "EF35LP01",
+            "EF04LP01",
+            "EF04LP05",
+            "EF15LP03"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D1",
+            "D9"
+          ]
+        },
+        {
+          "numero": 2,
+          "codigoBase": "AM-5-F2",
+          "exemploCodigoMissao": "AM-5-F2-M01",
+          "nome": "Reino da Fluência",
+          "bimestreSugerido": 1,
+          "foco": "Leitura autônoma, precisa e expressiva com domínio ortográfico, acentuação e formação de palavras primitivas, compostas e derivadas.",
+          "habilidadesBNCC": [
+            "EF35LP01",
+            "EF05LP01",
+            "EF05LP03",
+            "EF05LP08",
+            "EF35LP21"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D1",
+            "D6",
+            "D7"
+          ]
+        },
+        {
+          "numero": 3,
+          "codigoBase": "AM-5-F3",
+          "exemploCodigoMissao": "AM-5-F3-M01",
+          "nome": "Oficina dos Verbos e Tempos",
+          "bimestreSugerido": 1,
+          "foco": "Identificação dos tempos verbais do indicativo e flexão verbal consistente com o sujeito.",
+          "habilidadesBNCC": [
+            "EF05LP05",
+            "EF05LP06",
+            "EF35LP07",
+            "EF05LP01"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D2",
+            "D10"
+          ]
+        },
+        {
+          "numero": 4,
+          "codigoBase": "AM-5-F4",
+          "exemploCodigoMissao": "AM-5-F4-M01",
+          "nome": "Cidade das Descobertas",
+          "bimestreSugerido": 2,
+          "foco": "Tema, ideia central, localização explícita, inferências, polissemia e sentido contextual de palavras e verbetes.",
+          "habilidadesBNCC": [
+            "EF15LP03",
+            "EF35LP03",
+            "EF35LP04",
+            "EF35LP05",
+            "EF05LP02",
+            "EF05LP08",
+            "EF05LP22"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D1",
+            "D3",
+            "D4",
+            "D6"
+          ]
+        },
+        {
+          "numero": 5,
+          "codigoBase": "AM-5-F5",
+          "exemploCodigoMissao": "AM-5-F5-M01",
+          "nome": "Ponte das Conjunções e Coesão",
+          "bimestreSugerido": 2,
+          "foco": "Recuperação e uso de relações coesivas por pronomes, conjunções e articuladores (causa, oposição, tempo, condição, conclusão e finalidade).",
+          "habilidadesBNCC": [
+            "EF35LP06",
+            "EF35LP14",
+            "EF05LP07",
+            "EF05LP27",
+            "EF35LP08"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D2",
+            "D8",
+            "D12"
+          ]
+        },
+        {
+          "numero": 6,
+          "codigoBase": "AM-5-F6",
+          "exemploCodigoMissao": "AM-5-F6-M01",
+          "nome": "Laboratório da Interpretação",
+          "bimestreSugerido": 2,
+          "foco": "Pontuação expressiva, variação linguística, efeitos de humor e ironia em piadas, anedotas, cartuns e tirinhas.",
+          "habilidadesBNCC": [
+            "EF05LP04",
+            "EF05LP10",
+            "EF15LP14",
+            "EF35LP11",
+            "EF35LP29"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D5",
+            "D10",
+            "D13",
+            "D14"
+          ]
+        },
+        {
+          "numero": 7,
+          "codigoBase": "AM-5-F7",
+          "exemploCodigoMissao": "AM-5-F7-M01",
+          "nome": "Observatório de Gráficos e Infográficos",
+          "bimestreSugerido": 3,
+          "foco": "Leitura comparada e interpretação de textos multimodais com gráficos, tabelas, anúncios e ilustrações.",
+          "habilidadesBNCC": [
+            "EF05LP23",
+            "EF15LP04",
+            "EF15LP18",
+            "EF15LP03"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D1",
+            "D5",
+            "D9"
+          ]
+        },
+        {
+          "numero": 8,
+          "codigoBase": "AM-5-F8",
+          "exemploCodigoMissao": "AM-5-F8-M01",
+          "nome": "Estação das Fontes e Notícias",
+          "bimestreSugerido": 3,
+          "foco": "Leitura de notícias, reportagens e vlogs argumentativos e comparação de confiabilidade entre fontes distintas.",
+          "habilidadesBNCC": [
+            "EF05LP15",
+            "EF05LP16",
+            "EF15LP01",
+            "EF35LP03"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D6",
+            "D9",
+            "D11",
+            "D15"
+          ]
+        },
+        {
+          "numero": 9,
+          "codigoBase": "AM-5-F9",
+          "exemploCodigoMissao": "AM-5-F9-M01",
+          "nome": "Universo da Leitura Crítica",
+          "bimestreSugerido": 3,
+          "foco": "Distinção entre fatos e opiniões, argumentação fundamentada e leitura autônoma de regras de jogo e textos instrucionais.",
+          "habilidadesBNCC": [
+            "EF35LP15",
+            "EF05LP09",
+            "EF05LP15",
+            "EF05LP26"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D9",
+            "D11",
+            "D12",
+            "D15"
+          ]
+        },
+        {
+          "numero": 10,
+          "codigoBase": "AM-5-F10",
+          "exemploCodigoMissao": "AM-5-F10-M01",
+          "nome": "Clube das Narrativas e Poemas",
+          "bimestreSugerido": 4,
+          "foco": "Análise de enredo, conflito gerador, foco narrativo, relações causais, ritmo e metáforas em narrativas e versos.",
+          "habilidadesBNCC": [
+            "EF35LP21",
+            "EF35LP26",
+            "EF35LP29",
+            "EF35LP31",
+            "EF05LP04",
+            "EF15LP16"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D4",
+            "D7",
+            "D8",
+            "D14"
+          ]
+        },
+        {
+          "numero": 11,
+          "codigoBase": "AM-5-F11",
+          "exemploCodigoMissao": "AM-5-F11-M01",
+          "nome": "Oficina de Produção e Revisão Autoral",
+          "bimestreSugerido": 4,
+          "foco": "Planejamento, escrita em parágrafos coesos com articuladores, revisão gramatical, ortográfica e edição final de textos.",
+          "habilidadesBNCC": [
+            "EF15LP05",
+            "EF15LP06",
+            "EF15LP07",
+            "EF35LP08",
+            "EF35LP09",
+            "EF05LP26",
+            "EF05LP27"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D2",
+            "D12",
+            "D14"
+          ]
+        },
+        {
+          "numero": 12,
+          "codigoBase": "AM-5-F12",
+          "exemploCodigoMissao": "AM-5-F12-M01",
+          "nome": "Castelo dos Mestres",
+          "bimestreSugerido": 4,
+          "foco": "Desafios integradores, simulados pedagógicos alinhados à matriz oficial do SAEB e consolidação final.",
+          "habilidadesBNCC": [
+            "EF35LP01",
+            "EF35LP03",
+            "EF35LP04",
+            "EF35LP06",
+            "EF05LP05",
+            "EF05LP06",
+            "EF05LP26"
+          ],
+          "habilidadesCNCA": [],
+          "descritoresSAEB": [
+            "D1",
+            "D2",
+            "D3",
+            "D4",
+            "D5",
+            "D6",
+            "D7",
+            "D8",
+            "D9",
+            "D10",
+            "D11",
+            "D12",
+            "D13",
+            "D14",
+            "D15"
+          ]
+        }
+      ]
+    }
+  ],
+  "pendenciasConferencia": [
+    "Conferir matrizes específicas do CNCA de cada ciclo e ano, particularmente 3º, 4º e 5º ano e instrumentos de escrita.",
+    "Atualizar versão e situação da matriz SAEB quando forem divulgadas as orientações oficiais da edição de 2027.",
+    "Validar o vínculo de cada missão à habilidade pelo enunciado, resposta esperada e evidência observável; uma missão não comprova domínio integral de uma habilidade apenas por conter seu código."
+  ]
+}

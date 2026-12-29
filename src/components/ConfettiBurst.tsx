@@ -18,7 +18,10 @@ const PIECES = [
 ];
 
 export function ConfettiBurst({ active, calmMode = false }: ConfettiBurstProps) {
-  if (!active || calmMode) return null;
+  const globalReducedMotion =
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.reducedMotion === 'true';
+  if (!active || calmMode || globalReducedMotion) return null;
 
   return (
     <div

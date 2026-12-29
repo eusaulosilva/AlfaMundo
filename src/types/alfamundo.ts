@@ -1,5 +1,14 @@
 export type TerritoryId = 'floresta' | 'ilha' | 'reino' | 'trem' | 'vila' | 'castelo';
 
+export type GradeYear = 1 | 2 | 3 | 4 | 5;
+
+export type EnrollmentStatus = 'none' | 'pending' | 'approved' | 'rejected' | 'removed';
+
+export type LearningIndicatorId =
+  | 'ainda_nao_demonstrada'
+  | 'realiza_com_apoio'
+  | 'realiza_com_autonomia';
+
 export type BimesterNumber = 1 | 2 | 3 | 4;
 
 export type AccountRole = 'teacher' | 'student';
@@ -107,11 +116,16 @@ export interface AuthorizedTeacher {
   createdAt: string;
 }
 
+export type FontScale = 'normal' | 'large' | 'xlarge';
+
 export interface InclusiveSettings {
   uppercaseOnly: boolean;
   slowSpeech: boolean;
   highContrast: boolean;
   autoRead: boolean;
+  fontScale?: FontScale;
+  reducedMotion?: boolean;
+  adaptedMode?: boolean;
 }
 
 export interface WorldStars {
@@ -132,6 +146,10 @@ export interface StudentProfile {
   name: string;
   turma: string;
   turno: SchoolShift;
+  gradeYear?: GradeYear;
+  enrollmentStatus?: EnrollmentStatus;
+  classCodeUsed?: string;
+  enrollmentReviewedAt?: string;
   phase: LiteracyPhase;
   stars: number;
   totalStarsEarned: number;
@@ -445,7 +463,29 @@ export interface ClassCode {
   teacherName: string;
   turma: string;
   turno: SchoolShift;
+  gradeYear?: GradeYear;
+  schoolYear?: number;
   active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EnrollmentRequest {
+  id: string;
+  classCode: string;
+  teacherOwnerId: string;
+  teacherName: string;
+  turma: string;
+  turno: SchoolShift;
+  gradeYear: GradeYear;
+  schoolYear: number;
+  parentUid: string;
+  parentName: string;
+  parentEmail: string;
+  studentName: string;
+  status: 'pending' | 'approved' | 'rejected';
+  approvedStudentId?: string;
+  teacherNote?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -457,6 +497,163 @@ export interface WeeklyMissionAssignment {
   note: string;
   dueDate: string;
   updatedAt: string;
+}
+
+export type MultiYearActivityType =
+  | 'jogo_interativo'
+  | 'ditado_magico'
+  | 'compreensao_texto'
+  | 'producao_revisao'
+  | 'fluencia_multifatorial'
+  | 'sondagem_formativa';
+
+export type FluencyExpressivenessLevel =
+  | 'em_desenvolvimento'
+  | 'adequada'
+  | 'expressiva';
+
+export interface MultiYearFluencyMetrics {
+  /** Velocidade observada (apenas um dos indicadores — sem meta fixa obrigatória única) */
+  ppm: number;
+  accuracyPercent: number;
+  expressiveness: FluencyExpressivenessLevel;
+  comprehensionPercent: number;
+}
+
+export type MissionQuestionKind =
+  | 'multipla_escolha'
+  | 'ditado'
+  | 'ordenacao'
+  | 'producao_guiada'
+  | 'fluencia_leitura';
+
+export interface MissionQuestion {
+  id: string;
+  kind: MissionQuestionKind;
+  prompt: string;
+  /** Texto auxiliar opcional lido pelo TTS */
+  spokenPrompt?: string;
+  /** Apoio visual/dica exibida especialmente no modo adaptado */
+  adaptedHint?: string;
+  /** Alternativas para múltipla escolha (ou apoio no modo adaptado para ditado) */
+  options?: string[];
+  /** Resposta esperada (texto exato para múltipla escolha/ditado ou frase ordenada) */
+  expectedAnswer?: string;
+  /** Peças embaralhadas para ordenação de sílabas/palavras/frases */
+  orderTokens?: string[];
+  /** Texto curto para leitura fluente (quando kind === 'fluencia_leitura') */
+  readingPassage?: string;
+  /** Critérios observáveis de produção/revisão textual */
+  writingChecklist?: string[];
+  /** Explicação acolhedora da Lumi após responder */
+  feedback: string;
+}
+
+export interface MultiYearMission {
+  /** Código único no padrão AM-[ANO]-F[FASE]-M[NUMERO] */
+  missionCode: string;
+  gradeYear: GradeYear;
+  phaseNumber: number;
+  bimester: BimesterNumber;
+  title: string;
+  subtitle: string;
+  activityType: MultiYearActivityType;
+  bnccCodes: string[];
+  saebCodes: string[];
+  cncaCodes?: string[];
+  /** Texto-base da atividade (para compreensão, interpretação, fluência ou revisão) */
+  baseText?: {
+    title: string;
+    genre: string;
+    body: string;
+    sourceNote?: string;
+  };
+  estimatedMinutes: number;
+  starsReward: number;
+  questions: MissionQuestion[];
+}
+
+export interface MissionAttemptRecord {
+  id: string;
+  ownerId: string;
+  parentUid: string;
+  familyEmail: string;
+  studentId: string;
+  studentName: string;
+  missionCode: string;
+  gradeYear: GradeYear;
+  phaseNumber: number;
+  bimester: BimesterNumber;
+  activityType: MultiYearActivityType;
+  bnccCodes: string[];
+  saebCodes: string[];
+  score: number;
+  totalQuestions: number;
+  starsEarned: number;
+  indicatorId: LearningIndicatorId;
+  fluencyMetrics?: MultiYearFluencyMetrics;
+  writtenResponse?: string;
+  adaptedModeUsed: boolean;
+  source: 'digital' | 'impresso';
+  teacherNote?: string;
+  createdAt: string;
+}
+
+export type RecompositionAssignmentStatus = 'ativa' | 'concluida';
+
+/**
+ * Atribuição pontual e privada de uma missão no Portal da Recomposição das Aprendizagens.
+ * ID determinístico no Firestore: `${studentId}__${missionCode}`.
+ * Nunca altera o gradeYear do aluno nem retira estrelas/medalhas conquistadas.
+ */
+export interface RecompositionAssignment {
+  id: string;
+  ownerId: string;
+  parentUid: string;
+  familyEmail: string;
+  studentId: string;
+  studentName: string;
+  studentGradeYear: GradeYear;
+  missionCode: string;
+  targetGradeYear: GradeYear;
+  phaseNumber: number;
+  bimester: BimesterNumber;
+  missionTitle: string;
+  reason: string;
+  source: 'diagnostico_validado' | 'recomendacao_docente';
+  status: RecompositionAssignmentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AdaptiveRecommendationKind = 'reforco_recomposicao' | 'novo_desafio';
+
+export interface AdaptiveRecommendation {
+  kind: AdaptiveRecommendationKind;
+  missionCode: string;
+  targetGradeYear: GradeYear;
+  missionTitle: string;
+  bnccCodes: string[];
+  reason: string;
+  requiresTeacherApproval: boolean;
+}
+
+/**
+ * Registro privado de intervenção pedagógica da professora (por aluno ou turma).
+ */
+export interface PedagogicalIntervention {
+  id: string;
+  ownerId: string;
+  scope: 'aluno' | 'turma';
+  studentId?: string;
+  studentName?: string;
+  turma: string;
+  gradeYear: GradeYear;
+  date: string; // YYYY-MM-DD
+  focusSkill: string;
+  indicatorBefore?: LearningIndicatorId;
+  notes: string;
+  createdAt: string;
 }
 
 export type AppView =

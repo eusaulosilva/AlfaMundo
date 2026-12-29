@@ -22,13 +22,18 @@ import {
   subscribeFamilyStudents,
   subscribeFluencyRecords,
   subscribeFluencyTimedTests,
+  subscribeMissionAttempts,
+  subscribeParentEnrollmentRequests,
+  subscribePedagogicalInterventions,
   subscribePedagogicalPlans,
   subscribePlanAttachments,
   subscribeReadingBanks,
   subscribeReadingEntries,
+  subscribeRecompositionAssignments,
   subscribeSharedParentAttachments,
   subscribeSharedParentPlans,
   subscribeTeacherClassCodes,
+  subscribeTeacherEnrollmentRequests,
   subscribeTeacherReleaseSettings,
   subscribeTeacherStudents,
   subscribeVoiceClips,
@@ -50,9 +55,13 @@ import type {
   ClassCode,
   DiagnosticSession,
   DiagnosticSurvey,
+  EnrollmentRequest,
   FluencyRecord,
   FluencyTimedTest,
+  MissionAttemptRecord,
+  PedagogicalIntervention,
   PedagogicalPlan,
+  RecompositionAssignment,
   PedagogicalPlanAttachment,
   ReadingBank,
   ReadingEntry,
@@ -115,6 +124,10 @@ export function useAlfaMundoCloud({
   const [fluencyTimedTests, setFluencyTimedTests] = useState<FluencyTimedTest[]>([]);
   const [voiceClips, setVoiceClips] = useState<Record<string, VoiceClip>>({});
   const [classCodes, setClassCodes] = useState<ClassCode[]>([]);
+  const [enrollmentRequests, setEnrollmentRequests] = useState<EnrollmentRequest[]>([]);
+  const [missionAttempts, setMissionAttempts] = useState<MissionAttemptRecord[]>([]);
+  const [recompositionAssignments, setRecompositionAssignments] = useState<RecompositionAssignment[]>([]);
+  const [pedagogicalInterventions, setPedagogicalInterventions] = useState<PedagogicalIntervention[]>([]);
   const [authorizedTeachers, setAuthorizedTeachers] = useState<AuthorizedTeacher[]>([]);
   const [bnccSkills, setBnccSkills] = useState<BnccSkill[]>(BNCC_SKILLS_1ANO_SEED);
   const [readingBanks, setReadingBanks] = useState<ReadingBank[]>(READING_BANKS_SEED);
@@ -210,6 +223,10 @@ export function useAlfaMundoCloud({
         setFluencyTimedTests([]);
         setVoiceClips({});
         setClassCodes([]);
+        setEnrollmentRequests([]);
+        setMissionAttempts([]);
+        setRecompositionAssignments([]);
+        setPedagogicalInterventions([]);
         setAuthorizedTeachers([]);
         setSelectedStudentId(null);
         setAreaMode('estudante');
@@ -473,6 +490,16 @@ export function useAlfaMundoCloud({
       const unsubFluency = subscribeFluencyRecords('ownerId', user.uid, setFluencyRecords);
       const unsubTimed = subscribeFluencyTimedTests('ownerId', user.uid, setFluencyTimedTests);
       const unsubClassCodes = subscribeTeacherClassCodes(user.uid, setClassCodes);
+      const unsubEnrollReqs = subscribeTeacherEnrollmentRequests(user.uid, setEnrollmentRequests);
+      const unsubMissionAttempts = subscribeMissionAttempts('ownerId', user.uid, setMissionAttempts);
+      const unsubRecomposition = subscribeRecompositionAssignments(
+        { ownerId: user.uid },
+        setRecompositionAssignments
+      );
+      const unsubInterventions = subscribePedagogicalInterventions(
+        user.uid,
+        setPedagogicalInterventions
+      );
       return () => {
         unsubLogs();
         unsubReading();
@@ -484,11 +511,20 @@ export function useAlfaMundoCloud({
         unsubFluency();
         unsubTimed();
         unsubClassCodes();
+        unsubEnrollReqs();
+        unsubMissionAttempts();
+        unsubRecomposition();
+        unsubInterventions();
       };
     }
     setPedagogicalPlans([]);
     setPlanAttachments([]);
     setClassCodes([]);
+    setPedagogicalInterventions([]);
+    const unsubParentEnrollReqs = subscribeParentEnrollmentRequests(
+      user.uid,
+      setEnrollmentRequests
+    );
 
     // Verified parent merges parentUid (home records) + familyEmail (school-linked and legacy pre-Etapa-1 home records)
     if (user.emailVerified && userEmail) {
@@ -588,6 +624,15 @@ export function useAlfaMundoCloud({
         diagByEmail = items;
         emitDiag();
       });
+      const unsubMissionAttempts = subscribeMissionAttempts(
+        'familyEmail',
+        userEmail,
+        setMissionAttempts
+      );
+      const unsubRecomposition = subscribeRecompositionAssignments(
+        { familyEmail: userEmail },
+        setRecompositionAssignments
+      );
       return () => {
         unsubLogsParent();
         unsubLogsEmail();
@@ -600,6 +645,9 @@ export function useAlfaMundoCloud({
         unsubTimedEmail();
         unsubDiagParent();
         unsubDiagEmail();
+        unsubMissionAttempts();
+        unsubRecomposition();
+        unsubParentEnrollReqs();
       };
     }
 
@@ -610,12 +658,15 @@ export function useAlfaMundoCloud({
     const unsubTimed = subscribeFluencyTimedTests('parentUid', user.uid, setFluencyTimedTests);
     const unsubDiag = subscribeDiagnosticSessions('parentUid', user.uid, setDiagnosticSessions);
     setSurveys([]);
+    setMissionAttempts([]);
+    setRecompositionAssignments([]);
     return () => {
       unsubLogs();
       unsubReading();
       unsubFluency();
       unsubTimed();
       unsubDiag();
+      unsubParentEnrollReqs();
     };
   }, [user, accountRole, linkedTeacherIdForScope]);
 
@@ -643,7 +694,10 @@ export function useAlfaMundoCloud({
     }
 
     const teacherLinked = cloudStudents.find(
-      (s) => s.ownerId !== user.uid && !blockedVoiceTeacherIds.includes(s.ownerId)
+      (s) =>
+        s.ownerId !== user.uid &&
+        s.enrollmentStatus === 'approved' &&
+        !blockedVoiceTeacherIds.includes(s.ownerId)
     );
     const isLinkReconciled =
       Boolean(teacherLinked) &&
@@ -706,6 +760,10 @@ export function useAlfaMundoCloud({
     fluencyTimedTests,
     voiceClips,
     classCodes,
+    enrollmentRequests,
+    missionAttempts,
+    recompositionAssignments,
+    pedagogicalInterventions,
     authorizedTeachers,
     bnccSkills,
     readingBanks,

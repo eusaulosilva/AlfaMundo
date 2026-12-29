@@ -1,37 +1,62 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Edit3, KeyRound, Pause, Play, Plus, Share2, Trash2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Edit3,
+  KeyRound,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Share2,
+  Trash2,
+} from 'lucide-react';
+import { ALL_GRADE_YEARS } from '../data/pedagogicalCatalog';
 import { formatFriendlyError } from '../lib/literacyFormat';
-import type { ClassCode, SchoolShift } from '../types/alfamundo';
+import type { ClassCode, GradeYear, SchoolShift } from '../types/alfamundo';
 
 interface ClassCodeManagerProps {
   classCodes: ClassCode[];
   turmaSuggestions: string[];
   teacherName: string;
-  onCreateCode: (input: { teacherName: string; turma: string; turno: SchoolShift }) => Promise<string>;
+  onCreateCode: (input: {
+    teacherName: string;
+    turma: string;
+    turno: SchoolShift;
+    gradeYear: GradeYear;
+    schoolYear: number;
+  }) => Promise<string>;
+  onRegenerateCode?: (code: ClassCode) => Promise<string>;
   onUpdateTeacherName?: (code: string, teacherName: string) => Promise<void>;
   onToggleActive: (code: string, active: boolean) => Promise<void>;
   onDeleteCode: (code: string) => Promise<void>;
 }
 
 /**
- * Gerador e gestor de Códigos da Turma no Painel da Professora.
- * Permite aos pais vincular o filho à turma em 1 toque sem risco de erro de digitação de e-mail.
+ * Gerador e gestor de Códigos da Turma (1º ao 5º ano) no Painel da Professora.
+ * Os pais digitam o código na Área dos Pais para solicitar matrícula, que entra como
+ * pendente até a aprovação docente.
  */
 export function ClassCodeManager({
   classCodes,
   turmaSuggestions,
   teacherName,
   onCreateCode,
+  onRegenerateCode,
   onUpdateTeacherName,
   onToggleActive,
   onDeleteCode,
 }: ClassCodeManagerProps) {
+  const currentYear = new Date().getFullYear();
+  const [gradeYear, setGradeYear] = useState<GradeYear>(1);
+  const [schoolYear, setSchoolYear] = useState<number>(currentYear);
   const [turma, setTurma] = useState(turmaSuggestions[0] || '1º Ano A');
   const [turno, setTurno] = useState<SchoolShift>('Manhã');
   const [teacherLabel, setTeacherLabel] = useState(teacherName || 'Professora Kátia Valeria Rocha');
   const [editingCode, setEditingCode] = useState<string | null>(null);
   const [editingTeacherName, setEditingTeacherName] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [regeneratingCode, setRegeneratingCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState<string | null>(null);
@@ -42,6 +67,16 @@ export function ClassCodeManager({
       setTeacherLabel(teacherName);
     }
   }, [teacherName]);
+
+  const handleGradeChange = (nextGrade: GradeYear) => {
+    setGradeYear(nextGrade);
+    // Se o nome da turma segue o padrão "Xº Ano ...", atualiza automaticamente o ano no prefixo
+    if (/^[1-5]º Ano/i.test(turma.trim())) {
+      setTurma(turma.trim().replace(/^[1-5]º Ano/i, `${nextGrade}º Ano`));
+    } else if (!turma.trim()) {
+      setTurma(`${nextGrade}º Ano A`);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,10 +89,12 @@ export function ClassCodeManager({
         teacherName: resolvedLabel,
         turma: turma.trim(),
         turno,
+        gradeYear,
+        schoolYear,
       });
       setNotice({
         type: 'ok',
-        text: `Código ${code} gerado para ${turma.trim()} (${resolvedLabel})! Compartilhe com as famílias.`,
+        text: `Código ${code} gerado para ${turma.trim()} (${gradeYear}º ano • ${schoolYear})! Compartilhe com as famílias e aprove as solicitações na fila abaixo.`,
       });
     } catch (err) {
       setNotice({
@@ -66,6 +103,33 @@ export function ClassCodeManager({
       });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRegenerate = async (c: ClassCode) => {
+    if (!onRegenerateCode) return;
+    if (
+      !window.confirm(
+        `Gerar um novo código para ${c.turma} (${c.gradeYear || 1}º ano)? O código anterior (${c.code}) será pausado para novas solicitações.`
+      )
+    ) {
+      return;
+    }
+    setRegeneratingCode(c.code);
+    setNotice(null);
+    try {
+      const newCode = await onRegenerateCode(c);
+      setNotice({
+        type: 'ok',
+        text: `Novo código ${newCode} gerado para ${c.turma}! O código anterior (${c.code}) foi pausado.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'err',
+        text: formatFriendlyError(err, 'Não foi possível regenerar o código da turma.'),
+      });
+    } finally {
+      setRegeneratingCode(null);
     }
   };
 
@@ -110,9 +174,9 @@ export function ClassCodeManager({
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
         : 'https://alfamundo.cloud.run';
-    return `Olá, família! 🦉✨ Para acompanhar a alfabetização da turma ${c.turma}${
-      c.turno ? ` (${c.turno})` : ''
-    } com ${c.teacherName || teacherName} no AlfaMundo, acesse ${appUrl}, entre na Área do Estudante & Pais e informe o Código da Turma: ${c.code}`;
+    return `Olá, família! 🦉✨ Para solicitar a matrícula na turma ${c.turma} (${c.gradeYear || 1}º ano${
+      c.turno ? ` • ${c.turno}` : ''
+    }) com ${c.teacherName || teacherName} no AlfaMundo, acesse ${appUrl}, entre na Área do Estudante & Pais e informe o Código da Turma: ${c.code}`;
   };
 
   return (
@@ -121,14 +185,15 @@ export function ClassCodeManager({
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-extrabold text-indigo-900">
             <KeyRound className="h-3.5 w-3.5" />
-            Vínculo Rápido por Código da Turma
+            Cadastro de Turmas (1º ao 5º ano) & Códigos de Convite
           </span>
           <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900">
-            Códigos de Convite para as Famílias
+            Códigos de Convite com Aprovação Docente
           </h3>
           <p className="text-xs font-semibold text-slate-600">
-            Os pais digitam o código na Área dos Pais e o aluno já entra vinculado à sua turma, com
-            acesso às suas gravações de voz, bimestres liberados e acompanhamentos compartilhados.
+            Crie turmas do 1º ao 5º ano e compartilhe o código. As famílias enviam a solicitação,
+            mas o conteúdo só é liberado após sua aprovação no painel (exclusivamente para o ano
+            escolar da turma).
           </p>
         </div>
       </div>
@@ -147,7 +212,23 @@ export function ClassCodeManager({
       )}
 
       <form onSubmit={handleCreate} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-        <div className="sm:col-span-4">
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
+            Ano Escolar
+          </label>
+          <select
+            value={gradeYear}
+            onChange={(e) => handleGradeChange(Number(e.target.value) as GradeYear)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-extrabold text-indigo-900"
+          >
+            {ALL_GRADE_YEARS.map((y) => (
+              <option key={y} value={y}>
+                {y}º Ano
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="sm:col-span-3">
           <label className="mb-1 block text-[11px] font-extrabold text-slate-700">Turma</label>
           <input
             type="text"
@@ -155,13 +236,13 @@ export function ClassCodeManager({
             onChange={(e) => setTurma(e.target.value)}
             maxLength={40}
             required
-            placeholder="Ex.: 1º Ano A"
+            placeholder={`Ex.: ${gradeYear}º Ano A`}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
           />
         </div>
-        <div className="sm:col-span-4">
+        <div className="sm:col-span-3">
           <label className="mb-1 block text-[11px] font-extrabold text-slate-700">
-            Nome da Professora (exibido aos pais)
+            Nome da Professora
           </label>
           <input
             type="text"
@@ -174,17 +255,28 @@ export function ClassCodeManager({
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-[11px] font-extrabold text-slate-700">Turno</label>
-          <select
-            value={turno}
-            onChange={(e) => setTurno(e.target.value as SchoolShift)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900"
-          >
-            <option value="Manhã">Manhã</option>
-            <option value="Tarde">Tarde</option>
-            <option value="Integral">Integral</option>
-            <option value="">Não informado</option>
-          </select>
+          <label className="mb-1 block text-[11px] font-extrabold text-slate-700">Turno / Ano</label>
+          <div className="flex gap-1.5">
+            <select
+              value={turno}
+              onChange={(e) => setTurno(e.target.value as SchoolShift)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs font-bold text-slate-900"
+            >
+              <option value="Manhã">Manhã</option>
+              <option value="Tarde">Tarde</option>
+              <option value="Integral">Integral</option>
+              <option value="">—</option>
+            </select>
+            <input
+              type="number"
+              min={2024}
+              max={2035}
+              value={schoolYear}
+              onChange={(e) => setSchoolYear(Number(e.target.value) || currentYear)}
+              aria-label="Ano letivo"
+              className="w-16 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs font-bold text-slate-900"
+            />
+          </div>
         </div>
         <div className="flex items-end sm:col-span-2">
           <button
@@ -215,10 +307,20 @@ export function ClassCodeManager({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-mono text-base font-black tracking-wider text-indigo-900">
-                    {c.code}
-                  </span>
-                  <p className="text-[11px] font-bold text-slate-600">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-base font-black tracking-wider text-indigo-900">
+                      {c.code}
+                    </span>
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-900">
+                      {c.gradeYear || 1}º ano
+                    </span>
+                    {c.schoolYear && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                        {c.schoolYear}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] font-bold text-slate-600">
                     {c.turma}
                     {c.turno ? ` • ${c.turno}` : ''}
                   </p>
@@ -288,8 +390,21 @@ export function ClassCodeManager({
                   ) : (
                     <Share2 className="h-3.5 w-3.5" />
                   )}
-                  {copiedInvite === c.code ? 'Convite copiado!' : 'Copiar convite WhatsApp'}
+                  {copiedInvite === c.code ? 'Convite copiado!' : 'Convite WhatsApp'}
                 </button>
+                {onRegenerateCode && (
+                  <button
+                    type="button"
+                    disabled={regeneratingCode === c.code}
+                    onClick={() => void handleRegenerate(c)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${regeneratingCode === c.code ? 'animate-spin' : ''}`}
+                    />
+                    Regenerar
+                  </button>
+                )}
                 {onUpdateTeacherName && (
                   <button
                     type="button"
@@ -335,3 +450,4 @@ export function ClassCodeManager({
     </section>
   );
 }
+

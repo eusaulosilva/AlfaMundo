@@ -71,6 +71,27 @@
   transition-duration: 0.01ms !important;
 }
 
+/* Etapa 2: Escala de tamanho das letras e modo de redução de estímulos visuais (1º ao 5º ano) */
+html[data-font-scale="large"] {
+  font-size: 112.5%;
+}
+
+html[data-font-scale="xlarge"] {
+  font-size: 125%;
+}
+
+.inclusive-reduced-motion *,
+html[data-reduced-motion="true"] * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-reduced-motion="true"] .map-canvas {
+  background-image: none !important;
+}
+
 /* Soft storybook dot pattern for the world map */
 .map-canvas {
   background-image: radial-gradient(rgba(217, 119, 6, 0.14) 1.5px, transparent 1.5px);

@@ -17,9 +17,11 @@ import { db, handleFirestoreError, OperationType } from "../firebase";
 import { deduplicateFamilyStudents } from "../studentDedupe";
 import type {
   AttemptLog,
+  EnrollmentStatus,
   FluencyLevel,
   FluencyRecord,
   FluencyTimedTest,
+  GradeYear,
   InclusiveSettings,
   LiteracyPhase,
   ReadingBankCategory,
@@ -29,7 +31,7 @@ import type {
   StudentProfile,
   TerritoryId,
 } from "../../types/alfamundo";
-import { hydrateStudent, normalizeEmail } from "./shared";
+import { hydrateStudent, inferGradeYearFromTurma, normalizeEmail } from "./shared";
 
 // Teacher-scoped subscriptions (by ownerId)
 export function subscribeTeacherStudents(
@@ -219,6 +221,9 @@ export async function createStudentInCloud(
     name: string;
     turma: string;
     turno?: SchoolShift;
+    gradeYear?: GradeYear;
+    enrollmentStatus?: EnrollmentStatus;
+    classCodeUsed?: string;
     phase: LiteracyPhase;
     createdByRole: StudentCreatorRole;
     parentUid?: string;
@@ -228,20 +233,28 @@ export async function createStudentInCloud(
   }
 ): Promise<string> {
   const now = new Date().toISOString();
+  const cleanTurma = input.turma.trim().slice(0, 40) || '1º Ano A';
+  const resolvedGradeYear: GradeYear =
+    input.gradeYear || input.seedFrom?.gradeYear || inferGradeYearFromTurma(cleanTurma);
+  const resolvedEnrollmentStatus: EnrollmentStatus =
+    input.enrollmentStatus || (input.createdByRole === 'teacher' ? 'approved' : 'none');
+
   const totalStarsEarned = input.seedFrom
     ? Math.max(0, Math.min(100000, Math.floor(input.seedFrom.totalStarsEarned)))
     : 5;
   const stars = input.seedFrom
     ? Math.max(0, Math.min(totalStarsEarned, Math.floor(input.seedFrom.stars)))
     : 5;
-  const payload = {
+  const payload: Record<string, unknown> = {
     ownerId,
     parentUid: input.createdByRole === 'parent' ? input.parentUid || ownerId : '',
     createdByRole: input.createdByRole,
     familyEmail: normalizeEmail(input.familyEmail),
     name: input.name.trim().slice(0, 60),
-    turma: input.turma.trim().slice(0, 40) || '1º Ano A',
+    turma: cleanTurma,
     turno: (input.turno || '') as SchoolShift,
+    gradeYear: resolvedGradeYear,
+    enrollmentStatus: resolvedEnrollmentStatus,
     phase: input.phase,
     stars,
     totalStarsEarned,
@@ -272,6 +285,12 @@ export async function createStudentInCloud(
     createdAt: now,
     updatedAt: now,
   };
+  if (input.classCodeUsed) {
+    payload.classCodeUsed = input.classCodeUsed.trim().toUpperCase().slice(0, 16);
+  }
+  if (resolvedEnrollmentStatus === 'approved') {
+    payload.enrollmentReviewedAt = now;
+  }
 
   try {
     const ref = await addDoc(collection(db, 'students'), payload);
@@ -279,6 +298,43 @@ export async function createStudentInCloud(
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, 'students');
   }
+}
+
+export async function transferStudentClassInCloud(
+  studentId: string,
+  input: { turma: string; turno: SchoolShift; gradeYear: GradeYear }
+): Promise<void> {
+  const now = new Date().toISOString();
+  await updateStudentInCloud(studentId, {
+    turma: input.turma.trim().slice(0, 40) || `${input.gradeYear}º Ano A`,
+    turno: input.turno,
+    gradeYear: input.gradeYear,
+    enrollmentStatus: 'approved',
+    enrollmentReviewedAt: now,
+  });
+}
+
+export async function removeStudentEnrollmentInCloud(studentId: string): Promise<void> {
+  const now = new Date().toISOString();
+  await updateStudentInCloud(studentId, {
+    enrollmentStatus: 'removed',
+    enrollmentReviewedAt: now,
+  });
+}
+
+export async function reactivateStudentEnrollmentInCloud(
+  studentId: string,
+  gradeYear?: GradeYear
+): Promise<void> {
+  const now = new Date().toISOString();
+  const patch: Partial<Omit<StudentProfile, 'id' | 'ownerId' | 'parentUid' | 'createdByRole' | 'createdAt'>> = {
+    enrollmentStatus: 'approved',
+    enrollmentReviewedAt: now,
+  };
+  if (gradeYear) {
+    patch.gradeYear = gradeYear;
+  }
+  await updateStudentInCloud(studentId, patch);
 }
 
 export async function updateStudentInCloud(
@@ -681,6 +737,7 @@ export async function batchCreateStudentsInCloud(
     rawNames: string;
     turma: string;
     turno?: SchoolShift;
+    gradeYear?: GradeYear;
     phase: LiteracyPhase;
   }
 ): Promise<string[]> {
@@ -696,6 +753,8 @@ export async function batchCreateStudentsInCloud(
       name,
       turma: input.turma.trim().slice(0, 40) || '1º Ano A',
       turno: input.turno || '',
+      gradeYear: input.gradeYear,
+      enrollmentStatus: 'approved',
       phase: input.phase,
       createdByRole: 'teacher',
       parentUid: '',
