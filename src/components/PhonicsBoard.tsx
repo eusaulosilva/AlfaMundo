@@ -186,16 +186,18 @@ export function PhonicsBoard({
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
                     <div
-                      className={`flex min-h-16 min-w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-100 to-sky-100 px-3 text-center font-bold text-teal-950 shadow-inner ${
-                        gradeYear === 1 ? 'text-3xl' : 'text-sm sm:text-base'
+                      className={`flex min-h-16 min-w-16 max-w-full shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-100 to-sky-100 px-3 text-center font-bold text-teal-950 shadow-inner ${
+                        gradeYear === 1 && card.grapheme.length <= 4
+                          ? 'text-3xl'
+                          : 'text-sm sm:text-base'
                       } ${letterClass}`}
                     >
                       {formatLiteracyText(card.grapheme, letterStyle)}
                     </div>
-                    <div className="min-w-0">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
+                    <div className="min-w-[130px] flex-1">
+                      <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
                         {gradeYear === 1 ? `Som ${card.phonemeNotation}` : card.phonemeNotation}
                       </span>
                       <p className={`am-safe-text mt-1 text-lg font-bold text-slate-900 sm:text-xl ${letterClass}`}>

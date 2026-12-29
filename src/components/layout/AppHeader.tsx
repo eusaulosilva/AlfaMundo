@@ -136,9 +136,9 @@ export function AppHeader({
             : 'border-amber-200/90 bg-[#FFFBF2]/95'
         }`}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           {/* Left: Mobile Back Button (on sub-screens) + Brand / Current Screen Title */}
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5 lg:shrink-0">
             {(isChildSubScreen || view === 'impressas') && (
               <button
                 type="button"
@@ -159,7 +159,7 @@ export function AppHeader({
                   setView('mapa');
                 }
               }}
-              className="flex min-w-0 items-center gap-2 text-left"
+              className="flex min-w-0 items-center gap-2 text-left lg:shrink-0"
             >
               <img
                 src="/icon-192.png?v=3"
@@ -167,11 +167,11 @@ export function AppHeader({
                 className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-lime-400/70"
               />
               <div className="min-w-0">
-                <h1 className="truncate font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">
+                <h1 className="truncate font-display text-base font-bold leading-tight text-slate-900 sm:text-lg lg:whitespace-nowrap">
                   <span className="lg:hidden">{currentScreenTitle}</span>
                   <span className="hidden lg:inline">AlfaMundo</span>
                 </h1>
-                <p className="hidden text-[10px] font-bold text-amber-800 sm:block">
+                <p className="hidden max-w-[180px] truncate text-[10px] font-bold text-amber-800 sm:block lg:hidden xl:block">
                   {isAdultPanelView
                     ? isTeacherAccount
                       ? 'Painel da Professora • 1º ao 5º Ano'
@@ -293,13 +293,13 @@ export function AppHeader({
                       key={item.id}
                       type="button"
                       onClick={() => setView(item.id)}
-                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                      className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-extrabold transition xl:px-2.5 ${
                         active
                           ? 'bg-amber-500 text-white shadow-xs'
                           : 'text-slate-700 hover:bg-amber-100/70'
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-4 w-4 shrink-0" />
                       {item.label}
                     </button>
                   );
@@ -307,13 +307,13 @@ export function AppHeader({
                 <button
                   type="button"
                   onClick={() => openParentView('resumo')}
-                  className={`relative inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                  className={`relative inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-extrabold transition xl:px-2.5 ${
                     view === 'familia' && familyTab === 'resumo'
                       ? 'bg-slate-800 text-white shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Heart className="h-4 w-4" />
+                  <Heart className="h-4 w-4 shrink-0" />
                   Pais
                   {unreadParentNotifCount > 0 && (
                     <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">
@@ -324,13 +324,13 @@ export function AppHeader({
                 <button
                   type="button"
                   onClick={() => openParentView('acompanhamento')}
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-extrabold transition ${
+                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-extrabold transition xl:px-2.5 ${
                     view === 'familia' && familyTab === 'acompanhamento'
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-indigo-800 hover:bg-indigo-50'
                   }`}
                 >
-                  <School className="h-4 w-4" />
+                  <School className="h-4 w-4 shrink-0" />
                   Escolar
                 </button>
               </>
