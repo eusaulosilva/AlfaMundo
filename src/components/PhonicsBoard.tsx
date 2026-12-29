@@ -198,11 +198,11 @@ export function PhonicsBoard({
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
                         {gradeYear === 1 ? `Som ${card.phonemeNotation}` : card.phonemeNotation}
                       </span>
-                      <p className={`mt-1 truncate text-lg font-bold text-slate-900 sm:text-xl ${letterClass}`}>
+                      <p className={`am-safe-text mt-1 text-lg font-bold text-slate-900 sm:text-xl ${letterClass}`}>
                         <span aria-hidden="true">{card.emoji}</span>{' '}
                         {formatLiteracyText(card.exampleWord, letterStyle)}
                       </p>
-                      <p className={`text-xs font-extrabold text-sky-700 ${letterClass}`}>
+                      <p className={`am-safe-text text-xs font-extrabold text-sky-700 ${letterClass}`}>
                         {formatLiteracyText(card.exampleSyllables, letterStyle)}
                       </p>
                     </div>

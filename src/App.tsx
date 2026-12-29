@@ -226,7 +226,22 @@ export function App() {
     getDevSubscriptionOverride()
   );
 
-  const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => createDemoStudent());
+  const [demoStudent, setDemoStudent] = useState<StudentProfile>(() => {
+    const base = createDemoStudent();
+    try {
+      const raw = window.localStorage.getItem('alfamundo_inclusive_settings_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<InclusiveSettings>;
+        return {
+          ...base,
+          inclusiveSettings: { ...base.inclusiveSettings, ...parsed },
+        };
+      }
+    } catch {
+      // ignora erro de leitura do localStorage
+    }
+    return base;
+  });
   const [demoLogs, setDemoLogs] = useState<AttemptLog[]>([]);
   const [demoReading] = useState<ReadingEntry[]>([]);
   const [demoSurveys] = useState<DiagnosticSurvey[]>([]);
@@ -838,6 +853,12 @@ export function App() {
       ...activeStudent.inclusiveSettings,
       ...patch,
     };
+
+    try {
+      window.localStorage.setItem('alfamundo_inclusive_settings_v1', JSON.stringify(nextSettings));
+    } catch {
+      // ignora restrição de armazenamento em modo privado
+    }
 
     if (!user || cloudStudents.length === 0) {
       setDemoStudent((prev) => ({ ...prev, inclusiveSettings: nextSettings }));

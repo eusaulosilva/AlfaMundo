@@ -8,11 +8,9 @@ import {
   PenTool,
   Play,
   ShoppingBag,
-  Sparkles,
   Sun,
   Tag,
   Timer,
-  Volume2,
 } from 'lucide-react';
 import {
   ALFAMUNDO_CATALOG_VERSION,
@@ -23,6 +21,8 @@ import {
   getLumiPersona,
   getSaebSummary,
 } from '../data/pedagogicalCatalog';
+import { getUnifiedGradeTheme } from './shared/gradeTheme';
+import { UnifiedLumiBanner } from './shared/UnifiedLumiBanner';
 import { ACTIVITY_TYPE_LABELS, getMissionsForGrade, getMissionsForPhase } from '../lib/missionEngine';
 import { speakAsTeacher } from '../lib/speech';
 import type {
@@ -161,70 +161,35 @@ export function GradeTrailOverview({
       : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
 
+  const theme = getUnifiedGradeTheme(gradeYear);
+
   return (
     <div className="space-y-4">
-      {/* Banner da Mascote Lumi Adaptativa */}
-      <section
-        className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${persona.gradientClass} p-4 text-white shadow-md sm:p-6`}
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-start gap-3.5">
-            <img
-              src="/mascote-lumi.png"
-              alt="Mascote Lumi do AlfaMundo"
-              className="h-14 w-14 shrink-0 rounded-2xl border-2 border-white/40 bg-white/20 object-contain p-1 shadow-sm sm:h-20 sm:w-20"
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold backdrop-blur-xs">
-                  <Sparkles className="h-3 w-3" />
-                  Lumi • {persona.badgeLabel}
-                </span>
-                <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-[11px] font-bold">
-                  {persona.ageRange}
-                </span>
-                <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold">
-                  {completedMissionCodes.size}/{totalGradeMissions} missões
-                </span>
-              </div>
-              <h2 className="mt-1.5 font-display text-lg font-extrabold sm:text-2xl">
-                {trail.titulo}
-              </h2>
-              <p className="mt-1 text-xs font-semibold text-white/95 sm:text-sm">{greetingText}</p>
-              <p className="mt-1 text-[11px] font-medium text-white/85 sm:text-xs">{persona.subtitle}</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void speakAsTeacher(greetingText, { slow: student.inclusiveSettings?.slowSpeech })}
-            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-2xl border border-white/30 bg-white/20 px-4 py-2.5 text-xs font-extrabold text-white backdrop-blur-xs transition hover:bg-white/30 sm:w-auto"
-          >
-            <Volume2 className="h-4 w-4" />
-            Ouvir a Lumi
-          </button>
-        </div>
-
-        <div className="mt-4 rounded-2xl bg-black/15 p-3 text-xs font-semibold text-white/95">
-          <span className="font-extrabold">Foco de fluência leitora ({gradeYear}º ano): </span>
-          {trail.focoFluencia}
-        </div>
-      </section>
+      {/* Banner unificado da Mascote Lumi Adaptativa (mesma identidade visual do 1º ano) */}
+      <UnifiedLumiBanner
+        gradeYear={gradeYear}
+        title={trail.titulo}
+        greetingText={greetingText}
+        completedCount={completedMissionCodes.size}
+        totalCount={totalGradeMissions}
+        fluencyFocus={trail.focoFluencia}
+        onSpeak={() => void speakAsTeacher(greetingText, { slow: student.inclusiveSettings?.slowSpeech })}
+      />
 
       {/* Atalhos Responsivos para Todos os Modos do Site (2º ao 5º Ano) */}
       {quickModes.length > 0 && (
-        <section className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <section className="am-card p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-sm font-extrabold text-slate-900 sm:text-base">
+            <div className="min-w-0">
+              <h3 className="am-heading-section">
                 🚀 Todos os Modos de Estudo — {gradeYear}º Ano
               </h3>
-              <p className="text-[11px] font-semibold text-slate-500">
+              <p className="am-safe-text text-xs font-semibold text-slate-500">
                 Além das {totalGradeMissions} missões da trilha, explore leitura, ortografia, fluência, ditado e caligrafia do seu ano!
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
             {quickModes.map((mode) => {
               const Icon = mode.icon;
               return (
@@ -232,16 +197,16 @@ export function GradeTrailOverview({
                   key={mode.id}
                   type="button"
                   onClick={mode.onClick}
-                  className={`flex min-h-[64px] items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left transition active:scale-95 ${mode.classes}`}
+                  className={`am-btn-touch flex min-h-[68px] items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left transition active:scale-95 ${mode.classes}`}
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900/5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900/5">
                     <Icon className="h-4 w-4" />
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-xs font-extrabold leading-tight">
+                  <span className="am-safe-text flex-1">
+                    <span className="block text-xs font-extrabold leading-snug">
                       {mode.label}
                     </span>
-                    <span className="mt-0.5 block truncate text-[10px] font-semibold opacity-80">
+                    <span className="mt-0.5 block text-[11px] font-semibold opacity-80 leading-snug">
                       {mode.sub}
                     </span>
                   </span>
@@ -253,13 +218,13 @@ export function GradeTrailOverview({
       )}
 
       {/* Filtro por bimestre + informação do catálogo oficial */}
-      <section className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+      <section className="am-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
+          <div className="min-w-0 flex-1">
+            <h3 className="am-heading-section">
               Trilha Pedagógica Oficial — {trail.fases.length} Fases • {totalGradeMissions} Missões ({gradeYear}º ano)
             </h3>
-            <p className="text-xs font-semibold text-slate-500">
+            <p className="am-safe-text mt-0.5 text-xs font-semibold text-slate-500">
               Fonte única de verdade: Catálogo BNCC/SAEB/CNCA v{ALFAMUNDO_CATALOG_VERSION} • Padrão de missões{' '}
               <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-indigo-700">
                 AM-{gradeYear}-F[FASE]-M[NUMERO]
@@ -271,9 +236,9 @@ export function GradeTrailOverview({
             <button
               type="button"
               onClick={() => setBimesterFilter(null)}
-              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+              className={`am-btn-touch rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
                 bimesterFilter === null
-                  ? 'bg-indigo-600 text-white shadow-xs'
+                  ? theme.activeFilterClass
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
@@ -284,9 +249,9 @@ export function GradeTrailOverview({
                 key={bim}
                 type="button"
                 onClick={() => setBimesterFilter(bim)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                className={`am-btn-touch rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
                   bimesterFilter === bim
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? theme.activeFilterClass
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
@@ -302,24 +267,26 @@ export function GradeTrailOverview({
             return (
               <article
                 key={phase.codigoBase}
-                className="flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-slate-50/60 p-4 transition hover:border-indigo-200 hover:bg-white"
+                className={`flex min-w-0 flex-col justify-between rounded-2xl border-2 border-slate-200 bg-[#fffdf8] p-4 transition ${theme.phaseCardHoverClass}`}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-indigo-800">
-                      <Tag className="h-3 w-3" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={`am-badge font-mono ${theme.phaseCodeBadgeClass}`}>
+                      <Tag className="h-3 w-3 shrink-0" />
                       {phase.codigoBase}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                      <Calendar className="h-3 w-3" />
+                    <span className="am-badge bg-slate-100 text-slate-700">
+                      <Calendar className="h-3 w-3 shrink-0" />
                       {phase.bimestreSugerido}º Bimestre
                     </span>
                   </div>
 
-                  <h4 className="mt-2 font-display text-base font-extrabold text-slate-900">
+                  <h4 className="am-heading-card mt-2.5">
                     Fase {phase.numero}: {phase.nome}
                   </h4>
-                  <p className="mt-1 text-xs font-semibold text-slate-600">{phase.foco}</p>
+                  <p className="am-safe-text mt-1 text-xs font-semibold text-slate-600">
+                    {phase.foco}
+                  </p>
 
                   {/* Habilidades BNCC */}
                   <div className="mt-3">
@@ -370,7 +337,7 @@ export function GradeTrailOverview({
 
                   {/* Missões jogáveis registradas para esta fase */}
                   {phaseMissions.length > 0 && onStartMission && (
-                    <div className="mt-3 space-y-1.5 border-t border-slate-200 pt-2.5">
+                    <div className="mt-3 space-y-2 border-t border-slate-200 pt-2.5">
                       {phaseMissions.map((m) => {
                         const done = completedMissionCodes.has(m.missionCode);
                         const typeMeta = ACTIVITY_TYPE_LABELS[m.activityType];
@@ -379,20 +346,20 @@ export function GradeTrailOverview({
                             key={m.missionCode}
                             type="button"
                             onClick={() => onStartMission(m)}
-                            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-extrabold transition ${
+                            className={`am-btn-touch flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-left text-xs font-extrabold transition active:scale-[0.99] ${
                               done
                                 ? 'border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
-                                : 'border-indigo-200 bg-white text-indigo-950 hover:border-indigo-400 hover:bg-indigo-50/70'
+                                : 'border-amber-200 bg-white text-slate-900 hover:border-amber-400 hover:bg-amber-50/70'
                             }`}
                           >
-                            <span className="min-w-0 truncate">
+                            <span className="am-safe-text flex-1 leading-snug">
                               {typeMeta.emoji} {m.title}
                             </span>
-                            <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px]">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-700">
                               {done ? (
                                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                               ) : (
-                                <Play className="h-3.5 w-3.5 text-indigo-600" />
+                                <Play className="h-3.5 w-3.5 text-amber-600" />
                               )}
                               {m.missionCode}
                             </span>
@@ -405,7 +372,7 @@ export function GradeTrailOverview({
 
                 <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-2.5 text-[11px] font-bold text-slate-500">
                   <span className="inline-flex items-center gap-1">
-                    <BookOpen className="h-3.5 w-3.5 text-indigo-500" />
+                    <BookOpen className="h-3.5 w-3.5 text-amber-600" />
                     {phaseMissions.length > 0 ? (
                       <span>{phaseMissions.length} missão(ões) ativa(s)</span>
                     ) : (

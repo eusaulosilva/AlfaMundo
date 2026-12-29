@@ -1,0 +1,183 @@
+/* ==========================================================================
+   AlfaMundo — Sistema Visual Unificado, Responsividade Mobile e Acessibilidade
+   Identidade de referência: 1º Ano (acolhedora, clara, tátil e legível)
+   ========================================================================== */
+
+:root {
+  --am-bg: #fffbf2;
+  --am-surface: #ffffff;
+  --am-surface-soft: #fff8eb;
+  --am-border: #e2e8f0;
+  --am-border-warm: #fcd34d;
+  --am-ink: #0f172a;
+  --am-ink-muted: #475569;
+  --am-accent-amber: #f59e0b;
+  --am-accent-indigo: #4f46e5;
+  --am-accent-emerald: #10b981;
+  --am-accent-sky: #0284c7;
+  --am-accent-violet: #7c3aed;
+  --am-radius-hero: 1.75rem;
+  --am-radius-card: 1.5rem;
+  --am-radius-control: 0.9rem;
+  --am-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --am-shadow-elevated: 0 10px 28px rgba(15, 23, 42, 0.08);
+  --am-touch-min: 48px;
+}
+
+/* Foco visível de alto contraste para navegação por teclado */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--am-accent-indigo);
+  outline-offset: 2px;
+}
+
+/* Tipografia responsiva escalável (360px até Desktop) */
+.am-heading-hero {
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 1.05rem + 1vw, 1.75rem);
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--am-ink);
+  overflow-wrap: anywhere;
+}
+
+.am-heading-section {
+  font-family: var(--font-display);
+  font-size: clamp(1.02rem, 0.95rem + 0.55vw, 1.25rem);
+  line-height: 1.3;
+  font-weight: 800;
+  color: var(--am-ink);
+  overflow-wrap: anywhere;
+}
+
+.am-heading-card {
+  font-family: var(--font-display);
+  font-size: clamp(0.95rem, 0.9rem + 0.35vw, 1.1rem);
+  line-height: 1.35;
+  font-weight: 800;
+  color: var(--am-ink);
+  overflow-wrap: anywhere;
+}
+
+/* Proteção universal contra texto cortado ou estouro horizontal */
+.am-safe-text {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Superfícies padronizadas da Área do Aluno (1º ao 5º ano) */
+.am-card {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--am-radius-card);
+  border: 2px solid var(--am-border);
+  background-color: var(--am-surface);
+  box-shadow: var(--am-shadow-card);
+}
+
+.am-card-hero {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--am-radius-hero);
+  border-width: 2px;
+  border-style: solid;
+  box-shadow: var(--am-shadow-card);
+}
+
+/* Botão tátil padronizado (mínimo 48px para toque seguro em mobile/tablet) */
+.am-btn-touch {
+  min-height: var(--am-touch-min);
+  min-width: var(--am-touch-min);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Selo/badge padronizado sem corte de texto */
+.am-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 100%;
+  border-radius: 9999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Barra de progresso acessível e padronizada */
+.am-progress-track {
+  width: 100%;
+  height: 0.875rem;
+  border-radius: 9999px;
+  padding: 2px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.am-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.35s ease;
+}
+
+/* Espaçamento inferior seguro para barra mobile (inclusive com fonte ampliada) */
+.app-shell-root {
+  min-height: 100dvh;
+  padding-bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-font-scale="large"] .app-shell-root {
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
+}
+
+html[data-font-scale="xlarge"] .app-shell-root {
+  padding-bottom: calc(7.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .app-shell-root,
+  html[data-font-scale="large"] .app-shell-root,
+  html[data-font-scale="xlarge"] .app-shell-root {
+    padding-bottom: 2.5rem;
+  }
+}
+
+/* Garantia de zero rolagem horizontal em telas estreitas (360px - 430px) */
+@media (max-width: 480px) {
+  main,
+  section,
+  article,
+  aside {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .am-card-hero {
+    border-radius: 1.5rem;
+  }
+}
+
+/* Reforço do modo de Alto Contraste */
+.inclusive-contrast .am-card,
+.inclusive-contrast .am-card-hero {
+  background: #ffffff !important;
+  border-color: #0f172a !important;
+  color: #0f172a !important;
+  box-shadow: none !important;
+}
+
+.inclusive-contrast button,
+.inclusive-contrast input,
+.inclusive-contrast select {
+  border-color: #0f172a !important;
+}

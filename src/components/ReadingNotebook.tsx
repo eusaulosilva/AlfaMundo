@@ -362,7 +362,7 @@ export function ReadingNotebook({
         {recorderMessage && (
           <div
             role={recorderIsError ? 'alert' : 'status'}
-            className={`mt-3 overflow-hidden break-words rounded-2xl border-2 px-4 py-3 text-xs font-bold sm:text-sm ${
+            className={`am-safe-text mt-3 rounded-2xl border-2 px-4 py-3 text-xs font-bold sm:text-sm ${
               recorderIsError
                 ? 'border-rose-200 bg-rose-50 text-rose-900'
                 : 'border-sky-200 bg-white text-sky-950'
@@ -386,8 +386,8 @@ export function ReadingNotebook({
                   key={rec.id}
                   className="rounded-2xl border border-sky-200 bg-white p-3.5 text-xs shadow-2xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate font-extrabold text-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="am-safe-text flex-1 font-extrabold text-slate-800">
                       {rec.notebookTitle}
                     </span>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -397,7 +397,7 @@ export function ReadingNotebook({
                           const audio = new Audio(rec.audioDataUrl);
                           void audio.play().catch(() => undefined);
                         }}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-200"
+                        className="am-btn-touch inline-flex items-center gap-1 rounded-xl bg-sky-100 px-3 py-1.5 text-xs font-extrabold text-sky-900 hover:bg-sky-200"
                       >
                         <Play className="h-3.5 w-3.5 fill-sky-800" />
                         Ouvir

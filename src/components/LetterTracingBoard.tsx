@@ -476,10 +476,10 @@ export function LetterTracingBoard({
                         : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-indigo-50'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="text-xl">{entry.emoji}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="shrink-0 text-xl">{entry.emoji}</span>
                       <span
-                        className={`truncate font-bold ${
+                        className={`am-safe-text font-bold ${
                           fontMode === 'cursiva' ? 'font-cursive text-2xl leading-none' : 'text-sm'
                         }`}
                       >
