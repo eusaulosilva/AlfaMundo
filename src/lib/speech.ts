@@ -276,6 +276,20 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   });
 }
 
+/**
+ * Centraliza a inscrição no evento `voiceschanged` do navegador dentro do serviço de áudio,
+ * evitando chamadas diretas a `window.speechSynthesis` em componentes e hooks.
+ */
+export function subscribeBrowserVoicesChanged(listener: () => void): () => void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return () => {};
+  }
+  window.speechSynthesis.addEventListener?.('voiceschanged', listener);
+  return () => {
+    window.speechSynthesis.removeEventListener?.('voiceschanged', listener);
+  };
+}
+
 function getSharedAudioElement(): HTMLAudioElement {
   if (!sharedAudioEl) {
     sharedAudioEl = new Audio();

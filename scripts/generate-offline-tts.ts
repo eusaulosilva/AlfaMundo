@@ -233,20 +233,30 @@ function collectAllSiteTexts(): Map<string, string> {
   return uniqueById;
 }
 
+const GOOGLE_TTS_API_KEY = process.env.GOOGLE_TTS_API_KEY?.trim() || '';
+
 function getAccessToken(): string {
+  if (GOOGLE_TTS_API_KEY) return '';
   return execFileSync('gcloud', ['auth', 'print-access-token', '--quiet'], {
     encoding: 'utf8',
   }).trim();
 }
 
 async function synthesizeClip(token: string, text: string, attempt = 1): Promise<Buffer> {
-  const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
+  const endpoint = GOOGLE_TTS_API_KEY
+    ? `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(GOOGLE_TTS_API_KEY)}`
+    : 'https://texttospeech.googleapis.com/v1/text:synthesize';
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (!GOOGLE_TTS_API_KEY) {
+    headers.Authorization = `Bearer ${token}`;
+    headers['X-Goog-User-Project'] = PROJECT_ID;
+  }
+
+  const res = await fetch(endpoint, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'X-Goog-User-Project': PROJECT_ID,
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: JSON.stringify({
       input: { text },
       voice: {
@@ -297,12 +307,16 @@ async function main() {
   const entries = collectAllSiteTexts();
   fs.mkdirSync(OUT_AUDIO_DIR, { recursive: true });
 
-  // Remove any stale orphan MP3s whose hash is no longer in the current manifest
+  // Remove stale orphan MP3s only when actually writing (never during --dry-run)
+  let orphanCount = 0;
   for (const fname of fs.readdirSync(OUT_AUDIO_DIR)) {
     if (!fname.endsWith('.mp3')) continue;
     const id = fname.slice(0, -4);
     if (!entries.has(id)) {
-      fs.unlinkSync(path.join(OUT_AUDIO_DIR, fname));
+      orphanCount += 1;
+      if (!DRY_RUN) {
+        fs.unlinkSync(path.join(OUT_AUDIO_DIR, fname));
+      }
     }
   }
 
@@ -323,12 +337,13 @@ async function main() {
 
   const totalCharsAll = allItems.reduce((sum, [, text]) => sum + text.length, 0);
   const pendingChars = pending.reduce((sum, [, text]) => sum + text.length, 0);
+  const coveragePct = allItems.length > 0 ? ((existingCount / allItems.length) * 100).toFixed(2) : '100.00';
 
-  console.log(`Voice: ${VOICE_NAME} | Project: ${PROJECT_ID}`);
-  console.log(`Unique audio clips mapped: ${allItems.length} (${totalCharsAll} total chars)`);
-  console.log(`Already cached on disk: ${existingCount} (${(existingBytes / 1024 / 1024).toFixed(2)} MB)`);
+  console.log(`Voice: ${VOICE_NAME} | Project: ${PROJECT_ID} | Auth: ${GOOGLE_TTS_API_KEY ? 'GOOGLE_TTS_API_KEY' : 'gcloud/ADC'}`);
+  console.log(`Unique audio clips mapped (1º ao 5º ano): ${allItems.length} (${totalCharsAll} total chars)`);
+  console.log(`Already cached on disk: ${existingCount}/${allItems.length} (${coveragePct}% | ${(existingBytes / 1024 / 1024).toFixed(2)} MB)`);
   console.log(
-    `Pending synthesis: ${pending.length} clips (${pendingChars} chars = ${((pendingChars / 1_000_000) * 100).toFixed(2)}% of 1M free monthly quota)`
+    `Pending synthesis: ${pending.length} clips (${pendingChars} chars = ${((pendingChars / 1_000_000) * 100).toFixed(2)}% of 1M free monthly quota) | Orphans: ${orphanCount}`
   );
 
   if (pendingChars > MAX_TOTAL_CHARS_SAFETY_CAP) {
@@ -339,7 +354,7 @@ async function main() {
   }
 
   if (DRY_RUN) {
-    console.log('Dry-run complete. Re-run without --dry-run to synthesize.');
+    console.log('Dry-run complete. Re-run via `npm run tts:pregenerate` to synthesize pending clips.');
     return;
   }
 

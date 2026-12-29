@@ -143,7 +143,7 @@ export function AppHeader({
               <button
                 type="button"
                 onClick={() => setView(view === 'impressas' ? 'professor' : 'mapa')}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-white text-slate-700 shadow-2xs active:scale-95 lg:hidden"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-white text-slate-700 shadow-2xs active:scale-95 lg:hidden"
                 aria-label="Voltar"
               >
                 <ArrowLeft className="h-5 w-5" />

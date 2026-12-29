@@ -22,6 +22,7 @@ import {
   evaluateLearningIndicator,
   evaluateMultifactorFluency,
   FLUENCY_EXPRESSIVENESS_LABELS,
+  isMultipleChoiceOptionCorrect,
   normalizeAnswerForComparison,
 } from '../lib/missionEngine';
 import { playFriendlyClick, playGentleSound, speakAsTeacher } from '../lib/speech';
@@ -33,6 +34,8 @@ import type {
   StudentProfile,
 } from '../types/alfamundo';
 import { ConfettiBurst } from './ConfettiBurst';
+import { getUnifiedGradeTheme } from './shared/gradeTheme';
+import { UnifiedProgressBar } from './shared/UnifiedProgressBar';
 
 export interface MultiYearMissionCompletionPayload {
   mission: MultiYearMission;
@@ -164,8 +167,7 @@ export function MultiYearMissionPlayer({
     playFriendlyClick();
     setSelectedOption(option);
     const expected = currentQuestion.expectedAnswer || '';
-    const match =
-      normalizeAnswerForComparison(option) === normalizeAnswerForComparison(expected);
+    const match = isMultipleChoiceOptionCorrect(option, expected, currentQuestion.options);
     markAnswered(match);
   };
 
@@ -269,27 +271,29 @@ export function MultiYearMissionPlayer({
     }
   };
 
+  const theme = getUnifiedGradeTheme(mission.gradeYear);
+
   if (finished && completionSummary) {
     return (
       <div className="mx-auto max-w-2xl space-y-4">
         <ConfettiBurst active={!reducedMotion} calmMode={reducedMotion} />
-        <section className="overflow-hidden rounded-3xl border-2 border-emerald-200 bg-white shadow-lg">
-          <div className={`bg-gradient-to-br ${persona.gradientClass} p-6 text-center text-white`}>
+        <section className="am-card-hero border-emerald-300 bg-white shadow-lg">
+          <div className={`rounded-t-[calc(var(--am-radius-hero)-2px)] p-6 text-center ${theme.heroSurfaceClass}`}>
             <img
               src="/mascote-lumi.png"
               alt="Mascote Lumi comemorando"
-              className="mx-auto h-20 w-20 rounded-2xl border-2 border-white/40 bg-white/20 object-contain p-1.5"
+              className="mx-auto h-20 w-20 rounded-2xl border-2 border-amber-300 bg-white object-contain p-1.5 shadow-xs"
             />
-            <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 font-mono text-xs font-extrabold">
+            <span className={`am-badge mt-3 font-mono ${theme.badgeClass}`}>
               {mission.missionCode}
             </span>
-            <h2 className="mt-2 font-display text-2xl font-extrabold">
+            <h2 className="am-heading-hero mt-2">
               Missão concluída com sucesso!
             </h2>
-            <p className="mt-1 text-sm font-semibold text-white/95">{persona.encouragement}</p>
+            <p className="am-safe-text mt-1 text-sm font-bold text-slate-700">{persona.encouragement}</p>
           </div>
 
-          <div className="space-y-4 p-6">
+          <div className="space-y-4 p-5 sm:p-6">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-center">
                 <p className="text-[11px] font-extrabold uppercase text-amber-800">Estrelas</p>
@@ -306,7 +310,7 @@ export function MultiYearMissionPlayer({
               </div>
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-center">
                 <p className="text-[11px] font-extrabold uppercase text-emerald-800">Indicador</p>
-                <p className="mt-1 text-xs font-extrabold text-emerald-900">
+                <p className="am-safe-text mt-1 text-xs font-extrabold text-emerald-900">
                   {getLearningIndicatorLabel(completionSummary.indicatorId)}
                 </p>
               </div>
@@ -334,8 +338,8 @@ export function MultiYearMissionPlayer({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              <span className="text-xs font-bold text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <span className="am-safe-text text-xs font-bold text-slate-500">
                 {saving
                   ? 'Salvando progresso no Passaporte Digital...'
                   : 'Progresso registrado no Passaporte Digital!'}
@@ -343,9 +347,9 @@ export function MultiYearMissionPlayer({
               <button
                 type="button"
                 onClick={onExit}
-                className="inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-indigo-700"
+                className={`btn-playful am-btn-touch inline-flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-extrabold sm:w-auto ${theme.primaryBtnClass}`}
               >
-                <ArrowLeft className="h-4 w-4" />
+                <ArrowLeft className="h-4 w-4 shrink-0" />
                 Voltar à Trilha
               </button>
             </div>
@@ -358,55 +362,58 @@ export function MultiYearMissionPlayer({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* Cabeçalho da missão */}
-      <section className="rounded-3xl border-2 border-indigo-100 bg-white p-4 shadow-xs sm:p-5">
+      <section className="am-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+            className="am-btn-touch inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 shrink-0" />
             Voltar
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-indigo-800">
+            <span className={`am-badge font-mono ${theme.phaseCodeBadgeClass}`}>
               {mission.missionCode}
             </span>
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${typeMeta.badgeClass}`}
+              className={`am-badge border ${typeMeta.badgeClass}`}
             >
               {typeMeta.emoji} {typeMeta.label}
             </span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+            <span className="am-badge bg-slate-100 text-slate-700">
               Etapa {stepIdx + 1} de {totalQuestions}
             </span>
           </div>
         </div>
 
-        <h2 className="mt-3 font-display text-lg font-extrabold text-slate-900 sm:text-xl">
+        <h2 className="am-heading-hero mt-3">
           {mission.title}
         </h2>
-        <p className="text-xs font-semibold text-slate-600">{mission.subtitle}</p>
+        <p className="am-safe-text mt-1 text-xs font-semibold text-slate-600 sm:text-sm">{mission.subtitle}</p>
 
-        {/* Barra de progresso */}
-        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-          <div
-            className="h-full rounded-full bg-indigo-500 transition-all"
-            style={{ width: `${Math.round(((stepIdx + (answered ? 1 : 0)) / totalQuestions) * 100)}%` }}
+        {/* Barra de progresso unificada */}
+        <div className="mt-3">
+          <UnifiedProgressBar
+            value={stepIdx + (answered ? 1 : 0)}
+            max={totalQuestions}
+            label="Progresso na missão"
+            trackClass={theme.progressTrackClass}
+            fillClass={theme.progressFillClass}
           />
         </div>
       </section>
 
       {/* Texto-base (se houver) */}
       {mission.baseText && (
-        <section className="rounded-3xl border-2 border-amber-200 bg-amber-50/60 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-amber-950">
+        <section className="am-card border-amber-200 bg-amber-50/70 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <span className="am-badge bg-amber-200/80 uppercase text-amber-950">
                 {mission.baseText.genre}
               </span>
-              <h3 className="mt-1 font-display text-base font-extrabold text-slate-900">
+              <h3 className="am-heading-card mt-1.5">
                 {mission.baseText.title}
               </h3>
             </div>
@@ -417,17 +424,17 @@ export function MultiYearMissionPlayer({
                   slow: slowSpeech,
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600"
+              className="btn-playful am-btn-touch inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-amber-600 sm:w-auto"
             >
-              <Volume2 className="h-4 w-4" />
+              <Volume2 className="h-4 w-4 shrink-0" />
               Ouvir texto
             </button>
           </div>
-          <p className="mt-3 whitespace-pre-line text-sm font-semibold leading-relaxed text-slate-800">
+          <p className="am-safe-text mt-3 whitespace-pre-line text-sm font-semibold leading-relaxed text-slate-800 sm:text-base">
             {mission.baseText.body}
           </p>
           {mission.baseText.sourceNote && (
-            <p className="mt-2 text-[11px] font-semibold italic text-slate-500">
+            <p className="am-safe-text mt-2 text-[11px] font-semibold italic text-slate-500">
               {mission.baseText.sourceNote}
             </p>
           )}
@@ -436,9 +443,9 @@ export function MultiYearMissionPlayer({
 
       {/* Área do desafio atual */}
       {currentQuestion && (
-        <section className="rounded-3xl border-2 border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <section className="am-card space-y-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <p className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
+            <p className="am-heading-section flex-1">
               {currentQuestion.prompt}
             </p>
             <button
@@ -448,9 +455,9 @@ export function MultiYearMissionPlayer({
                   slow: slowSpeech,
                 })
               }
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+              className="am-btn-touch inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100 sm:w-auto"
             >
-              <Volume2 className="h-4 w-4" />
+              <Volume2 className="h-4 w-4 shrink-0" />
               Ouvir comando
             </button>
           </div>
@@ -470,9 +477,11 @@ export function MultiYearMissionPlayer({
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {currentQuestion.options.map((opt) => {
                 const isSelected = selectedOption === opt;
-                const isExpected =
-                  normalizeAnswerForComparison(opt) ===
-                  normalizeAnswerForComparison(currentQuestion.expectedAnswer || '');
+                const isExpected = isMultipleChoiceOptionCorrect(
+                  opt,
+                  currentQuestion.expectedAnswer || '',
+                  currentQuestion.options
+                );
                 let styleClass =
                   'border-slate-200 bg-slate-50 text-slate-900 hover:border-indigo-300 hover:bg-indigo-50/60';
                 if (answered) {
@@ -510,9 +519,9 @@ export function MultiYearMissionPlayer({
                     { slow: true }
                   )
                 }
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 sm:w-auto"
+                className="btn-playful am-btn-touch inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-violet-700 sm:w-auto"
               >
-                <Volume2 className="h-4 w-4" />
+                <Volume2 className="h-4 w-4 shrink-0" />
                 Ouvir palavra/frase do Ditado Mágico
               </button>
 
@@ -528,7 +537,7 @@ export function MultiYearMissionPlayer({
                         type="button"
                         disabled={answered}
                         onClick={() => handleSelectOption(opt)}
-                        className="min-h-[48px] break-words rounded-2xl border-2 border-sky-200 bg-sky-50/60 px-4 py-3 text-left text-sm font-extrabold text-slate-900 hover:border-sky-400 disabled:opacity-70"
+                        className="am-btn-touch am-safe-text rounded-2xl border-2 border-sky-200 bg-sky-50/60 px-4 py-3 text-left text-sm font-extrabold text-slate-900 hover:border-sky-400 disabled:opacity-70"
                       >
                         {opt}
                       </button>
@@ -548,7 +557,7 @@ export function MultiYearMissionPlayer({
                   <button
                     type="submit"
                     disabled={answered || !typedAnswer.trim()}
-                    className="min-h-[48px] rounded-2xl bg-violet-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-50"
+                    className="btn-playful am-btn-touch rounded-2xl bg-violet-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-50"
                   >
                     Conferir
                   </button>
@@ -572,7 +581,7 @@ export function MultiYearMissionPlayer({
                       type="button"
                       disabled={answered}
                       onClick={() => setOrderedTokens((prev) => prev.filter((_, idx) => idx !== i))}
-                      className="min-h-[40px] max-w-full break-words rounded-xl bg-indigo-600 px-3 py-1.5 text-left text-sm font-extrabold text-white shadow-xs"
+                      className="am-btn-touch am-safe-text rounded-xl bg-indigo-600 px-3.5 py-2 text-left text-sm font-extrabold text-white shadow-xs"
                     >
                       {tok}
                     </button>
@@ -595,7 +604,7 @@ export function MultiYearMissionPlayer({
                         playFriendlyClick();
                         setOrderedTokens((prev) => [...prev, tok]);
                       }}
-                      className="min-h-[42px] max-w-full break-words rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-left text-sm font-extrabold text-slate-800 hover:border-indigo-400 disabled:opacity-40"
+                      className="am-btn-touch am-safe-text rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-left text-sm font-extrabold text-slate-800 hover:border-indigo-400 disabled:opacity-40"
                     >
                       {tok}
                     </button>
@@ -609,16 +618,16 @@ export function MultiYearMissionPlayer({
                     type="button"
                     disabled={orderedTokens.length === 0}
                     onClick={handleSubmitOrdering}
-                    className="min-h-[44px] rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    className="btn-playful am-btn-touch rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
                     Verificar ordem
                   </button>
                   <button
                     type="button"
                     onClick={() => setOrderedTokens([])}
-                    className="inline-flex min-h-[44px] items-center gap-1 rounded-2xl border border-slate-200 px-3.5 py-2.5 text-xs font-extrabold text-slate-600 hover:bg-slate-50"
+                    className="am-btn-touch inline-flex items-center gap-1 rounded-2xl border-2 border-slate-200 px-3.5 py-2.5 text-xs font-extrabold text-slate-600 hover:bg-slate-50"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                     Limpar
                   </button>
                 </div>
@@ -646,7 +655,7 @@ export function MultiYearMissionPlayer({
                   {currentQuestion.writingChecklist.map((item, idx) => (
                     <label
                       key={item}
-                      className="flex items-center gap-2 text-xs font-bold text-amber-900"
+                      className="flex min-h-[36px] items-center gap-2.5 text-xs font-bold text-amber-900"
                     >
                       <input
                         type="checkbox"
@@ -657,8 +666,9 @@ export function MultiYearMissionPlayer({
                             e.target.checked ? [...prev, idx] : prev.filter((x) => x !== idx)
                           );
                         }}
+                        className="h-4 w-4 shrink-0"
                       />
-                      <span>{item}</span>
+                      <span className="am-safe-text">{item}</span>
                     </label>
                   ))}
                 </div>
@@ -667,7 +677,7 @@ export function MultiYearMissionPlayer({
                 <button
                   type="submit"
                   disabled={typedAnswer.trim().length < 5}
-                  className="rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50"
+                  className="btn-playful am-btn-touch w-full rounded-2xl bg-amber-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-amber-700 disabled:opacity-50 sm:w-auto"
                 >
                   Registrar produção textual
                 </button>
@@ -679,23 +689,23 @@ export function MultiYearMissionPlayer({
           {currentQuestion.kind === 'fluencia_leitura' && (
             <div className="space-y-3">
               {currentQuestion.readingPassage && (
-                <div className="rounded-2xl border-2 border-rose-200 bg-rose-50/50 p-4 text-base font-bold leading-relaxed text-slate-900">
+                <div className="am-safe-text rounded-2xl border-2 border-rose-200 bg-rose-50/50 p-4 text-base font-bold leading-relaxed text-slate-900">
                   {currentQuestion.readingPassage}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={answered}
                   onClick={handleToggleFluencyTimer}
-                  className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold text-white ${
+                  className={`btn-playful am-btn-touch inline-flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-extrabold text-white sm:w-auto ${
                     fluencyRunning ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
                   }`}
                 >
-                  {fluencyRunning ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {fluencyRunning ? <Square className="h-3.5 w-3.5 shrink-0" /> : <Play className="h-3.5 w-3.5 shrink-0" />}
                   {fluencyRunning ? `Parar leitura (${fluencySeconds}s)` : `Iniciar leitura em voz alta (${fluencySeconds}s)`}
                 </button>
-                <span className="text-xs font-bold text-slate-500">
+                <span className="am-safe-text text-xs font-bold text-slate-500">
                   Avaliamos precisão, expressividade, compreensão e ritmo juntos.
                 </span>
               </div>
@@ -713,7 +723,7 @@ export function MultiYearMissionPlayer({
                     disabled={answered}
                     value={fluencyAccuracy}
                     onChange={(e) => setFluencyAccuracy(Number(e.target.value))}
-                    className="mt-1 w-full"
+                    className="mt-2 h-8 w-full"
                   />
                 </div>
                 <div>
@@ -726,7 +736,7 @@ export function MultiYearMissionPlayer({
                     onChange={(e) =>
                       setFluencyExpressiveness(e.target.value as FluencyExpressivenessLevel)
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                    className="mt-1 min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800"
                   >
                     {(Object.keys(FLUENCY_EXPRESSIVENESS_LABELS) as FluencyExpressivenessLevel[]).map(
                       (key) => (
@@ -743,7 +753,7 @@ export function MultiYearMissionPlayer({
                 <button
                   type="button"
                   onClick={handleConfirmFluency}
-                  className="rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-rose-700"
+                  className="btn-playful am-btn-touch w-full rounded-2xl bg-rose-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-rose-700 sm:w-auto"
                 >
                   Concluir leitura e avançar
                 </button>
@@ -767,11 +777,11 @@ export function MultiYearMissionPlayer({
                 ) : (
                   <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                 )}
-                <div className="flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-sm font-extrabold">
                     {isCorrect ? 'Muito bem! ✨' : 'Quase lá! Veja a dica da Lumi:'}
                   </p>
-                  <p className="text-xs font-semibold">{currentQuestion.feedback}</p>
+                  <p className="am-safe-text text-xs font-semibold sm:text-sm">{currentQuestion.feedback}</p>
                 </div>
               </div>
 
@@ -779,11 +789,11 @@ export function MultiYearMissionPlayer({
                 <button
                   type="button"
                   onClick={() => void handleNext()}
-                  className="inline-flex items-center gap-1.5 rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-indigo-700"
+                  className={`btn-playful am-btn-touch inline-flex w-full items-center justify-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm font-extrabold sm:w-auto ${theme.primaryBtnClass}`}
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <Sparkles className="h-4 w-4 shrink-0" />
                   {stepIdx + 1 < totalQuestions ? 'Próximo desafio' : 'Concluir missão'}
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4 shrink-0" />
                 </button>
               </div>
             </div>

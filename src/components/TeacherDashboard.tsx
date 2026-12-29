@@ -33,7 +33,7 @@ import {
   TERRITORY_MAP,
 } from "../data/curriculum";
 import type { PedagogicalPlanInput } from "../lib/firestoreStore";
-import type { LetterStyle } from "../lib/literacyFormat";
+import { formatFriendlyError, type LetterStyle } from "../lib/literacyFormat";
 import type { NeuralTtsStatus } from "../lib/speech";
 import { buildFamilyWhatsAppSummary } from "../lib/whatsappSummary";
 import {
@@ -62,6 +62,7 @@ import type {
   PedagogicalPlanAttachment,
   ReadingBank,
   ReadingBankCategory,
+  PreEnrollment,
   ReadingBankItem,
   ReadingEntry,
   RecompositionAssignment,
@@ -271,6 +272,16 @@ interface TeacherDashboardProps {
   onRemoveRecompositionAssignment?: (assignmentId: string) => Promise<void>;
   onApproveEnrollmentRequest?: (request: EnrollmentRequest) => Promise<void>;
   onRejectEnrollmentRequest?: (requestId: string, note?: string) => Promise<void>;
+  preEnrollments?: PreEnrollment[];
+  onCreatePreEnrollmentByEmail?: (input: {
+    familyEmail: string;
+    studentName?: string;
+    turma: string;
+    turno: SchoolShift;
+    gradeYear: GradeYear;
+    classCode?: string;
+  }) => Promise<{ mode: 'direct_student' | 'pre_enrollment'; id: string }>;
+  onRevokePreEnrollment?: (preEnrollmentId: string) => Promise<void>;
   onCreateClassCode: (input: {
     teacherName: string;
     turma: string;
@@ -377,6 +388,9 @@ export function TeacherDashboard({
   onRemoveRecompositionAssignment,
   onApproveEnrollmentRequest,
   onRejectEnrollmentRequest,
+  preEnrollments = [],
+  onCreatePreEnrollmentByEmail,
+  onRevokePreEnrollment,
   onCreateClassCode,
   onRegenerateClassCode,
   onUpdateClassCodeTeacherName,
@@ -404,9 +418,10 @@ export function TeacherDashboard({
   const [transferTurno, setTransferTurno] = useState<SchoolShift>('Manhã');
   const [transferring, setTransferring] = useState(false);
   const [turmaFilter, setTurmaFilter] = useState<string>('todas');
-  const [studentAddMode, setStudentAddMode] = useState<'single' | 'batch'>('single');
+  const [studentAddMode, setStudentAddMode] = useState<'single' | 'email' | 'batch'>('single');
   const [batchRawNames, setBatchRawNames] = useState('');
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
+  const [emailEnrollNotice, setEmailEnrollNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [newName, setNewName] = useState('');
   const [newGradeYear, setNewGradeYear] = useState<GradeYear>(1);
   const [newTurma, setNewTurma] = useState('1º Ano A');
@@ -662,19 +677,35 @@ export function TeacherDashboard({
                   <UserPlus className="h-5 w-5 text-amber-600" />
                   Cadastrar Estudante
                 </h3>
-                {onBatchCreateStudents && (
-                  <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-extrabold">
+                <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-extrabold">
+                  <button
+                    type="button"
+                    onClick={() => setStudentAddMode('single')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      studentAddMode === 'single'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    1 aluno
+                  </button>
+                  {onCreatePreEnrollmentByEmail && (
                     <button
                       type="button"
-                      onClick={() => setStudentAddMode('single')}
+                      onClick={() => {
+                        setStudentAddMode('email');
+                        setEmailEnrollNotice(null);
+                      }}
                       className={`rounded-lg px-2.5 py-1 transition ${
-                        studentAddMode === 'single'
-                          ? 'bg-white text-slate-900 shadow-2xs'
+                        studentAddMode === 'email'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
                           : 'text-slate-500'
                       }`}
                     >
-                      1 aluno
+                      Por e-mail
                     </button>
+                  )}
+                  {onBatchCreateStudents && (
                     <button
                       type="button"
                       onClick={() => setStudentAddMode('batch')}
@@ -686,11 +717,176 @@ export function TeacherDashboard({
                     >
                       Em lote
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
-              {studentAddMode === 'batch' && onBatchCreateStudents ? (
+              {studentAddMode === 'email' && onCreatePreEnrollmentByEmail ? (
+                <div className="mt-3 space-y-3">
+                  <p className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-indigo-950">
+                    <strong>Adicionar aluno por e-mail:</strong> informe o e-mail da família para
+                    liberar imediatamente o acesso na turma escolhida. Se o nome ficar em branco, a
+                    criança/responsável informará apenas o nome ao entrar (sem precisar de código).
+                  </p>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!newFamilyEmail.trim()) return;
+                      if (!isSignedIn) {
+                        await onRequireSignIn();
+                        return;
+                      }
+                      setCreating(true);
+                      setEmailEnrollNotice(null);
+                      try {
+                        const targetTurma = newTurma.trim() || `${newGradeYear}º Ano A`;
+                        const matchedCode = classCodes.find(
+                          (c) => c.active && c.turma.trim().toLowerCase() === targetTurma.toLowerCase()
+                        )?.code;
+                        const res = await onCreatePreEnrollmentByEmail({
+                          familyEmail: newFamilyEmail.trim().toLowerCase(),
+                          studentName: newName.trim() || undefined,
+                          turma: targetTurma,
+                          turno: newTurno,
+                          gradeYear: newGradeYear,
+                          classCode: matchedCode,
+                        });
+                        setEmailEnrollNotice({
+                          type: 'ok',
+                          text:
+                            res.mode === 'direct_student'
+                              ? `✅ Matrícula direta liberada para ${newFamilyEmail.trim().toLowerCase()} em ${targetTurma} (${newGradeYear}º ano)!`
+                              : `✅ Pré-matrícula criada para ${newFamilyEmail.trim().toLowerCase()} em ${targetTurma} (${newGradeYear}º ano). Assim que entrar com o e-mail verificado, o acesso será liberado!`,
+                        });
+                        setNewFamilyEmail('');
+                        setNewName('');
+                      } catch (err) {
+                        setEmailEnrollNotice({
+                          type: 'err',
+                          text: formatFriendlyError(
+                            err,
+                            'Não foi possível autorizar este e-mail agora.'
+                          ),
+                        });
+                      } finally {
+                        setCreating(false);
+                      }
+                    }}
+                    className="space-y-2.5"
+                  >
+                    <input
+                      type="email"
+                      value={newFamilyEmail}
+                      onChange={(e) => setNewFamilyEmail(e.target.value)}
+                      placeholder="E-mail da família / responsável *"
+                      required
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-indigo-500 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="Nome completo do estudante (opcional na pré-matrícula)"
+                      maxLength={60}
+                      className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold focus:border-indigo-500 focus:outline-none"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <select
+                        value={newGradeYear}
+                        onChange={(e) => {
+                          const nextY = Number(e.target.value) as GradeYear;
+                          setNewGradeYear(nextY);
+                          if (/^[1-5]º Ano/i.test(newTurma.trim())) {
+                            setNewTurma(newTurma.trim().replace(/^[1-5]º Ano/i, `${nextY}º Ano`));
+                          }
+                        }}
+                        aria-label="Ano escolar"
+                        className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-extrabold text-indigo-900 focus:border-indigo-500 focus:outline-none"
+                      >
+                        {ALL_GRADE_YEARS.map((y) => (
+                          <option key={y} value={y}>
+                            {y}º Ano
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={newTurma}
+                        onChange={(e) => setNewTurma(e.target.value)}
+                        placeholder={`Turma (${newGradeYear}º Ano A)`}
+                        maxLength={40}
+                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold focus:border-indigo-500 focus:outline-none"
+                      />
+                      <select
+                        value={newTurno}
+                        onChange={(e) => setNewTurno(e.target.value as SchoolShift)}
+                        aria-label="Turno escolar"
+                        className="rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold focus:border-indigo-500 focus:outline-none"
+                      >
+                        <option value="Manhã">Manhã</option>
+                        <option value="Tarde">Tarde</option>
+                        <option value="Integral">Integral</option>
+                        <option value="">Sem turno</option>
+                      </select>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={creating}
+                      className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      {creating ? 'Autorizando...' : 'Adicionar aluno por e-mail'}
+                    </button>
+                    {emailEnrollNotice && (
+                      <p
+                        role={emailEnrollNotice.type === 'err' ? 'alert' : 'status'}
+                        className={`rounded-xl px-3 py-2 text-[11px] font-bold ${
+                          emailEnrollNotice.type === 'err'
+                            ? 'bg-rose-50 text-rose-900'
+                            : 'bg-emerald-50 text-emerald-900'
+                        }`}
+                      >
+                        {emailEnrollNotice.text}
+                      </p>
+                    )}
+                  </form>
+
+                  {preEnrollments.filter((p) => p.status === 'pending').length > 0 && (
+                    <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+                      <p className="text-[11px] font-extrabold text-slate-600">
+                        Pré-matrículas aguardando primeiro acesso (
+                        {preEnrollments.filter((p) => p.status === 'pending').length})
+                      </p>
+                      {preEnrollments
+                        .filter((p) => p.status === 'pending')
+                        .map((pre) => (
+                          <div
+                            key={pre.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-slate-50 px-3 py-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-extrabold text-slate-900">
+                                {pre.familyEmail}
+                              </p>
+                              <p className="text-[10px] font-semibold text-slate-500">
+                                {pre.turma} ({pre.gradeYear}º ano)
+                              </p>
+                            </div>
+                            {onRevokePreEnrollment && (
+                              <button
+                                type="button"
+                                onClick={() => void onRevokePreEnrollment(pre.id)}
+                                className="shrink-0 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[10px] font-extrabold text-rose-700 hover:bg-rose-50"
+                              >
+                                Revogar
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              ) : studentAddMode === 'batch' && onBatchCreateStudents ? (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();

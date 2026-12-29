@@ -771,10 +771,15 @@ service cloud.firestore {
           && isTeacherUidAuthorized(data.linkedTeacherId));
     }
 
+    function isValidEnrollmentSource(src) {
+      return src is string && src in ['class_code', 'teacher_email', 'teacher_manual', 'legacy_approval'];
+    }
+
     function isValidStudent(data) {
       return data.keys().hasOnly([
-          'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
-          'gradeYear', 'enrollmentStatus', 'classCodeUsed', 'enrollmentReviewedAt',
+          'ownerId', 'parentUid', 'createdByRole', 'familyEmail', 'name', 'studentName',
+          'turma', 'classId', 'turno', 'gradeYear', 'gradeLevel', 'enrollmentStatus',
+          'enrollmentSource', 'classCodeUsed', 'enrollmentReviewedAt', 'approvedAt', 'approvedBy',
           'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
           'worldStars', 'difficultyLevel', 'inclusiveSettings', 'createdAt', 'updatedAt'
         ])
@@ -783,12 +788,18 @@ service cloud.firestore {
         && data.createdByRole is string && data.createdByRole in ['teacher', 'parent']
         && (!('familyEmail' in data) || isValidOptionalEmail(data.familyEmail))
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && (!('studentName' in data) || (data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60))
         && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
+        && (!('classId' in data) || (data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 40))
         && data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']
         && (!('gradeYear' in data) || isValidGradeYear(data.gradeYear))
+        && (!('gradeLevel' in data) || (isValidGradeYear(data.gradeLevel) && (!('gradeYear' in data) || data.gradeLevel == data.gradeYear)))
         && (!('enrollmentStatus' in data) || isValidEnrollmentStatus(data.enrollmentStatus))
+        && (!('enrollmentSource' in data) || isValidEnrollmentSource(data.enrollmentSource))
         && (!('classCodeUsed' in data) || (data.classCodeUsed is string && (data.classCodeUsed == '' || isValidClassCodeId(data.classCodeUsed))))
         && (!('enrollmentReviewedAt' in data) || (data.enrollmentReviewedAt is string && (data.enrollmentReviewedAt == '' || isValidIsoString(data.enrollmentReviewedAt))))
+        && (!('approvedAt' in data) || (data.approvedAt is string && (data.approvedAt == '' || isValidIsoString(data.approvedAt))))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128))
         && data.phase is string && data.phase in ['pre_silabico', 'silabico', 'silabico_alfabetico', 'alfabetico']
         && data.stars is int && data.stars >= 0 && data.stars <= 100000
         && data.totalStarsEarned is int && data.totalStarsEarned >= 0 && data.totalStarsEarned <= 100000
@@ -817,8 +828,9 @@ service cloud.firestore {
 
     function isValidStudentUpdate(changed, data) {
       return changed.hasOnly([
-          'parentUid', 'createdByRole', 'familyEmail', 'name', 'turma', 'turno',
-          'gradeYear', 'enrollmentStatus', 'classCodeUsed', 'enrollmentReviewedAt',
+          'parentUid', 'createdByRole', 'familyEmail', 'name', 'studentName',
+          'turma', 'classId', 'turno', 'gradeYear', 'gradeLevel', 'enrollmentStatus',
+          'enrollmentSource', 'classCodeUsed', 'enrollmentReviewedAt', 'approvedAt', 'approvedBy',
           'phase', 'stars', 'totalStarsEarned', 'avatarId', 'ownedItems', 'badges',
           'worldStars', 'difficultyLevel', 'inclusiveSettings', 'updatedAt'
         ])
@@ -826,12 +838,19 @@ service cloud.firestore {
         && (!('createdByRole' in changed) || (data.createdByRole is string && data.createdByRole in ['teacher', 'parent']))
         && (!('familyEmail' in changed) || isValidOptionalEmail(data.familyEmail))
         && (!('name' in changed) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
+        && (!('studentName' in changed) || (data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 60))
         && (!('turma' in changed) || (data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40))
+        && (!('classId' in changed) || (data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 40))
         && (!('turno' in changed) || (data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']))
         && (!('gradeYear' in changed) || isValidGradeYear(data.gradeYear))
+        && (!('gradeLevel' in changed) || isValidGradeYear(data.gradeLevel))
+        && (!changed.hasAny(['gradeYear', 'gradeLevel']) || !('gradeYear' in data) || !('gradeLevel' in data) || data.gradeLevel == data.gradeYear)
         && (!('enrollmentStatus' in changed) || isValidEnrollmentStatus(data.enrollmentStatus))
+        && (!('enrollmentSource' in changed) || isValidEnrollmentSource(data.enrollmentSource))
         && (!('classCodeUsed' in changed) || (data.classCodeUsed is string && (data.classCodeUsed == '' || isValidClassCodeId(data.classCodeUsed))))
         && (!('enrollmentReviewedAt' in changed) || (data.enrollmentReviewedAt is string && (data.enrollmentReviewedAt == '' || isValidIsoString(data.enrollmentReviewedAt))))
+        && (!('approvedAt' in changed) || (data.approvedAt is string && (data.approvedAt == '' || isValidIsoString(data.approvedAt))))
+        && (!('approvedBy' in changed) || (data.approvedBy is string && data.approvedBy.size() <= 128))
         && (!('phase' in changed) || (data.phase is string && data.phase in ['pre_silabico', 'silabico', 'silabico_alfabetico', 'alfabetico']))
         && (!changed.hasAny(['stars', 'totalStarsEarned']) || (
           data.stars is int && data.stars >= 0 && data.stars <= 100000
@@ -1593,9 +1612,114 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isDefaultInitialStudentState(data) {
+      return data.stars == 5
+        && data.totalStarsEarned == 5
+        && data.avatarId == 'avatar_coruja'
+        && data.ownedItems == ['avatar_coruja']
+        && data.badges.size() == 0
+        && data.worldStars.floresta == 0
+        && data.worldStars.ilha == 0
+        && data.worldStars.reino == 0
+        && data.worldStars.trem == 0
+        && data.worldStars.vila == 0
+        && data.worldStars.castelo == 0
+        && data.difficultyLevel == 1;
+    }
+
+    function isMatchingDirectClassCodeStudent(studentId, data) {
+      return isVerifiedEmail()
+        && data.createdByRole == 'teacher'
+        && data.parentUid == ''
+        && data.familyEmail == verifiedEmail()
+        && (!('studentName' in data) || data.studentName == data.name)
+        && data.get('enrollmentStatus', '') == 'approved'
+        && data.get('enrollmentSource', '') == 'class_code'
+        && (!('approvedBy' in data) || data.approvedBy == 'class_code_auto')
+        && ('classCodeUsed' in data)
+        && isValidClassCodeId(data.classCodeUsed)
+        && (!('classId' in data) || data.classId == data.classCodeUsed)
+        && studentId.matches('^join_' + data.classCodeUsed + '_' + request.auth.uid + '(_[a-z0-9]{1,12})?$')
+        && exists(/databases/$(database)/documents/classCodes/$(data.classCodeUsed))
+        && isMatchingDirectCodeDoc(
+          get(/databases/$(database)/documents/classCodes/$(data.classCodeUsed)).data,
+          data
+        )
+        && isDefaultInitialStudentState(data);
+    }
+
+    function isMatchingDirectCodeDoc(codeDoc, data) {
+      return codeDoc.active == true
+        && codeDoc.ownerId != request.auth.uid
+        && isTeacherUidAuthorized(codeDoc.ownerId)
+        && data.ownerId == codeDoc.ownerId
+        && data.turma == codeDoc.turma
+        && data.turno == codeDoc.turno
+        && data.get('gradeYear', 1) == codeDoc.get('gradeYear', 1)
+        && data.get('gradeLevel', data.get('gradeYear', 1)) == codeDoc.get('gradeYear', 1);
+    }
+
+    function isPreEnrollmentConsumedAfter(preAfter, studentId) {
+      return preAfter.status == 'consumed'
+        && preAfter.consumedStudentId == studentId
+        && preAfter.consumedByUid == request.auth.uid;
+    }
+
+    function isMatchingPreEnrollmentStudent(studentId, data) {
+      return isVerifiedEmail()
+        && data.createdByRole == 'teacher'
+        && data.parentUid == ''
+        && data.familyEmail == verifiedEmail()
+        && (!('studentName' in data) || data.studentName == data.name)
+        && data.get('enrollmentStatus', '') == 'approved'
+        && data.get('enrollmentSource', '') == 'teacher_email'
+        && studentId.size() >= 8
+        && studentId[0:4] == 'pre_'
+        && exists(/databases/$(database)/documents/preEnrollments/$(studentId[4:studentId.size()]))
+        && isMatchingPreEnrollmentDoc(
+          get(/databases/$(database)/documents/preEnrollments/$(studentId[4:studentId.size()])).data,
+          data
+        )
+        && existsAfter(/databases/$(database)/documents/preEnrollments/$(studentId[4:studentId.size()]))
+        && isPreEnrollmentConsumedAfter(
+          getAfter(/databases/$(database)/documents/preEnrollments/$(studentId[4:studentId.size()])).data,
+          studentId
+        )
+        && isDefaultInitialStudentState(data);
+    }
+
+    function isMatchingPreEnrollmentDoc(preDoc, data) {
+      return preDoc.status == 'pending'
+        && preDoc.familyEmail == verifiedEmail()
+        && preDoc.teacherOwnerId != request.auth.uid
+        && isTeacherUidAuthorized(preDoc.teacherOwnerId)
+        && data.ownerId == preDoc.teacherOwnerId
+        && (!('approvedBy' in data) || data.approvedBy == preDoc.teacherOwnerId)
+        && (!('classId' in data) || data.classId == preDoc.classId)
+        && data.turma == preDoc.turma
+        && data.turno == preDoc.turno
+        && data.get('gradeYear', 1) == preDoc.gradeYear
+        && data.get('gradeLevel', data.get('gradeYear', 1)) == preDoc.gradeYear;
+    }
+
     match /students/{studentId} {
-      allow get: if resource != null
-        && (isParentHomeOwner() || isAuthorizedTeacherOwner() || isLinkedFamilyDoc());
+      allow get: if (
+          resource == null
+          && (
+            isAuthorizedTeacher()
+            || (isVerifiedEmail() && studentId.matches('^join_[A-Z0-9-]{6,16}_' + request.auth.uid + '(_[a-z0-9]{1,12})?$'))
+            || (
+              isVerifiedEmail()
+              && studentId.size() >= 8
+              && studentId[0:4] == 'pre_'
+              && exists(/databases/$(database)/documents/preEnrollments/$(studentId[4:studentId.size()]))
+              && get(/databases/$(database)/documents/preEnrollments/$(studentId[4:studentId.size()])).data.familyEmail == verifiedEmail()
+            )
+          )
+        ) || (
+          resource != null
+          && (isParentHomeOwner() || isAuthorizedTeacherOwner() || isLinkedFamilyDoc())
+        );
       allow list: if isAuthorizedTeacherOwner()
         || (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
@@ -1604,20 +1728,23 @@ service cloud.firestore {
         return request.auth != null
           && isValidStudentId(studentId)
           && ('familyEmail' in data)
-          && data.ownerId == request.auth.uid
           && hasActiveEntitlement()
           && isValidStudent(data)
           && (
-            (isAuthorizedTeacher()
+            (data.ownerId == request.auth.uid
+              && isAuthorizedTeacher()
               && data.createdByRole == 'teacher'
               && data.parentUid == '')
-            || (data.createdByRole == 'parent'
+            || (data.ownerId == request.auth.uid
+              && data.createdByRole == 'parent'
               && data.parentUid == request.auth.uid
               && data.get('enrollmentStatus', 'none') == 'none'
               && (
                 (isVerifiedEmail() && data.familyEmail == verifiedEmail())
                 || (!isVerifiedEmail() && data.familyEmail == '')
               ))
+            || isMatchingDirectClassCodeStudent(studentId, data)
+            || isMatchingPreEnrollmentStudent(studentId, data)
           );
       }
       allow create: if canCreateStudent(studentId);
@@ -1641,7 +1768,11 @@ service cloud.firestore {
               ownerMatch
               && prev.get('parentUid', '') == request.auth.uid
               && prev.get('createdByRole', 'parent') == 'parent'
-              && !changed.hasAny(['parentUid', 'createdByRole', 'gradeYear', 'enrollmentStatus', 'classCodeUsed', 'enrollmentReviewedAt'])
+              && !changed.hasAny([
+                'parentUid', 'createdByRole', 'classId', 'gradeYear', 'gradeLevel',
+                'enrollmentStatus', 'enrollmentSource', 'classCodeUsed',
+                'enrollmentReviewedAt', 'approvedAt', 'approvedBy'
+              ])
               && (
                 !('familyEmail' in changed)
                 || (
@@ -1654,7 +1785,11 @@ service cloud.firestore {
             ) || (
               isLinkedFamilyDoc()
               && isStudentEnrollmentApproved(prev)
-              && !changed.hasAny(['familyEmail', 'name', 'turma', 'phase', 'gradeYear', 'enrollmentStatus', 'classCodeUsed', 'enrollmentReviewedAt'])
+              && !changed.hasAny([
+                'familyEmail', 'name', 'studentName', 'turma', 'classId', 'phase',
+                'gradeYear', 'gradeLevel', 'enrollmentStatus', 'enrollmentSource',
+                'classCodeUsed', 'enrollmentReviewedAt', 'approvedAt', 'approvedBy'
+              ])
               && isKeyUnchangedOrLegacyInit(changed, prev, next, 'parentUid', '')
               && isKeyUnchangedOrLegacyInit(changed, prev, next, 'createdByRole', 'teacher')
               && isKeyUnchangedOrLegacyInit(changed, prev, next, 'turno', '')
@@ -2079,8 +2214,8 @@ service cloud.firestore {
             request.resource.data.status == 'rejected'
             || (
               isValidStudentId(request.resource.data.approvedStudentId)
-              && exists(/databases/$(database)/documents/students/$(request.resource.data.approvedStudentId))
-              && get(/databases/$(database)/documents/students/$(request.resource.data.approvedStudentId)).data.ownerId == request.auth.uid
+              && existsAfter(/databases/$(database)/documents/students/$(request.resource.data.approvedStudentId))
+              && getAfter(/databases/$(database)/documents/students/$(request.resource.data.approvedStudentId)).data.ownerId == request.auth.uid
             )
           )
         ) || (
@@ -2103,6 +2238,143 @@ service cloud.firestore {
         );
       allow delete: if (isAuthenticated() && resource.data.parentUid == request.auth.uid)
         || (isAuthorizedTeacher() && resource.data.teacherOwnerId == request.auth.uid);
+    }
+
+    function isValidPreEnrollment(data) {
+      return data.keys().hasAll([
+          'teacherOwnerId', 'teacherName', 'classId', 'classCode', 'turma', 'turno',
+          'gradeYear', 'gradeLevel', 'familyEmail', 'studentName', 'status',
+          'consumedStudentId', 'consumedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'teacherOwnerId', 'teacherName', 'classId', 'classCode', 'turma', 'turno',
+          'gradeYear', 'gradeLevel', 'familyEmail', 'studentName', 'status',
+          'consumedStudentId', 'consumedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.teacherOwnerId is string && data.teacherOwnerId.size() >= 1 && data.teacherOwnerId.size() <= 128
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80
+        && data.classId is string && data.classId.size() >= 1 && data.classId.size() <= 40
+        && data.classCode is string && (data.classCode == '' || isValidClassCodeId(data.classCode))
+        && data.turma is string && data.turma.size() >= 1 && data.turma.size() <= 40
+        && data.turno is string && data.turno in ['', 'Manhã', 'Tarde', 'Integral']
+        && isValidGradeYear(data.gradeYear)
+        && isValidGradeYear(data.gradeLevel)
+        && data.gradeLevel == data.gradeYear
+        && isValidEmail(data.familyEmail)
+        && data.studentName is string && data.studentName.size() <= 60
+        && data.status is string && data.status in ['pending', 'consumed', 'revoked']
+        && data.consumedStudentId is string && (data.consumedStudentId == '' || isValidStudentId(data.consumedStudentId))
+        && data.consumedByUid is string && data.consumedByUid.size() <= 128
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    match /preEnrollments/{preId} {
+      allow get, list: if (isAuthorizedTeacher() && resource.data.teacherOwnerId == request.auth.uid)
+        || (isVerifiedEmail() && resource.data.familyEmail == verifiedEmail());
+      allow create: if isAuthorizedTeacher()
+        && request.resource.data.teacherOwnerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.consumedStudentId == ''
+        && request.resource.data.consumedByUid == ''
+        && isValidPreEnrollment(request.resource.data);
+      allow update: if (
+          isAuthorizedTeacher()
+          && resource.data.teacherOwnerId == request.auth.uid
+          && areImmutableFieldsUnchanged(['teacherOwnerId', 'familyEmail', 'createdAt'])
+          && isValidPreEnrollment(request.resource.data)
+        ) || (
+          isVerifiedEmail()
+          && hasActiveEntitlement()
+          && resource.data.familyEmail == verifiedEmail()
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'consumed'
+          && request.resource.data.consumedByUid == request.auth.uid
+          && request.resource.data.consumedStudentId == 'pre_' + preId
+          && request.resource.data.studentName.trim().size() >= 2
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'studentName', 'consumedStudentId', 'consumedByUid', 'updatedAt'
+          ])
+          && existsAfter(/databases/$(database)/documents/students/$(request.resource.data.consumedStudentId))
+          && getAfter(/databases/$(database)/documents/students/$(request.resource.data.consumedStudentId)).data.ownerId == resource.data.teacherOwnerId
+          && getAfter(/databases/$(database)/documents/students/$(request.resource.data.consumedStudentId)).data.familyEmail == verifiedEmail()
+          && isValidPreEnrollment(request.resource.data)
+        );
+      allow delete: if isAuthorizedTeacher() && resource.data.teacherOwnerId == request.auth.uid;
+    }
+
+    function isValidEnrollmentAuditLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'actorUid', 'action', 'studentId', 'classCode', 'gradeYear', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'actorUid', 'action', 'studentId', 'classCode', 'gradeYear', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.action is string && data.action in [
+          'redeem_class_code', 'approve_legacy_request', 'pre_enroll_email', 'consume_pre_enrollment'
+        ]
+        && isValidStudentId(data.studentId)
+        && data.classCode is string && (data.classCode == '' || isValidClassCodeId(data.classCode))
+        && isValidGradeYear(data.gradeYear)
+        && isValidIsoString(data.createdAt);
+    }
+
+    function isMatchingAuditStudentAfter(stData, data) {
+      return stData.ownerId == data.ownerId
+        && stData.get('gradeYear', 1) == data.gradeYear
+        && stData.get('classCodeUsed', '') == data.classCode;
+    }
+
+    function isMatchingAuditPreEnrollmentAfter(preData, data) {
+      return preData.teacherOwnerId == data.ownerId
+        && preData.gradeYear == data.gradeYear
+        && preData.classCode == data.classCode;
+    }
+
+    match /enrollmentAuditLogs/{logId} {
+      allow get, list: if isAuthorizedTeacherOwner();
+      allow create: if isAuthenticated()
+        && isValidEnrollmentAuditLog(request.resource.data)
+        && isTeacherUidAuthorized(request.resource.data.ownerId)
+        && (
+          (
+            request.resource.data.ownerId == request.auth.uid
+            && isAuthorizedTeacher()
+            && request.resource.data.action in ['approve_legacy_request', 'pre_enroll_email']
+            && (
+              (
+                existsAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId))
+                && isMatchingAuditStudentAfter(
+                  getAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data,
+                  request.resource.data
+                )
+              ) || (
+                request.resource.data.action == 'pre_enroll_email'
+                && existsAfter(/databases/$(database)/documents/preEnrollments/$(request.resource.data.studentId))
+                && isMatchingAuditPreEnrollmentAfter(
+                  getAfter(/databases/$(database)/documents/preEnrollments/$(request.resource.data.studentId)).data,
+                  request.resource.data
+                )
+              )
+            )
+          ) || (
+            isVerifiedEmail()
+            && hasActiveEntitlement()
+            && request.resource.data.action in ['redeem_class_code', 'consume_pre_enrollment']
+            && existsAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId))
+            && isMatchingAuditStudentAfter(
+              getAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data,
+              request.resource.data
+            )
+            && isStudentEnrollmentApproved(
+              getAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data
+            )
+            && getAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.get('familyEmail', '') == verifiedEmail()
+          )
+        );
+      allow update, delete: if false;
     }
 
     function isValidFluencyMetrics(m) {

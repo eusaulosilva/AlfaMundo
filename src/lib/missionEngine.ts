@@ -70,6 +70,29 @@ export function normalizeAnswerForComparison(raw: string, ignoreAccents = false)
 }
 
 /**
+ * Avalia se uma alternativa selecionada em questão de múltipla escolha corresponde ao gabarito.
+ * Quando a lista de alternativas contém correspondência literal com o gabarito (após trim),
+ * exige igualdade literal — preservando pontuação (?, !, .), maiúsculas iniciais e acentos
+ * em atividades ortográficas/gramaticais. Só recorre à normalização relaxada como fallback.
+ */
+export function isMultipleChoiceOptionCorrect(
+  selectedOption: string,
+  expectedAnswer: string,
+  allOptions?: string[]
+): boolean {
+  const cleanOption = selectedOption.trim();
+  const cleanExpected = expectedAnswer.trim();
+  if (!cleanExpected) return false;
+  if (cleanOption === cleanExpected) return true;
+
+  if (allOptions && allOptions.some((opt) => opt.trim() === cleanExpected)) {
+    return false;
+  }
+
+  return normalizeAnswerForComparison(cleanOption) === normalizeAnswerForComparison(cleanExpected);
+}
+
+/**
  * Classifica o desempenho da missão nos 3 indicadores oficiais do AlfaMundo:
  * - 'realiza_com_autonomia'
  * - 'realiza_com_apoio'

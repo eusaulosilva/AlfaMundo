@@ -60,6 +60,7 @@ interface FamilySpaceProps {
   parentEmail?: string | null;
   emailVerified?: boolean;
   isLinkedToTeacher?: boolean;
+  restrictedAccountOnly?: boolean;
   subscription?: SubscriptionEvaluation;
   isSignedIn?: boolean;
   bnccSkills: BnccSkill[];
@@ -95,6 +96,7 @@ export function FamilySpace({
   parentEmail,
   emailVerified = true,
   isLinkedToTeacher = false,
+  restrictedAccountOnly = false,
   subscription,
   isSignedIn = false,
   bnccSkills,
@@ -174,6 +176,107 @@ export function FamilySpace({
   const studentFluency = fluencyRecords.filter((r) => r.studentId === student.id);
   const teacherMessages = studentFluency.filter((r) => r.teacherFeedback.trim().length > 0);
   const familyTips = getFamilyTipsForPhase(student.phase);
+
+  if (restrictedAccountOnly) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <section className="rounded-3xl border-2 border-indigo-200 bg-white p-5 shadow-sm sm:p-6">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-800">
+            <Heart className="h-3.5 w-3.5 fill-indigo-500 text-indigo-500" />
+            Área dos Pais • Conta &amp; Assinatura
+          </span>
+          <h2 className="mt-2 font-display text-2xl font-bold text-slate-900">
+            Configurações da Conta da Família
+          </h2>
+          <p className="mt-1 text-xs font-semibold text-slate-600">
+            Esta conta ainda não possui matrícula escolar ativa. Os conteúdos pedagógicos e o
+            acompanhamento de aprendizagem serão liberados automaticamente assim que você entrar em
+            uma turma com o código da professora ou por pré-matrícula via e-mail.
+          </p>
+
+          <div className="mt-4 space-y-3">
+            {parentEmail && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700">
+                E-mail da conta: <strong className="text-slate-900">{parentEmail}</strong>{' '}
+                {emailVerified ? (
+                  <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                    Verificado ✓
+                  </span>
+                ) : (
+                  <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                    Aguardando verificação
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isSignedIn && !emailVerified && onResendVerification && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-950">
+                <div className="flex items-center gap-2">
+                  <MailCheck className="h-4 w-4 shrink-0 text-amber-700" />
+                  <span>Confirme seu e-mail para liberar a matrícula escolar imediata.</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {verifyFeedback && (
+                    <span className="text-[11px] text-emerald-700">{verifyFeedback}</span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={sendingVerify}
+                    onClick={async () => {
+                      setSendingVerify(true);
+                      try {
+                        const res = await onResendVerification();
+                        setVerifyFeedback(res.message);
+                      } finally {
+                        setSendingVerify(false);
+                      }
+                    }}
+                    className="min-h-[40px] rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    {sendingVerify ? 'Enviando...' : 'Reenviar confirmação'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isSignedIn && subscription && !subscription.isBypassedByRole && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      subscription.effectiveStatus === 'active'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {subscription.effectiveStatus === 'active' ? (
+                      <CheckCircle2 className="h-5 w-5" />
+                    ) : (
+                      <CalendarClock className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {subscription.effectiveStatus === 'active'
+                        ? 'Plano Família Mensal Ativo'
+                        : `Teste grátis de 7 dias — faltam ${subscription.trialDaysRemaining} ${
+                            subscription.trialDaysRemaining === 1 ? 'dia' : 'dias'
+                          }`}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold text-slate-600">
+                      Plano Família ({MONTHLY_PLAN_PRICE_LABEL}). A assinatura preserva o acesso da
+                      conta e funciona junto com a matrícula escolar autorizada pela professora.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

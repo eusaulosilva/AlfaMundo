@@ -1079,7 +1079,7 @@ export function TimedFluencyTest({
                         {READING_BANK_CATEGORY_LABELS[t.category].emoji}{' '}
                         {READING_BANK_CATEGORY_LABELS[t.category].label}
                       </span>
-                      <p className="mt-1 truncate font-display text-sm font-bold text-slate-900">
+                      <p className="am-safe-text mt-1 font-display text-sm font-bold text-slate-900">
                         {t.bankName}
                       </p>
                       <p className="text-[11px] font-semibold text-slate-500">

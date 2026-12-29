@@ -48,15 +48,30 @@ const VALID_ENROLLMENT_STATUSES: ReadonlySet<EnrollmentStatus> = new Set([
   "removed",
 ]);
 
+export function buildClassId(turma: string, gradeYear: GradeYear, fallbackCode = ""): string {
+  const cleanCode = fallbackCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  if (cleanCode.length >= 6) return cleanCode.slice(0, 40);
+  const slug = (turma || `${gradeYear}o_ano_a`)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")
+    .slice(0, 32);
+  return `g${gradeYear}_${slug || "turma"}`;
+}
+
 export function hydrateStudent(
   id: string,
   raw: Partial<StudentProfile>,
   fallbackEmail = ""
 ): StudentProfile {
   const createdByRole = raw.createdByRole || (raw.parentUid ? "parent" : "teacher");
-  const gradeYear: GradeYear = isValidGradeYear(raw.gradeYear)
-    ? raw.gradeYear
-    : inferGradeYearFromTurma(raw.turma);
+  const resolvedGrade: GradeYear = isValidGradeYear(raw.gradeLevel)
+    ? raw.gradeLevel
+    : isValidGradeYear(raw.gradeYear)
+      ? raw.gradeYear
+      : inferGradeYearFromTurma(raw.turma);
   // Alunos legados criados por professor (sem o campo enrollmentStatus) são automaticamente
   // tratados como 'approved' no 1º ano (ou ano inferido da turma), garantindo zero perda de acesso.
   const enrollmentStatus: EnrollmentStatus =
@@ -65,15 +80,20 @@ export function hydrateStudent(
       : createdByRole === "teacher"
         ? "approved"
         : "none";
+  const resolvedName = (raw.studentName || raw.name || "Estudante").trim();
 
   return {
     ...(raw as Omit<StudentProfile, "id">),
     id,
+    name: resolvedName,
+    studentName: resolvedName,
     parentUid: raw.parentUid || "",
     createdByRole,
     familyEmail: raw.familyEmail || fallbackEmail,
     turno: raw.turno || "",
-    gradeYear,
+    classId: raw.classId || buildClassId(raw.turma || "", resolvedGrade, raw.classCodeUsed || ""),
+    gradeYear: resolvedGrade,
+    gradeLevel: resolvedGrade,
     enrollmentStatus,
   };
 }
