@@ -44,6 +44,7 @@ import { loadOfflineSnapshot, saveOfflineSnapshot } from "../lib/offlineCache";
 import {
   checkNeuralTtsStatus,
   getAvailablePortugueseVoices,
+  subscribeBrowserVoicesChanged,
   type NeuralTtsStatus,
   type PortugueseVoiceOption,
 } from "../lib/speech";
@@ -173,15 +174,10 @@ export function useAlfaMundoCloud({
       }
     });
 
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
-      return () => {
-        active = false;
-        window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
-      };
-    }
+    const unsubscribeVoices = subscribeBrowserVoicesChanged(syncVoices);
     return () => {
       active = false;
+      unsubscribeVoices();
     };
   }, []);
 
