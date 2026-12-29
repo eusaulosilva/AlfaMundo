@@ -309,6 +309,7 @@ export async function transferStudentClassInCloud(
     turma: input.turma.trim().slice(0, 40) || `${input.gradeYear}º Ano A`,
     turno: input.turno,
     gradeYear: input.gradeYear,
+    gradeLevel: input.gradeYear,
     enrollmentStatus: 'approved',
     enrollmentReviewedAt: now,
   });
@@ -333,6 +334,7 @@ export async function reactivateStudentEnrollmentInCloud(
   };
   if (gradeYear) {
     patch.gradeYear = gradeYear;
+    patch.gradeLevel = gradeYear;
   }
   await updateStudentInCloud(studentId, patch);
 }

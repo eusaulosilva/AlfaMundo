@@ -95,12 +95,23 @@ export function formatLiteracyText(text: string, style: LetterStyle): string {
  * so raw JSON never leaks or overflows mobile screens.
  */
 export function formatFriendlyError(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'EnrollmentError') {
+    const msg = (err as { message?: string }).message;
+    if (msg) return msg;
+  }
+
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
   if (!raw) return fallback;
 
   if (raw.startsWith('{') && raw.includes('"error"')) {
     try {
       const parsed = JSON.parse(raw) as { error?: string; operationType?: string };
+      if (parsed.error && /offline|unavailable|network/i.test(parsed.error)) {
+        return 'Sem conexão no momento. Verifique sua internet e tente novamente.';
+      }
+      if (parsed.error && /not-found|no document to update/i.test(parsed.error)) {
+        return 'O registro não foi encontrado. Atualize a página para sincronizar sua conta.';
+      }
       if (parsed.error && /permission|insufficient/i.test(parsed.error)) {
         return 'Não foi possível salvar agora (verifique sua conexão ou atualize a página para sincronizar sua conta).';
       }

@@ -137,6 +137,31 @@ export interface WorldStars {
   castelo: number;
 }
 
+export type EnrollmentSource =
+  | 'class_code'
+  | 'teacher_email'
+  | 'teacher_manual'
+  | 'legacy_approval';
+
+export interface PreEnrollment {
+  id: string;
+  teacherOwnerId: string;
+  teacherName: string;
+  classId: string;
+  classCode: string;
+  turma: string;
+  turno: SchoolShift;
+  gradeYear: GradeYear;
+  gradeLevel: GradeYear;
+  familyEmail: string;
+  studentName: string;
+  status: 'pending' | 'consumed' | 'revoked';
+  consumedStudentId: string;
+  consumedByUid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface StudentProfile {
   id: string;
   ownerId: string;
@@ -144,12 +169,18 @@ export interface StudentProfile {
   createdByRole: StudentCreatorRole;
   familyEmail: string;
   name: string;
+  studentName?: string;
   turma: string;
+  classId?: string;
   turno: SchoolShift;
   gradeYear?: GradeYear;
+  gradeLevel?: GradeYear;
   enrollmentStatus?: EnrollmentStatus;
+  enrollmentSource?: EnrollmentSource;
   classCodeUsed?: string;
   enrollmentReviewedAt?: string;
+  approvedAt?: string;
+  approvedBy?: string;
   phase: LiteracyPhase;
   stars: number;
   totalStarsEarned: number;

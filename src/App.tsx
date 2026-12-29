@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ArrowLeft, KeyRound, Loader2, LogOut } from 'lucide-react';
 import './data/trails';
 import { AccessibilityBar } from './components/AccessibilityBar';
-import { ChildOnboardingModal } from './components/ChildOnboardingModal';
 import {
   DailyChallengeModal,
   getDailyChallengeStorageKey,
@@ -70,13 +69,14 @@ import {
   batchCreateStudentsInCloud,
   BOOTSTRAPPED_ADMIN_EMAIL,
   cancelEnrollmentRequestInCloud,
-  completeChildOnboardingInCloud,
+  consumePreEnrollmentInCloud,
   createClassCodeInCloud,
   createDiagnosticSessionInCloud,
   createFluencyRecordInCloud,
   createFluencyTimedTestInCloud,
   createPedagogicalPlanInCloud,
   createPlanAttachmentInCloud,
+  createPreEnrollmentByEmailInCloud,
   createReadingBankInCloud,
   createStudentInCloud,
   deleteClassCodeInCloud,
@@ -88,7 +88,6 @@ import {
   deleteReadingBankInCloud,
   deleteStudentInCloud,
   deleteVoiceClipInCloud,
-  findExistingFamilyStudentsByEmail,
   loadPlanAttachmentChunksFromCloud,
   normalizeEmail,
   reactivateStudentEnrollmentInCloud,
@@ -106,6 +105,7 @@ import {
   replacePlanAttachmentFileInCloud,
   requestClassEnrollmentByCodeInCloud,
   reviewFluencyRecordInCloud,
+  revokePreEnrollmentInCloud,
   saveDiagnosticSurveyInCloud,
   saveReadingEntryInCloud,
   saveTeacherReleaseSettingsInCloud,
@@ -133,10 +133,7 @@ import {
   getSelectedVoiceURI,
   useSpeechState,
 } from './lib/speech';
-import {
-  findMatchingClassroomStudent,
-  normalizeStudentName,
-} from './lib/studentDedupe';
+import { normalizeStudentName } from './lib/studentDedupe';
 import {
   evaluateSubscriptionAccess,
   getDevSubscriptionOverride,
@@ -164,6 +161,7 @@ import type {
   MissionAttemptRecord,
   MultiYearMission,
   PedagogicalPlanAttachment,
+  PreEnrollment,
   ReadingBankCategory,
   ReadingBankItem,
   ReadingEntry,
@@ -224,7 +222,6 @@ export function App() {
   } | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [notifVersion, setNotifVersion] = useState(0);
-  const [savingOnboarding, setSavingOnboarding] = useState(false);
   const [devSubOverride, setDevSubOverride] = useState<DevSubscriptionOverride>(() =>
     getDevSubscriptionOverride()
   );
@@ -288,6 +285,7 @@ export function App() {
     voiceClips,
     classCodes,
     enrollmentRequests,
+    preEnrollments,
     missionAttempts,
     recompositionAssignments,
     pedagogicalInterventions,
@@ -666,15 +664,6 @@ export function App() {
     [effectiveReading, activeStudent.id, todayKey]
   );
 
-  const needsChildOnboarding = Boolean(
-    user &&
-      accountProfile &&
-      accountProfile.accountRole === 'student' &&
-      studentsLoaded &&
-      !accountProfile.childOnboardingDone &&
-      cloudStudents.length === 0
-  );
-
   const handlePortalGoogleLogin = async (role: AccountRole) => {
     setLoginBusyRole(role);
     setPortalNotice(null);
@@ -765,44 +754,6 @@ export function App() {
   const handleResetPassword = async (email: string) => {
     const res = await sendPasswordReset(email);
     setPortalNotice(res.message);
-  };
-
-  const handleCompleteChildOnboarding = async (input: {
-    childFullName: string;
-    turma: string;
-    turno: SchoolShift;
-  }) => {
-    if (!auth.currentUser) return;
-    setSavingOnboarding(true);
-    try {
-      const existingByEmail = await findExistingFamilyStudentsByEmail(
-        auth.currentUser.email || '',
-        Boolean(auth.currentUser.emailVerified)
-      );
-      const matchedClassroom = findMatchingClassroomStudent(
-        [...cloudStudents, ...existingByEmail].filter((s) => s.ownerId !== auth.currentUser?.uid),
-        input.childFullName
-      );
-      const resolvedId = matchedClassroom
-        ? matchedClassroom.id
-        : await createStudentInCloud(auth.currentUser.uid, {
-            name: input.childFullName,
-            turma: input.turma,
-            turno: input.turno,
-            phase: 'silabico',
-            createdByRole: 'parent',
-            parentUid: auth.currentUser.uid,
-            familyEmail: auth.currentUser.emailVerified
-              ? normalizeEmail(auth.currentUser.email)
-              : '',
-            seedFrom: demoStudent,
-          });
-      await completeChildOnboardingInCloud(auth.currentUser.uid);
-      setSelectedStudentId(resolvedId);
-      setAccountProfile((prev) => (prev ? { ...prev, childOnboardingDone: true } : prev));
-    } finally {
-      setSavingOnboarding(false);
-    }
   };
 
   const switchAreaMode = (nextMode: UserAreaMode) => {
@@ -1336,6 +1287,65 @@ export function App() {
     await cancelEnrollmentRequestInCloud(requestId);
   };
 
+  const handleConsumePreEnrollment = async (input: {
+    preEnrollment: PreEnrollment;
+    childName: string;
+  }) => {
+    if (!user) {
+      setShowLoginPortal(true);
+      throw new Error('Entre com sua conta para confirmar a pré-matrícula.');
+    }
+    const result = await consumePreEnrollmentInCloud({
+      preEnrollment: input.preEnrollment,
+      parentUid: user.uid,
+      parentEmail: user.email || '',
+      emailVerified: Boolean(user.emailVerified),
+      childName: input.childName,
+    });
+    if (result.studentId) {
+      setSelectedStudentId(result.studentId);
+      setAccountProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              linkedStudentId: result.studentId || prev.linkedStudentId,
+              linkedTeacherId: result.teacherOwnerId,
+              childOnboardingDone: true,
+            }
+          : prev
+      );
+    }
+  };
+
+  const handleCreatePreEnrollmentByEmail = async (input: {
+    familyEmail: string;
+    studentName?: string;
+    turma: string;
+    turno: SchoolShift;
+    gradeYear: GradeYear;
+    classCode?: string;
+  }) => {
+    if (!user || !isTeacherAccount) {
+      throw new Error('Apenas contas docentes autorizadas podem pré-matricular por e-mail.');
+    }
+    const teacherName =
+      authorizedTeachers.find(
+        (t) => normalizeEmail(t.email) === normalizeEmail(user.email)
+      )?.name ||
+      (isAdminAccount
+        ? 'Professora Kátia Valeria Rocha'
+        : user.displayName || 'Professora Kátia Valeria Rocha');
+    return createPreEnrollmentByEmailInCloud(user.uid, {
+      teacherName,
+      ...input,
+    });
+  };
+
+  const handleRevokePreEnrollment = async (preEnrollmentId: string) => {
+    if (!user || !isTeacherAccount) return;
+    await revokePreEnrollmentInCloud(preEnrollmentId);
+  };
+
   // Etapa 4: Parental Gate — guards leaving Child Area for Parent Area, settings, subscription, or logout.
   // Never shown for teachers or when moving from Parent Area back to Child Area.
   const requestAdultAction = (actionLabel: string, onConfirm: () => void) => {
@@ -1854,101 +1864,148 @@ export function App() {
       )}
 
       {/* Etapa 4: Mobile / Tablet "Mais" Bottom Sheet Drawer */}
-      <MobileMoreDrawer
-        open={mobileMoreOpen}
-        title={isTeacherAccount && areaMode === 'educador' ? 'Seções da Professora' : 'Mais Opções'}
-        items={mobileDrawerItems}
-        onClose={() => setMobileMoreOpen(false)}
-      />
-
-      {/* Mandatory Child Identification Onboarding Modal for first-time Parent logins */}
-      {needsChildOnboarding && user && (
-        <ChildOnboardingModal
-          parentEmail={user.email || ''}
-          initialChildName={demoStudent.name}
-          initialTurma={demoStudent.turma}
-          initialTurno={demoStudent.turno}
-          saving={savingOnboarding}
-          onComplete={handleCompleteChildOnboarding}
-          onSignOut={signOutUser}
+      {!isEnrollmentBlocked && (
+        <MobileMoreDrawer
+          open={mobileMoreOpen}
+          title={isTeacherAccount && areaMode === 'educador' ? 'Seções da Professora' : 'Mais Opções'}
+          items={mobileDrawerItems}
+          onClose={() => setMobileMoreOpen(false)}
         />
       )}
 
-      {/* Adaptive Sticky Header: Slim Web App Header (<1024px) + Full Site Top Navbar (>=1024px) */}
-      <AppHeader
-        authReady={authReady}
-        user={user}
-        isAdultPanelView={isAdultPanelView}
-        isChildSubScreen={isChildSubScreen}
-        isTeacherAccount={isTeacherAccount}
-        areaMode={areaMode}
-        view={view}
-        gradeYear={effectiveGradeYear}
-        teacherTab={teacherTab}
-        familyTab={familyTab}
-        currentScreenTitle={currentScreenTitle}
-        cloudStudents={cloudStudents}
-        activeStudent={activeStudent}
-        allowSelectAllStudents={isTeacherAccount && view === 'impressas'}
-        allStudentsSelected={printScope === 'all'}
-        avatar={avatar}
-        speechState={speechState}
-        showInclusiveBar={showInclusiveBar}
-        neuralTtsStatus={neuralTtsStatus}
-        ptVoices={ptVoices}
-        selectedVoiceUri={selectedVoiceUri}
-        unreadParentNotifCount={unreadParentNotifCount}
-        onSelectView={setView}
-        onSwitchAreaMode={switchAreaMode}
-        onOpenTeacherSection={openTeacherSection}
-        onOpenParentView={openParentView}
-        onSelectStudentId={(id) => {
-          setSelectedStudentId(id);
-          if (printScope !== 'single') setPrintScope('single');
-        }}
-        onSelectAllStudents={() => setPrintScope('all')}
-        onToggleInclusiveBar={() =>
-          requestAdultAction("Configurações de Voz e Acessibilidade", () =>
-            setShowInclusiveBar((v) => !v)
-          )
-        }
-        onUpdateInclusive={handleUpdateInclusive}
-        onChangeSelectedVoiceUri={setSelectedVoiceUriState}
-        onRequestSignOut={() =>
-          requestAdultAction("Sair da Conta", () => {
-            void signOutUser();
-          })
-        }
-        onOpenLoginPortal={() => {
-          setPortalNotice(null);
-          setShowLoginPortal(true);
-        }}
-      />
+      {/* Adaptive Sticky Header: Clean enrollment-only header when blocked (ZERO student UI leakage) */}
+      {isEnrollmentBlocked ? (
+        <header className="no-print sticky top-0 z-30 border-b border-indigo-200/80 bg-white/95 backdrop-blur-md">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <img
+                src="/icon-192.png?v=3"
+                alt="AlfaMundo — Mascote Lumi"
+                className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-xs ring-1 ring-lime-400/70"
+              />
+              <div className="min-w-0">
+                <p className="truncate font-display text-base font-bold leading-tight text-slate-900 sm:text-lg">
+                  AlfaMundo
+                </p>
+                <p className="truncate text-[10px] font-bold text-indigo-800">
+                  {view === 'familia'
+                    ? 'Área dos Pais • Conta & Assinatura'
+                    : 'Acesso Protegido por Matrícula Escolar'}
+                </p>
+              </div>
+            </div>
 
-      {/* Main Content — Comfortable centered container on Desktop, edge-safe on Mobile/Tablet */}
-      <main className="mx-auto w-full min-w-0 max-w-6xl space-y-4 overflow-x-clip px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
-        <AppStatusBanners
+            <div className="flex shrink-0 items-center gap-2">
+              {view === 'familia' ? (
+                <button
+                  type="button"
+                  onClick={() => setView('mapa')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Matrícula</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setView('familia')}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Área dos Pais</span>
+                  <span className="sm:hidden">Pais</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void signOutUser()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                title={`Conectado como ${user?.email || user?.displayName}`}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sair</span>
+              </button>
+            </div>
+          </div>
+        </header>
+      ) : (
+        <AppHeader
           authReady={authReady}
           user={user}
+          isAdultPanelView={isAdultPanelView}
+          isChildSubScreen={isChildSubScreen}
           isTeacherAccount={isTeacherAccount}
+          areaMode={areaMode}
+          view={view}
+          gradeYear={effectiveGradeYear}
+          teacherTab={teacherTab}
+          familyTab={familyTab}
+          currentScreenTitle={currentScreenTitle}
           cloudStudents={cloudStudents}
           activeStudent={activeStudent}
           allowSelectAllStudents={isTeacherAccount && view === 'impressas'}
           allStudentsSelected={printScope === 'all'}
-          authNotice={authNotice}
-          errorBanner={errorBanner}
-          subscriptionEval={subscriptionEval}
+          avatar={avatar}
+          speechState={speechState}
+          showInclusiveBar={showInclusiveBar}
+          neuralTtsStatus={neuralTtsStatus}
+          ptVoices={ptVoices}
+          selectedVoiceUri={selectedVoiceUri}
+          unreadParentNotifCount={unreadParentNotifCount}
+          onSelectView={setView}
+          onSwitchAreaMode={switchAreaMode}
+          onOpenTeacherSection={openTeacherSection}
+          onOpenParentView={openParentView}
           onSelectStudentId={(id) => {
             setSelectedStudentId(id);
             if (printScope !== 'single') setPrintScope('single');
           }}
           onSelectAllStudents={() => setPrintScope('all')}
-          onOpenLoginPortal={() => setShowLoginPortal(true)}
-          onGoogleLogin={handlePortalGoogleLogin}
-          onDismissAuthNotice={() => setAuthNotice(null)}
-          onDismissErrorBanner={() => setErrorBanner(null)}
-          onOpenParentSummary={() => openParentView("resumo")}
+          onToggleInclusiveBar={() =>
+            requestAdultAction("Configurações de Voz e Acessibilidade", () =>
+              setShowInclusiveBar((v) => !v)
+            )
+          }
+          onUpdateInclusive={handleUpdateInclusive}
+          onChangeSelectedVoiceUri={setSelectedVoiceUriState}
+          onRequestSignOut={() =>
+            requestAdultAction("Sair da Conta", () => {
+              void signOutUser();
+            })
+          }
+          onOpenLoginPortal={() => {
+            setPortalNotice(null);
+            setShowLoginPortal(true);
+          }}
         />
+      )}
+
+      {/* Main Content — Comfortable centered container on Desktop, edge-safe on Mobile/Tablet */}
+      <main className="mx-auto w-full min-w-0 max-w-6xl space-y-4 overflow-x-clip px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
+        {!isEnrollmentBlocked && (
+          <AppStatusBanners
+            authReady={authReady}
+            user={user}
+            isTeacherAccount={isTeacherAccount}
+            cloudStudents={cloudStudents}
+            activeStudent={activeStudent}
+            allowSelectAllStudents={isTeacherAccount && view === 'impressas'}
+            allStudentsSelected={printScope === 'all'}
+            authNotice={authNotice}
+            errorBanner={errorBanner}
+            subscriptionEval={subscriptionEval}
+            onSelectStudentId={(id) => {
+              setSelectedStudentId(id);
+              if (printScope !== 'single') setPrintScope('single');
+            }}
+            onSelectAllStudents={() => setPrintScope('all')}
+            onOpenLoginPortal={() => setShowLoginPortal(true)}
+            onGoogleLogin={handlePortalGoogleLogin}
+            onDismissAuthNotice={() => setAuthNotice(null)}
+            onDismissErrorBanner={() => setErrorBanner(null)}
+            onOpenParentSummary={() => openParentView("resumo")}
+          />
+        )}
 
         {/* Paywall gate ONLY for expired/canceled Parent accounts (Teachers/Admins are NEVER blocked) */}
         {user && accountProfile && !isTeacherAccount && !subscriptionEval.hasAccess ? (
@@ -1966,9 +2023,11 @@ export function App() {
             parentEmail={user?.email || ''}
             emailVerified={Boolean(user?.emailVerified)}
             enrollmentRequests={enrollmentRequests}
+            preEnrollments={preEnrollments}
             onSubmitClassCode={async ({ childName, rawCode }) => {
               await handleJoinClassByCode(rawCode, childName);
             }}
+            onConsumePreEnrollment={handleConsumePreEnrollment}
             onCancelRequest={handleCancelEnrollmentRequest}
             onOpenFamilySpace={() => setView('familia')}
             onResendVerification={resendVerificationEmail}
@@ -2211,6 +2270,7 @@ export function App() {
                 parentEmail={user?.email}
                 emailVerified={Boolean(user?.emailVerified)}
                 isLinkedToTeacher={Boolean(accountProfile?.linkedTeacherId)}
+                restrictedAccountOnly={isEnrollmentBlocked}
                 subscription={subscriptionEval}
                 isSignedIn={Boolean(user)}
                 bnccSkills={bnccSkills}
@@ -2300,6 +2360,9 @@ export function App() {
                 onRemoveRecompositionAssignment={handleRemoveRecompositionAssignment}
                 onApproveEnrollmentRequest={handleApproveEnrollmentRequest}
                 onRejectEnrollmentRequest={handleRejectEnrollmentRequest}
+                preEnrollments={preEnrollments}
+                onCreatePreEnrollmentByEmail={handleCreatePreEnrollmentByEmail}
+                onRevokePreEnrollment={handleRevokePreEnrollment}
                 onSelectStudent={setSelectedStudentId}
                 onCreateStudent={handleCreateStudent}
                 onBatchCreateStudents={handleBatchCreateStudents}
@@ -2385,22 +2448,23 @@ export function App() {
         </footer>
       </main>
 
-      {/* Etapa 4: PWA Install Banner — Strictly Mobile/Tablet (<1024px), hidden when installed or in active child activities */}
-      <PwaInstallBanner hiddenDuringActivity={isActiveChildActivity} />
+      {/* Etapa 4: PWA Install Banner — Strictly Mobile/Tablet (<1024px), hidden when blocked or in active child activities */}
+      {!isEnrollmentBlocked && <PwaInstallBanner hiddenDuringActivity={isActiveChildActivity} />}
 
-
-      <MobileBottomNav
-        isAdultPanelView={isAdultPanelView}
-        isTeacherAccount={isTeacherAccount}
-        areaMode={areaMode}
-        view={view}
-        gradeYear={effectiveGradeYear}
-        teacherTab={teacherTab}
-        unreadParentNotifCount={unreadParentNotifCount}
-        onOpenTeacherSection={openTeacherSection}
-        onSelectView={setView}
-        onOpenMore={() => setMobileMoreOpen(true)}
-      />
+      {!isEnrollmentBlocked && (
+        <MobileBottomNav
+          isAdultPanelView={isAdultPanelView}
+          isTeacherAccount={isTeacherAccount}
+          areaMode={areaMode}
+          view={view}
+          gradeYear={effectiveGradeYear}
+          teacherTab={teacherTab}
+          unreadParentNotifCount={unreadParentNotifCount}
+          onOpenTeacherSection={openTeacherSection}
+          onSelectView={setView}
+          onOpenMore={() => setMobileMoreOpen(true)}
+        />
+      )}
       {/* Lumi Daily 3-Minute Mini-Challenge Modal */}
       {showDailyChallenge && (
         <DailyChallengeModal
