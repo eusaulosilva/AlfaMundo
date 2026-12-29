@@ -74,7 +74,7 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
       WORD_EXERCISES,
     } = await import('../../data/curriculum');
 
-    expect(OFFLINE_TTS_COUNT).toBe(1455);
+    expect(OFFLINE_TTS_COUNT).toBe(1644);
     expect(LETTER_QUESTIONS.length).toBe(16);
     expect(SYLLABLE_QUESTIONS.length).toBe(16);
     expect(WORD_EXERCISES.length).toBe(16);
@@ -161,6 +161,26 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
     for (const bank of READING_BANKS_SEED) {
       for (const item of bank.items) {
         expect(getOfflineAudioUrl(item.text)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
+
+    // Multi-year trails (2º ao 5º ano): 100% of Lumi personas, base texts and question prompts covered
+    await import('../../data/trails');
+    const { LUMI_PERSONAS } = await import('../../data/pedagogicalCatalog');
+    const { getAllRegisteredMissions } = await import('../missionEngine');
+    for (const persona of Object.values(LUMI_PERSONAS)) {
+      expect(getOfflineAudioUrl(persona.greeting())).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+    }
+    const multiYearMissions = getAllRegisteredMissions();
+    expect(multiYearMissions.length).toBeGreaterThanOrEqual(52);
+    for (const mission of multiYearMissions) {
+      if (mission.baseText) {
+        expect(getOfflineAudioUrl(`${mission.baseText.title}. ${mission.baseText.body}`)).toMatch(
+          /^\/audio\/tts\/[a-f0-9]{16}\.mp3$/
+        );
+      }
+      for (const q of mission.questions) {
+        expect(getOfflineAudioUrl(q.spokenPrompt || q.prompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
       }
     }
 

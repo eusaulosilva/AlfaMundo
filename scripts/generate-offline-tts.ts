@@ -16,6 +16,9 @@ import {
   WORD_EXERCISES,
 } from '../src/data/curriculum';
 import { READING_BANKS_SEED } from '../src/data/readingBanksSeed';
+import { LUMI_PERSONAS } from '../src/data/pedagogicalCatalog';
+import '../src/data/trails';
+import { getAllRegisteredMissions } from '../src/lib/missionEngine';
 import { computeOfflineAudioId } from '../src/lib/offlineAudioHash';
 import { DIAGNOSTIC_DICTATION_DECKS } from '../src/lib/psychogenesisClassifier';
 import { normalizeForNaturalSpeech, SYLLABLE_PRONUNCIATION } from '../src/lib/speech';
@@ -38,7 +41,7 @@ function collectAllSiteTexts(): Map<string, string> {
   const register = (raw: string | undefined) => {
     if (!raw || !raw.trim()) return;
     const normalized = normalizeForNaturalSpeech(raw);
-    if (!normalized || normalized.length > 500) return;
+    if (!normalized || normalized.length > 1200) return;
     const id = computeOfflineAudioId(normalized);
     if (!uniqueById.has(id)) {
       uniqueById.set(id, normalized);
@@ -170,6 +173,19 @@ function collectAllSiteTexts(): Map<string, string> {
     register(t.spokenPrompt);
     register(`${t.spokenPrompt} ${t.word.toLowerCase()}.`);
     register(`Muito bem! ${t.spokenPrompt}`);
+  }
+
+  // 11. Multi-year trails (2º ao 5º ano): enunciados, ditados mágicos, textos-base e saudações da Lumi
+  for (const persona of Object.values(LUMI_PERSONAS)) {
+    register(persona.greeting());
+  }
+  for (const mission of getAllRegisteredMissions()) {
+    if (mission.baseText) {
+      register(`${mission.baseText.title}. ${mission.baseText.body}`);
+    }
+    for (const q of mission.questions) {
+      register(q.spokenPrompt || q.prompt);
+    }
   }
 
   return uniqueById;
