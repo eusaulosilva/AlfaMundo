@@ -158,7 +158,7 @@ export function ParentSchoolFollowup({
             </h3>
             <p className="mt-1 text-xs font-semibold text-slate-600">
               Veja os temas da semana e do bimestre liberados pela professora, objetivos de leitura
-              (BNCC 1º ano) e dicas práticas de como apoiar em casa.
+              (BNCC 1º ao 5º ano) e dicas práticas de como apoiar em casa.
             </p>
           </div>
         </div>

@@ -40,6 +40,7 @@ import type {
   DiagnosticSurvey,
   FluencyRecord,
   FluencyTimedTest,
+  MissionAttemptRecord,
   ReadingEntry,
   SharedParentAttachment,
   SharedParentPlan,
@@ -63,6 +64,7 @@ interface FamilySpaceProps {
   isSignedIn?: boolean;
   bnccSkills: BnccSkill[];
   attemptLogs: AttemptLog[];
+  missionAttempts?: MissionAttemptRecord[];
   readingEntries: ReadingEntry[];
   surveys: DiagnosticSurvey[];
   diagnosticSessions: DiagnosticSession[];
@@ -97,6 +99,7 @@ export function FamilySpace({
   isSignedIn = false,
   bnccSkills,
   attemptLogs,
+  missionAttempts = [],
   readingEntries,
   surveys,
   diagnosticSessions,
@@ -159,6 +162,7 @@ export function FamilySpace({
     (i) => i.category !== 'avatar' && student.ownedItems.includes(i.id)
   );
   const studentLogs = attemptLogs.filter((l) => l.studentId === student.id);
+  const studentMissionAttempts = missionAttempts.filter((a) => a.studentId === student.id);
   const totalWordsRead = readingEntries
     .filter((e) => e.studentId === student.id)
     .reduce((acc, e) => acc + e.completedCount, 0);
@@ -192,7 +196,7 @@ export function FamilySpace({
           <div className="space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1 text-xs font-extrabold text-rose-700 shadow-2xs">
               <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />
-              Espaço do Estudante & Família • 1º Ano
+              Espaço do Estudante &amp; Família • {student.gradeYear || 1}º Ano
             </span>
             <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
               Conquistas de {student.name} {avatar.emoji}
@@ -238,7 +242,9 @@ export function FamilySpace({
               <p className="text-[11px] font-bold text-slate-500">Palavras 📓</p>
             </div>
             <div className="px-2">
-              <p className="font-display text-2xl font-bold text-sky-600">{studentLogs.length}</p>
+              <p className="font-display text-2xl font-bold text-sky-600">
+                {studentLogs.length + studentMissionAttempts.length}
+              </p>
               <p className="text-[11px] font-bold text-slate-500">Missões 🏆</p>
             </div>
           </div>

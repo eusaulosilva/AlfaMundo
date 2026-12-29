@@ -335,10 +335,20 @@ export function App() {
 
   const activeStudent: StudentProfile = useMemo(() => {
     if (user && cloudStudents.length > 0) {
+      if (!isTeacherAccount) {
+        const selected = cloudStudents.find((s) => s.id === selectedStudentId);
+        if (selected && selected.ownerId !== user.uid && selected.enrollmentStatus === 'approved') {
+          return selected;
+        }
+        const approved = cloudStudents.find(
+          (s) => s.ownerId !== user.uid && s.enrollmentStatus === 'approved'
+        );
+        if (approved) return approved;
+      }
       return cloudStudents.find((s) => s.id === selectedStudentId) || cloudStudents[0];
     }
     return demoStudent;
-  }, [user, cloudStudents, selectedStudentId, demoStudent]);
+  }, [user, isTeacherAccount, cloudStudents, selectedStudentId, demoStudent]);
 
   // Sincroniza tamanho de fonte e modo de redução de estímulos no <html> para todas as telas
   useEffect(() => {
@@ -402,7 +412,7 @@ export function App() {
     try {
       const targetStudent = approvedStudentForFamily || activeStudent;
       await recordMissionAttemptInCloud(targetStudent.ownerId, {
-        parentUid: '',
+        parentUid: targetStudent.parentUid || '',
         familyEmail: targetStudent.familyEmail || user?.email || '',
         studentId: targetStudent.id,
         studentName: targetStudent.name,
@@ -459,6 +469,23 @@ export function App() {
     ) {
       setErrorBanner(
         'Esta atividade pertence a outro ano escolar e só pode ser acessada quando liberada pela professora no Portal da Recomposição.'
+      );
+      return;
+    }
+    if (
+      isGrade1ReleaseEnforced &&
+      mission.gradeYear === 1 &&
+      !(
+        hasAnyNotebookReleased ||
+        hasAnyFluencyReleased ||
+        hasAnyDiagnosticReleased ||
+        ['floresta', 'ilha', 'reino', 'trem', 'vila', 'castelo'].some((t) =>
+          checkActivityReleased(`territory:${t}`)
+        )
+      )
+    ) {
+      setErrorBanner(
+        'A professora ainda não liberou atividades do 1º ano para a sua turma. Peça para liberar no Controle de Liberações.'
       );
       return;
     }
@@ -576,23 +603,24 @@ export function App() {
       accountProfile?.linkedTeacherId &&
       activeStudent.ownerId !== user.uid
   );
+  const isGrade1ReleaseEnforced = isClassroomLinkedStudent && effectiveGradeYear === 1;
   const effectiveReleaseConfig = useMemo(
     () => getEffectiveReleaseForTurma(releaseDoc, activeStudent.turma),
     [releaseDoc, activeStudent.turma]
   );
   const checkActivityReleased = (activityKey: string) =>
     isActivityReleasedForStudent({
-      enforced: isClassroomLinkedStudent,
+      enforced: isGrade1ReleaseEnforced,
       releaseDoc,
       studentTurma: activeStudent.turma,
       activityKey,
     });
   const studentReadingBanks = useMemo(() => {
-    if (!isClassroomLinkedStudent) return readingBanks;
+    if (!isGrade1ReleaseEnforced) return readingBanks;
     return readingBanks.filter((bank) =>
       checkActivityReleased(`fluency:${fluencyCategoryToBimester(bank.category)}`)
     );
-  }, [readingBanks, isClassroomLinkedStudent, releaseDoc, activeStudent.turma]);
+  }, [readingBanks, isGrade1ReleaseEnforced, releaseDoc, activeStudent.turma]);
 
   const effectiveLogs = user ? attemptLogs : demoLogs;
   const effectiveReading = user ? readingEntries : demoReading;
@@ -811,7 +839,9 @@ export function App() {
 
     if (cloudStudents.length > 0) {
       const target =
-        cloudStudents.find((s) => s.id === selectedStudentId) || cloudStudents[0];
+        approvedStudentForFamily ||
+        cloudStudents.find((s) => s.id === selectedStudentId) ||
+        cloudStudents[0];
       return {
         uid: currentUser.uid,
         ownerId: target.ownerId,
@@ -1605,9 +1635,9 @@ export function App() {
       return;
     }
 
-    // For classroom-linked students, only persist non-territory bonus stars if at least one non-territory activity is released
+    // For 1st-grade classroom-linked students, only persist bonus stars if at least one activity is released
     const canAwardBonus =
-      !isClassroomLinkedStudent ||
+      !isGrade1ReleaseEnforced ||
       hasAnyNotebookReleased ||
       hasAnyFluencyReleased ||
       hasAnyDiagnosticReleased;
@@ -2185,6 +2215,7 @@ export function App() {
                 isSignedIn={Boolean(user)}
                 bnccSkills={bnccSkills}
                 attemptLogs={effectiveLogs}
+                missionAttempts={effectiveMissionAttempts}
                 readingEntries={effectiveReading}
                 surveys={effectiveSurveys}
                 diagnosticSessions={effectiveDiagnosticSessions}

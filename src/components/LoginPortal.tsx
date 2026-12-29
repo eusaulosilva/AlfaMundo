@@ -126,15 +126,15 @@ export function LoginPortal({
           <div className="mt-4 grid grid-cols-2 gap-2 text-left sm:grid-cols-4">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
               <p className="text-[11px] font-extrabold text-emerald-900">📚 100% BNCC & SAEB</p>
-              <p className="text-[10px] font-semibold text-emerald-800/80">1º ano • H01–H11 + 11 fichas A4</p>
+              <p className="text-[10px] font-semibold text-emerald-800/80">1º ao 5º ano • Fichas A4</p>
             </div>
             <div className="rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2">
               <p className="text-[11px] font-extrabold text-amber-950">🎙️ Voz Humana Real</p>
-              <p className="text-[10px] font-semibold text-amber-900/80">1.369 áudios offline + voz da prof.</p>
+              <p className="text-[10px] font-semibold text-amber-900/80">2.369 áudios offline + voz da prof.</p>
             </div>
             <div className="rounded-2xl border border-sky-200 bg-sky-50/70 px-3 py-2">
-              <p className="text-[11px] font-extrabold text-sky-900">🎮 82 Desafios + A–Z</p>
-              <p className="text-[10px] font-semibold text-sky-800/80">Traçado, 60 PPM e Álbum da Lumi</p>
+              <p className="text-[11px] font-extrabold text-sky-900">🎮 124 Missões + A–Z</p>
+              <p className="text-[10px] font-semibold text-sky-800/80">Traçado, Fluência e Álbum da Lumi</p>
             </div>
             <div className="rounded-2xl border border-violet-200 bg-violet-50/70 px-3 py-2">
               <p className="text-[11px] font-extrabold text-violet-900">🎁 7 Dias Grátis</p>

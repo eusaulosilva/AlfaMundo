@@ -194,7 +194,7 @@ function sanitizeSafeKey(raw: string, fallbackPrefix: string, idx: number): stri
 function sanitizeReadingBankItems(items: ReadingBankItem[]): ReadingBankItem[] {
   return items
     .map((item, idx) => {
-      const text = item.text.trim().slice(0, 300);
+      const text = item.text.trim().slice(0, 500);
       if (!text) return null;
       const safeId = sanitizeSafeKey(item.id || `item_${idx + 1}`, 'item', idx);
       const safePromptKey = sanitizeSafeKey(

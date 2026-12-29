@@ -136,7 +136,7 @@ export function ClassReportPdf({
               />
               <div>
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                  AlfaMundo • 1º Ano do Ensino Fundamental • BNCC & SAEB/CNCA
+                  AlfaMundo • 1º ao 5º Ano do Ensino Fundamental • BNCC &amp; SAEB/CNCA
                 </p>
                 <h1 className="font-display text-2xl font-bold text-slate-900">
                   Mapa Consolidado da Turma — {selectedTurma === 'todas' ? 'Todas as Turmas' : selectedTurma}
@@ -315,7 +315,7 @@ export function ClassReportPdf({
           </section>
 
           <footer className="flex items-center justify-between border-t border-slate-200 pt-2 text-[10px] font-bold text-slate-400">
-            <span>AlfaMundo — Plataforma de Alfabetização 1º Ano (BNCC & SAEB/CNCA)</span>
+            <span>AlfaMundo — Plataforma do 1º ao 5º Ano (BNCC &amp; SAEB/CNCA)</span>
             <span>alfamundo.cloud.run</span>
           </footer>
         </div>

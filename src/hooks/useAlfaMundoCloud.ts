@@ -430,7 +430,10 @@ export function useAlfaMundoCloud({
     }
     const teacherLinked = user.emailVerified
       ? cloudStudents.find(
-          (s) => s.ownerId !== user.uid && !blockedVoiceTeacherIds.includes(s.ownerId)
+          (s) =>
+            s.ownerId !== user.uid &&
+            s.enrollmentStatus === 'approved' &&
+            !blockedVoiceTeacherIds.includes(s.ownerId)
         )
       : undefined;
     const desiredStudentId = teacherLinked ? teacherLinked.id : '';

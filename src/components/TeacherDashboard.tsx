@@ -539,14 +539,14 @@ export function TeacherDashboard({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900">
               <GraduationCap className="h-3.5 w-3.5" />
-              Área do Educador • Professora Kátia Valeria Rocha • 1º Ano EF
+              Área do Educador • Professora Kátia Valeria Rocha • 1º ao 5º Ano EF
             </span>
             <h2 className="mt-2 font-display text-2xl font-bold text-slate-900 sm:text-3xl">
               Gestão Pedagógica BNCC & SAEB / CNCA
             </h2>
             <p className="text-sm font-semibold text-slate-600">
-              Acompanhe o domínio dos 11 descritores, registre sondagens bimestrais, ouça a fluência
-              leitora dos alunos e emita o boletim pedagógico A4.
+              Acompanhe o domínio das trilhas do 1º ao 5º ano, registre sondagens bimestrais, ouça a
+              fluência leitora dos alunos e emita o boletim pedagógico A4.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -577,7 +577,9 @@ export function TeacherDashboard({
           </div>
           <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5">
             <p className="text-[11px] font-bold text-emerald-800">Missões Registradas</p>
-            <p className="font-display text-2xl font-bold text-emerald-900">{attemptLogs.length}</p>
+            <p className="font-display text-2xl font-bold text-emerald-900">
+              {attemptLogs.length + missionAttempts.length}
+            </p>
           </div>
           <div className="rounded-2xl border border-sky-100 bg-sky-50/70 p-3.5">
             <p className="text-[11px] font-bold text-sky-800">Diagnósticos & Sondagens</p>
@@ -590,7 +592,7 @@ export function TeacherDashboard({
             <p className="font-display text-2xl font-bold text-rose-900">{pendingFluencyCount}</p>
           </div>
           <div className="col-span-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 sm:col-span-1">
-            <p className="text-[11px] font-bold text-amber-900">Base BNCC 1º Ano</p>
+            <p className="text-[11px] font-bold text-amber-900">Base BNCC (1º–5º)</p>
             <p className="font-display text-lg font-bold text-amber-950">
               {bnccSkillsCount} hab. • {readingBanksCount} bancos
             </p>

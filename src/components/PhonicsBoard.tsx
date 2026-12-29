@@ -261,9 +261,9 @@ export function PhonicsBoard({
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
         <p>
           <strong>Dica para a Professora:</strong> no{' '}
-          <strong>Painel do Educador → Voz & Plano 1º Ano</strong>, você pode gravar o som puro de
-          cada fonema com a sua própria voz — e quando ainda não houver gravação, o AlfaMundo usa
-          automaticamente a voz natural em português.
+          <strong>Painel do Educador → Voz &amp; Plano (1º–5º Ano)</strong>, você pode gravar o som
+          puro de cada fonema com a sua própria voz — e quando ainda não houver gravação, o
+          AlfaMundo usa automaticamente a voz natural em português.
         </p>
       </div>
     </div>

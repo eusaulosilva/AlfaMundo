@@ -95,7 +95,8 @@ export function ChildOnboardingModal({
 
         <p className="mt-3 rounded-2xl border border-amber-200 bg-white px-4 py-3 text-xs font-semibold leading-relaxed text-slate-700">
           Para que a <strong>Professora Kátia</strong> identifique facilmente o progresso do seu
-          filho(a) na turma do 1º ano, informe abaixo o <strong>nome completo da criança</strong>.
+          filho(a) na turma da escola (1º ao 5º ano), informe abaixo o{' '}
+          <strong>nome completo da criança</strong>.
         </p>
 
         {error && (

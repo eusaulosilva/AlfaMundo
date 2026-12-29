@@ -74,7 +74,7 @@ export function LetterMarket({
     {
       id: 'avatar',
       title: 'Companheiros Exploradores',
-      subtitle: 'Escolha quem vai viajar com você pelos 6 territórios.',
+      subtitle: 'Escolha quem vai viajar com você pelas trilhas do AlfaMundo.',
     },
     {
       id: 'adesivo',

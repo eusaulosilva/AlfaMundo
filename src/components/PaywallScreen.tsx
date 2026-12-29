@@ -27,9 +27,9 @@ interface PaywallScreenProps {
 }
 
 const BENEFITS = [
-  'Acesso ilimitado aos 6 mundos de alfabetização alinhados à BNCC (1º ano)',
-  'Quadro Fônico interativo com a voz natural e gravações da Professora Kátia',
-  'Caderno de Leitura Digital diário (40 palavras em 4 bimestres) + gravação de fluência',
+  'Acesso ilimitado às trilhas e atividades do 1º ao 5º ano alinhadas à BNCC e ao SAEB',
+  'Quadro Fônico e Laboratório Ortográfico com a voz natural e gravações da Professora Kátia',
+  'Caderno de Leitura Digital diário (1º ao 5º ano) + gravação de fluência leitora',
   'Espaço da Família com medalhas, recadinhos da professora e dicas de 5 minutos',
   'Ambiente 100% livre de anúncios e sem pressão de tempo para a criança',
 ];

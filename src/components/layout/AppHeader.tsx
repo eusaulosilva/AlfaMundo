@@ -174,9 +174,9 @@ export function AppHeader({
                 <p className="hidden text-[10px] font-bold text-amber-800 sm:block">
                   {isAdultPanelView
                     ? isTeacherAccount
-                      ? 'Painel da Professora • 1º Ano'
+                      ? 'Painel da Professora • 1º ao 5º Ano'
                       : 'Área dos Pais • Acompanhamento'
-                    : 'Área da Criança • 1º Ano BNCC'}
+                    : `Área da Criança • ${gradeYear}º Ano BNCC`}
                 </p>
               </div>
             </button>
