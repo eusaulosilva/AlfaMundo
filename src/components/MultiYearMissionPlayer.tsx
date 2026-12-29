@@ -22,6 +22,7 @@ import {
   evaluateLearningIndicator,
   evaluateMultifactorFluency,
   FLUENCY_EXPRESSIVENESS_LABELS,
+  isMultipleChoiceOptionCorrect,
   normalizeAnswerForComparison,
 } from '../lib/missionEngine';
 import { playFriendlyClick, playGentleSound, speakAsTeacher } from '../lib/speech';
@@ -166,8 +167,7 @@ export function MultiYearMissionPlayer({
     playFriendlyClick();
     setSelectedOption(option);
     const expected = currentQuestion.expectedAnswer || '';
-    const match =
-      normalizeAnswerForComparison(option) === normalizeAnswerForComparison(expected);
+    const match = isMultipleChoiceOptionCorrect(option, expected, currentQuestion.options);
     markAnswered(match);
   };
 
@@ -477,9 +477,11 @@ export function MultiYearMissionPlayer({
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {currentQuestion.options.map((opt) => {
                 const isSelected = selectedOption === opt;
-                const isExpected =
-                  normalizeAnswerForComparison(opt) ===
-                  normalizeAnswerForComparison(currentQuestion.expectedAnswer || '');
+                const isExpected = isMultipleChoiceOptionCorrect(
+                  opt,
+                  currentQuestion.expectedAnswer || '',
+                  currentQuestion.options
+                );
                 let styleClass =
                   'border-slate-200 bg-slate-50 text-slate-900 hover:border-indigo-300 hover:bg-indigo-50/60';
                 if (answered) {
