@@ -1,4 +1,5 @@
 import type { MultiYearMission } from '../../types/alfamundo';
+import { GRADE_5_EXTRA_MISSIONS } from './grade5ExtraMissions';
 
 /**
  * Banco pedagógico oficial da Trilha do 5º Ano – Mestres da leitura.
@@ -830,4 +831,5 @@ export const GRADE_5_MISSIONS: MultiYearMission[] = [
       },
     ],
   },
+  ...GRADE_5_EXTRA_MISSIONS,
 ];

@@ -6,21 +6,26 @@ import {
   READING_NOTEBOOK_DAYS,
   TERRITORIES,
 } from '../data/curriculum';
+import { ALL_GRADE_YEARS } from '../data/pedagogicalCatalog';
 import {
   computeStudentDescriptorMastery,
   FLUENCY_LABELS,
   HYPOTHESIS_LABELS,
   SAEB_DESCRIPTORS_1ANO,
 } from '../data/pedagogy';
+import { getMissionsForGrade } from '../lib/missionEngine';
 import type {
   AttemptLog,
+  BimesterNumber,
   DiagnosticSession,
   DiagnosticSurvey,
   FluencyRecord,
   FluencyTimedTest,
+  GradeYear,
   ReadingEntry,
   StudentProfile,
 } from '../types/alfamundo';
+import { MultiYearPrintableSheet } from './MultiYearPrintableSheet';
 
 import {
   GLUED_SENTENCES_WORKSHEET,
@@ -87,13 +92,27 @@ export function PrintableStudio({
   printScope: controlledScope,
   onChangePrintScope,
 }: PrintableStudioProps) {
+  const [studioMode, setStudioMode] = useState<'legacy_1ano' | 'multi_year'>('legacy_1ano');
+  const [multiYearGrade, setMultiYearGrade] = useState<GradeYear>(student.gradeYear || 2);
+  const [multiYearBimester, setMultiYearBimester] = useState<BimesterNumber | 0>(0);
+  const [selectedMissionCode, setSelectedMissionCode] = useState<string>('');
   const [sheetKind, setSheetKind] = useState<SheetKind>(initialSheet);
   const [internalScope, setInternalScope] = useState<PrintableBatchScope>('single');
-  const [schoolName, setSchoolName] = useState('Escola Municipal — Projeto AlfaMundo (1º Ano)');
+  const [schoolName, setSchoolName] = useState('Escola Municipal — Projeto AlfaMundo');
   const [teacherLabel, setTeacherLabel] = useState(teacherName);
   const [uppercaseSheet, setUppercaseSheet] = useState(true);
   const [showSaebAnswerKey, setShowSaebAnswerKey] = useState(false);
   const [notebookBimesterIdx, setNotebookBimesterIdx] = useState(0);
+
+  const multiYearMissionsAll = getMissionsForGrade(multiYearGrade);
+  const multiYearMissionsFiltered =
+    multiYearBimester === 0
+      ? multiYearMissionsAll
+      : multiYearMissionsAll.filter((m) => m.bimester === multiYearBimester);
+  const selectedMultiYearMission =
+    multiYearMissionsFiltered.find((m) => m.missionCode === selectedMissionCode) ||
+    multiYearMissionsFiltered[0] ||
+    null;
 
   const printScope = controlledScope ?? internalScope;
   const setPrintScope = (next: PrintableBatchScope) => {
@@ -115,7 +134,7 @@ export function PrintableStudio({
   const roster = students.length > 0 ? students : [student];
   const uniqueTurmas = Array.from(new Set(roster.map((s) => s.turma).filter(Boolean)));
   const sheetOptions = PRINTABLE_SHEET_OPTIONS;
-  const isReport = sheetKind === 'boletim';
+  const isReport = studioMode === 'legacy_1ano' && sheetKind === 'boletim';
 
   // Blank xerox template only applies to activity worksheets (Boletim requires student data)
   const effectiveScope: PrintableBatchScope =
@@ -135,26 +154,25 @@ export function PrintableStudio({
   return (
     <div className="space-y-6">
       {/* Controls (hidden when printing) */}
-      <section className="no-print rounded-3xl border-2 border-slate-200 bg-white p-6 shadow-sm">
+      <section className="no-print rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900">
               <FileText className="h-3.5 w-3.5" />
-              Boletim Pedagógico & Atividades Impressas (A4)
+              Boletim Pedagógico & Atividades Impressas A4 (1º ao 5º Ano)
             </span>
-            <h2 className="mt-2 font-display text-2xl font-bold text-slate-900">
-              Estúdio de Impressão — 1º Ano (A4 / PDF)
+            <h2 className="mt-2 font-display text-xl font-bold text-slate-900 sm:text-2xl">
+              Estúdio de Impressão — AlfaMundo (A4 / PDF)
             </h2>
-            <p className="text-sm font-semibold text-slate-600">
-              Emita o <strong>Boletim Pedagógico Individual BNCC/SAEB</strong> ou imprima fichas
-              para <strong>1 aluno</strong>, <strong>todos os alunos em lote</strong> ou{' '}
-              <strong>modelo em branco</strong> para cópias.
+            <p className="text-xs font-semibold text-slate-600 sm:text-sm">
+              Emita o <strong>Boletim Pedagógico Individual BNCC/SAEB</strong>, fichas temáticas do
+              1º ano ou <strong>Folhas A4 sincronizadas com código único (1º ao 5º ano)</strong>.
             </p>
           </div>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 self-start rounded-2xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-slate-800"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 self-start rounded-2xl bg-slate-900 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-slate-800 sm:w-auto"
           >
             <Printer className="h-4 w-4" />
             {effectiveScope === 'blank'
@@ -162,6 +180,32 @@ export function PrintableStudio({
               : finalSheets.length > 1
                 ? `Imprimir / PDF (${finalSheets.length} alunos)`
                 : 'Imprimir / Salvar PDF'}
+          </button>
+        </div>
+
+        {/* Mode switcher: 1º Ano clássico vs Multi-Ano 1º ao 5º */}
+        <div className="mt-4 grid grid-cols-1 gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => setStudioMode('legacy_1ano')}
+            className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+              studioMode === 'legacy_1ano'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white text-indigo-950 hover:bg-indigo-100'
+            }`}
+          >
+            📄 1º Ano — Boletim + 9 Fichas Temáticas
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioMode('multi_year')}
+            className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+              studioMode === 'multi_year'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-white text-indigo-950 hover:bg-indigo-100'
+            }`}
+          >
+            🖨️ Fichas A4 Multi-Ano (1º ao 5º Ano • Código Único AM-X-FX-MXX)
           </button>
         </div>
 
@@ -210,76 +254,158 @@ export function PrintableStudio({
           )}
         </div>
 
-        <div className="mt-5 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {sheetOptions.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setSheetKind(opt.id)}
-              className={`rounded-2xl border-2 px-3 py-2.5 text-xs font-extrabold transition ${
-                sheetKind === opt.id
-                  ? 'border-sky-500 bg-sky-50 text-sky-950'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <input
-            type="text"
-            value={schoolName}
-            onChange={(e) => setSchoolName(e.target.value)}
-            placeholder="Nome da escola"
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold"
-          />
-          <input
-            type="text"
-            value={teacherLabel}
-            onChange={(e) => setTeacherLabel(e.target.value)}
-            placeholder="Nome da professora"
-            className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold"
-          />
-          {sheetKind === 'caderno' && (
-            <select
-              value={notebookBimesterIdx}
-              onChange={(e) => setNotebookBimesterIdx(Number(e.target.value))}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
-            >
-              {READING_NOTEBOOK_DAYS.map((day, idx) => (
-                <option key={day.id} value={idx}>
-                  {day.title}
-                </option>
+        {studioMode === 'multi_year' ? (
+          <div className="mt-5 space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ALL_GRADE_YEARS.map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => {
+                    setMultiYearGrade(g);
+                    setSelectedMissionCode('');
+                  }}
+                  className={`min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
+                    multiYearGrade === g
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'border border-indigo-200 bg-white text-indigo-950 hover:bg-indigo-100'
+                  }`}
+                >
+                  {g}º Ano ({getMissionsForGrade(g).length})
+                </button>
               ))}
-            </select>
-          )}
-          {sheetKind === 'simulado_saeb' && (
-            <label className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-900">
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs font-bold text-slate-700">
+                <span>Filtrar por bimestre</span>
+                <select
+                  value={multiYearBimester}
+                  onChange={(e) => {
+                    setMultiYearBimester(Number(e.target.value) as BimesterNumber | 0);
+                    setSelectedMissionCode('');
+                  }}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-900"
+                >
+                  <option value={0}>Todos os bimestres ({multiYearMissionsAll.length} missões)</option>
+                  <option value={1}>1º Bimestre</option>
+                  <option value={2}>2º Bimestre</option>
+                  <option value={3}>3º Bimestre</option>
+                  <option value={4}>4º Bimestre</option>
+                </select>
+              </label>
+
+              <label className="space-y-1 text-xs font-bold text-slate-700">
+                <span>Selecionar missão oficial (código único)</span>
+                <select
+                  value={selectedMultiYearMission?.missionCode || ''}
+                  onChange={(e) => setSelectedMissionCode(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-900"
+                >
+                  {multiYearMissionsFiltered.map((m) => (
+                    <option key={m.missionCode} value={m.missionCode}>
+                      {m.missionCode} — {m.title} ({m.bimester}º Bim.)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {sheetOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSheetKind(opt.id)}
+                  className={`min-h-[42px] rounded-2xl border-2 px-3 py-2.5 text-xs font-extrabold transition ${
+                    sheetKind === opt.id
+                      ? 'border-sky-500 bg-sky-50 text-sky-950'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <input
-                type="checkbox"
-                checked={showSaebAnswerKey}
-                onChange={(e) => setShowSaebAnswerKey(e.target.checked)}
-                className="h-4 w-4 accent-indigo-600"
+                type="text"
+                value={schoolName}
+                onChange={(e) => setSchoolName(e.target.value)}
+                placeholder="Nome da escola"
+                className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold"
               />
-              Incluir Gabarito + Descritores SAEB
-            </label>
-          )}
-          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700">
-            <input
-              type="checkbox"
-              checked={uppercaseSheet}
-              onChange={(e) => setUppercaseSheet(e.target.checked)}
-              className="h-4 w-4 accent-sky-600"
-            />
-            Usar LETRA BASTÃO nas fichas
-          </label>
-        </div>
+              <input
+                type="text"
+                value={teacherLabel}
+                onChange={(e) => setTeacherLabel(e.target.value)}
+                placeholder="Nome da professora"
+                className="rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold"
+              />
+              {sheetKind === 'caderno' && (
+                <select
+                  value={notebookBimesterIdx}
+                  onChange={(e) => setNotebookBimesterIdx(Number(e.target.value))}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                >
+                  {READING_NOTEBOOK_DAYS.map((day, idx) => (
+                    <option key={day.id} value={idx}>
+                      {day.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {sheetKind === 'simulado_saeb' && (
+                <label className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-900">
+                  <input
+                    type="checkbox"
+                    checked={showSaebAnswerKey}
+                    onChange={(e) => setShowSaebAnswerKey(e.target.checked)}
+                    className="h-4 w-4 accent-indigo-600"
+                  />
+                  Incluir Gabarito + Descritores SAEB
+                </label>
+              )}
+              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={uppercaseSheet}
+                  onChange={(e) => setUppercaseSheet(e.target.checked)}
+                  className="h-4 w-4 accent-sky-600"
+                />
+                Usar LETRA BASTÃO nas fichas
+              </label>
+            </div>
+          </>
+        )}
       </section>
 
-      {/* Printable A4 Sheet(s) — 1 page per selected student (or blank template) */}
-      {finalSheets.map((targetStudent, sheetIdx) => {
+      {/* Printable A4 Sheet(s) — Multi-Year mode or Legacy 1º Ano */}
+      {studioMode === 'multi_year' && selectedMultiYearMission
+        ? finalSheets.map((targetStudent, sheetIdx) => {
+            const sheetStudent: StudentProfile = targetStudent || {
+              ...student,
+              name: '____________________________________',
+              turma: `${multiYearGrade}º Ano`,
+            };
+            const isLastSheet = sheetIdx === finalSheets.length - 1;
+            return (
+              <div
+                key={`my-${targetStudent ? targetStudent.id : 'blank'}-${selectedMultiYearMission.missionCode}`}
+                className={!isLastSheet ? 'print-page-break' : ''}
+              >
+                <MultiYearPrintableSheet
+                  mission={selectedMultiYearMission}
+                  student={sheetStudent}
+                  teacherName={teacherLabel}
+                />
+              </div>
+            );
+          })
+        : finalSheets.map((targetStudent, sheetIdx) => {
         const sheetStudent = targetStudent || student;
         const isBlankTemplate = targetStudent === null;
         const isLastSheet = sheetIdx === finalSheets.length - 1;

@@ -6,13 +6,15 @@ import {
   WORD_EXERCISES,
   type ChoiceQuestion,
 } from '../data/curriculum';
+import { getMissionsForGrade } from '../lib/missionEngine';
 import { formatLiteracyText, getLetterStyleClass, type LetterStyle } from '../lib/literacyFormat';
 import { playFriendlyClick, playGentleSound, speakAsTeacher, stopSpeaking } from '../lib/speech';
-import type { StudentProfile, VoiceClip } from '../types/alfamundo';
+import type { GradeYear, StudentProfile, VoiceClip } from '../types/alfamundo';
 import { ConfettiBurst } from './ConfettiBurst';
 
 interface DailyChallengeModalProps {
   student: StudentProfile;
+  gradeYear?: GradeYear;
   todayKey: string;
   voiceClips: Record<string, VoiceClip>;
   letterStyle: LetterStyle;
@@ -30,13 +32,66 @@ function hashDateSeed(dateKey: string, studentId: string): number {
   return Math.abs(h);
 }
 
-export function buildDailyMiniChallenge(dateKey: string, studentId: string): ChoiceQuestion[] {
-  const seed = hashDateSeed(dateKey, studentId);
+export function buildDailyMiniChallenge(
+  dateKey: string,
+  studentId: string,
+  gradeYear: GradeYear = 1
+): ChoiceQuestion[] {
+  const seed = hashDateSeed(dateKey, `${studentId}:${gradeYear}`);
+  if (gradeYear === 1) {
+    const legacySeed = hashDateSeed(dateKey, studentId);
+    const wordChoicePool = WORD_EXERCISES.filter((q): q is ChoiceQuestion => q.kind === 'choice');
+    const q1 = LETTER_QUESTIONS[legacySeed % LETTER_QUESTIONS.length];
+    const q2 = SYLLABLE_QUESTIONS[(legacySeed >> 3) % SYLLABLE_QUESTIONS.length];
+    const q3 = wordChoicePool[(legacySeed >> 6) % wordChoicePool.length];
+    return [q1, q2, q3];
+  }
+
+  const gradePool: ChoiceQuestion[] = [];
+  for (const mission of getMissionsForGrade(gradeYear)) {
+    for (const q of mission.questions) {
+      if (q.kind === 'multipla_escolha' && q.options && q.options.length >= 2 && q.expectedAnswer) {
+        gradePool.push({
+          id: `daily_${q.id}`,
+          kind: 'choice',
+          territory: 'castelo',
+          bimester: mission.bimester,
+          bnccCode: mission.bnccCodes[0] || 'EF35LP01',
+          saebCode: 'H10',
+          categoryLabel: `${gradeYear}º Ano • Desafio Diário`,
+          difficulty: 2,
+          emoji: '✨',
+          word: mission.title,
+          topicTag: `${gradeYear}º ano`,
+          prompt: mission.baseText ? `[${mission.baseText.title}] ${q.prompt}` : q.prompt,
+          spokenPrompt: q.spokenPrompt || q.prompt,
+          promptKey: `daily_${q.id}`,
+          options: q.options,
+          correctAnswer: q.expectedAnswer,
+          hint: q.adaptedHint || q.feedback,
+        });
+      }
+    }
+  }
+
+  if (gradePool.length >= 3) {
+    const idx1 = seed % gradePool.length;
+    const idx2 = (idx1 + 1 + ((seed >> 3) % Math.max(1, gradePool.length - 1))) % gradePool.length;
+    const idx3 = (idx2 + 1 + ((seed >> 6) % Math.max(1, gradePool.length - 2))) % gradePool.length;
+    const picked = [gradePool[idx1], gradePool[idx2], gradePool[idx3]];
+    if (new Set(picked.map((p) => p.id)).size === 3) {
+      return picked;
+    }
+    return gradePool.slice(0, 3);
+  }
+
+  const fallbackSeed = hashDateSeed(dateKey, studentId);
   const wordChoicePool = WORD_EXERCISES.filter((q): q is ChoiceQuestion => q.kind === 'choice');
-  const q1 = LETTER_QUESTIONS[seed % LETTER_QUESTIONS.length];
-  const q2 = SYLLABLE_QUESTIONS[(seed >> 3) % SYLLABLE_QUESTIONS.length];
-  const q3 = wordChoicePool[(seed >> 6) % wordChoicePool.length];
-  return [q1, q2, q3];
+  return [
+    LETTER_QUESTIONS[fallbackSeed % LETTER_QUESTIONS.length],
+    SYLLABLE_QUESTIONS[(fallbackSeed >> 3) % SYLLABLE_QUESTIONS.length],
+    wordChoicePool[(fallbackSeed >> 6) % wordChoicePool.length],
+  ];
 }
 
 export function getDailyChallengeStorageKey(studentId: string, todayKey: string): string {
@@ -45,6 +100,7 @@ export function getDailyChallengeStorageKey(studentId: string, todayKey: string)
 
 export function DailyChallengeModal({
   student,
+  gradeYear = 1,
   todayKey,
   voiceClips,
   letterStyle,
@@ -52,8 +108,8 @@ export function DailyChallengeModal({
   onClose,
 }: DailyChallengeModalProps) {
   const questions = useMemo(
-    () => buildDailyMiniChallenge(todayKey, student.id),
-    [todayKey, student.id]
+    () => buildDailyMiniChallenge(todayKey, student.id, gradeYear),
+    [todayKey, student.id, gradeYear]
   );
   const [step, setStep] = useState(0);
   const [feedback, setFeedback] = useState<'idle' | 'success' | 'hint'>('idle');
@@ -161,7 +217,7 @@ export function DailyChallengeModal({
     >
       <ConfettiBurst active={finished || feedback === 'success'} calmMode={student.inclusiveSettings.highContrast} />
 
-      <div className="relative w-full max-w-lg rounded-[2rem] border-2 border-amber-300 bg-white p-5 shadow-xl sm:p-6">
+      <div className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-[2rem] border-2 border-amber-300 bg-white p-5 shadow-xl sm:p-6">
         <button
           type="button"
           onClick={() => {

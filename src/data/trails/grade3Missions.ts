@@ -1,4 +1,5 @@
 import type { MultiYearMission } from '../../types/alfamundo';
+import { GRADE_3_EXTRA_MISSIONS } from './grade3ExtraMissions';
 
 /**
  * Banco pedagógico oficial da Trilha do 3º Ano – Aventura da fluência.
@@ -834,4 +835,5 @@ export const GRADE_3_MISSIONS: MultiYearMission[] = [
       },
     ],
   },
+  ...GRADE_3_EXTRA_MISSIONS,
 ];

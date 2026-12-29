@@ -14,14 +14,15 @@ import {
   School,
   ShoppingBag,
 } from "lucide-react";
-import type { AppView, UserAreaMode } from "../../types/alfamundo";
+import type { AppView, GradeYear, UserAreaMode } from "../../types/alfamundo";
 import type { MobileDrawerItem } from "../MobileMoreDrawer";
 import type { TeacherTabId } from "../TeacherDashboard";
 
 export function getCurrentScreenTitle(
   view: AppView,
   teacherTab: TeacherTabId,
-  familyTab: "resumo" | "acompanhamento"
+  familyTab: "resumo" | "acompanhamento",
+  gradeYear: GradeYear = 1
 ): string {
   if (view === "professor") {
     switch (teacherTab) {
@@ -32,7 +33,7 @@ export function getCurrentScreenTitle(
       case "bancos":
         return "Bancos de Palavras";
       case "fluencia":
-        return "Fluência & 60 PPM";
+        return "Fluência Leitora";
       case "sondagem":
         return "Diagnóstico BNCC";
       case "saeb":
@@ -49,21 +50,21 @@ export function getCurrentScreenTitle(
     case "familia":
       return familyTab === "acompanhamento" ? "Acompanhamento Escolar" : "Área dos Pais";
     case "fonico":
-      return "Quadro Fônico";
+      return gradeYear === 1 ? "Quadro Fônico" : `Ortografia ${gradeYear}º Ano`;
     case "tracado":
-      return "Traçado A–Z";
+      return gradeYear === 1 ? "Traçado A–Z" : `Caligrafia ${gradeYear}º Ano`;
     case "caderno":
-      return "Caderno de Leitura";
+      return `Caderno ${gradeYear}º Ano`;
     case "fluencia":
-      return "Fluência 60 PPM";
+      return gradeYear === 1 ? "Fluência 60 PPM" : `Fluência ${gradeYear}º Ano`;
     case "diagnostico":
-      return "Ditado Mágico";
+      return `Ditado ${gradeYear}º Ano`;
     case "mercadinho":
       return "Mercadinho";
     case "missao":
       return "Missão em Andamento";
     default:
-      return "Trilha do 1º Ano";
+      return `Trilha do ${gradeYear}º Ano`;
   }
 }
 

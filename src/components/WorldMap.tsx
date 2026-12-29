@@ -15,6 +15,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { COURSE_PLAN_1ANO, MARKET_ITEMS, TERRITORIES, TERRITORY_MAP } from '../data/curriculum';
+import { ACTIVITY_TYPE_LABELS, getMissionsForGrade } from '../lib/missionEngine';
 import {
   formatLiteracyText,
   getLetterStyleClass,
@@ -27,6 +28,8 @@ import type {
   DiagnosticSession,
   FluencyTimedTest,
   LockedActivityVisibility,
+  MissionAttemptRecord,
+  MultiYearMission,
   ReadingEntry,
   StudentProfile,
   TerritoryId,
@@ -43,6 +46,7 @@ interface WorldMapProps {
   attemptLogs?: AttemptLog[];
   timedTests?: FluencyTimedTest[];
   diagnosticSessions?: DiagnosticSession[];
+  missionAttempts?: MissionAttemptRecord[];
   selectedBimester: BimesterNumber | null;
   letterStyle: LetterStyle;
   showReadingGuides: boolean;
@@ -55,6 +59,7 @@ interface WorldMapProps {
   onToggleReadingGuides: () => void;
   onSelectBimester: (bimester: BimesterNumber | null) => void;
   onStartMission: (territory: TerritoryId) => void;
+  onStartMultiYearMission?: (mission: MultiYearMission) => void;
   onOpenPhonics: () => void;
   onOpenTracing?: () => void;
   onOpenDailyChallenge?: () => void;
@@ -71,6 +76,7 @@ export function WorldMap({
   attemptLogs = [],
   timedTests = [],
   diagnosticSessions = [],
+  missionAttempts = [],
   selectedBimester,
   letterStyle,
   showReadingGuides,
@@ -83,6 +89,7 @@ export function WorldMap({
   onToggleReadingGuides,
   onSelectBimester,
   onStartMission,
+  onStartMultiYearMission,
   onOpenPhonics,
   onOpenTracing,
   onOpenDailyChallenge,
@@ -776,6 +783,87 @@ export function WorldMap({
           </div>
         )}
       </section>
+
+      {/* Missões Extras das 12 Fases BNCC do 1º Ano (24 Missões Complementares) */}
+      {onStartMultiYearMission && (() => {
+        const allGrade1Extras = getMissionsForGrade(1);
+        const filteredExtras = selectedBimester
+          ? allGrade1Extras.filter((m) => m.bimester === selectedBimester)
+          : allGrade1Extras;
+        const completedSet = new Set(
+          missionAttempts
+            .filter((a) => a.studentId === student.id && a.gradeYear === 1)
+            .map((a) => a.missionCode)
+        );
+        if (filteredExtras.length === 0) return null;
+        return (
+          <section className="rounded-[2rem] border-2 border-emerald-200 bg-white p-4 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-0.5 text-[11px] font-extrabold text-emerald-900">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Novas Missões • 12 Fases Oficiais BNCC
+                </span>
+                <h3 className="mt-1 font-display text-lg font-extrabold text-slate-900 sm:text-xl">
+                  🌟 Missões Extras do 1º Ano ({filteredExtras.length} desafios)
+                </h3>
+                <p className="text-xs font-semibold text-slate-600">
+                  Além dos 6 territórios clássicos, pratique jogos, ditados, parlendas, bilhetes,
+                  tirinhas e leitura expressiva alinhados às 12 fases do catálogo!
+                </p>
+              </div>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800">
+                {completedSet.size}/{allGrade1Extras.length} concluídas
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredExtras.map((m) => {
+                const done = completedSet.has(m.missionCode);
+                const meta = ACTIVITY_TYPE_LABELS[m.activityType];
+                return (
+                  <button
+                    key={m.missionCode}
+                    type="button"
+                    onClick={() => {
+                      playFriendlyClick();
+                      onStartMultiYearMission(m);
+                    }}
+                    className={`flex min-h-[76px] flex-col justify-between rounded-2xl border-2 p-3.5 text-left transition active:scale-[0.98] ${
+                      done
+                        ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950 hover:bg-emerald-100/80'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-900 hover:border-emerald-400 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 text-xs font-extrabold leading-snug">
+                        {meta.emoji} {m.title}
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/90 px-2 py-0.5 font-mono text-[10px] font-extrabold text-indigo-700">
+                        {done ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Play className="h-3 w-3 text-indigo-600" />
+                        )}
+                        {m.missionCode}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] font-semibold text-slate-600">
+                      {m.subtitle}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold text-slate-500">
+                      <span>
+                        Fase {m.phaseNumber} • {m.bimester}º Bim.
+                      </span>
+                      <span className="text-amber-700">+{m.starsReward} ⭐</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 }

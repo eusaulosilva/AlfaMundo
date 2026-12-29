@@ -490,7 +490,7 @@ export function MultiYearMissionPlayer({
                     type="button"
                     disabled={answered}
                     onClick={() => handleSelectOption(opt)}
-                    className={`rounded-2xl border-2 px-4 py-3 text-left text-sm font-extrabold transition ${styleClass}`}
+                    className={`min-h-[48px] break-words rounded-2xl border-2 px-4 py-3 text-left text-sm font-extrabold transition ${styleClass}`}
                   >
                     {opt}
                   </button>
@@ -510,7 +510,7 @@ export function MultiYearMissionPlayer({
                     { slow: true }
                   )
                 }
-                className="inline-flex items-center gap-2 rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-xs hover:bg-violet-700 sm:w-auto"
               >
                 <Volume2 className="h-4 w-4" />
                 Ouvir palavra/frase do Ditado Mágico
@@ -528,7 +528,7 @@ export function MultiYearMissionPlayer({
                         type="button"
                         disabled={answered}
                         onClick={() => handleSelectOption(opt)}
-                        className="rounded-2xl border-2 border-sky-200 bg-sky-50/60 px-4 py-3 text-left text-sm font-extrabold text-slate-900 hover:border-sky-400 disabled:opacity-70"
+                        className="min-h-[48px] break-words rounded-2xl border-2 border-sky-200 bg-sky-50/60 px-4 py-3 text-left text-sm font-extrabold text-slate-900 hover:border-sky-400 disabled:opacity-70"
                       >
                         {opt}
                       </button>
@@ -543,12 +543,12 @@ export function MultiYearMissionPlayer({
                     value={typedAnswer}
                     onChange={(e) => setTypedAnswer(e.target.value)}
                     placeholder="Digite o que você ouviu..."
-                    className="flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3 text-base font-extrabold text-slate-900 outline-none focus:border-violet-500 focus:bg-white"
+                    className="min-h-[48px] flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3 text-base font-extrabold text-slate-900 outline-none focus:border-violet-500 focus:bg-white"
                   />
                   <button
                     type="submit"
                     disabled={answered || !typedAnswer.trim()}
-                    className="rounded-2xl bg-violet-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-50"
+                    className="min-h-[48px] rounded-2xl bg-violet-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-violet-700 disabled:opacity-50"
                   >
                     Conferir
                   </button>
@@ -560,7 +560,7 @@ export function MultiYearMissionPlayer({
           {/* Tipo 3: Ordenação de palavras/sílabas */}
           {currentQuestion.kind === 'ordenacao' && currentQuestion.orderTokens && (
             <div className="space-y-3">
-              <div className="min-h-[56px] rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-3 flex flex-wrap items-center gap-2">
+              <div className="flex min-h-[56px] flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-3">
                 {orderedTokens.length === 0 ? (
                   <span className="text-xs font-bold text-slate-400">
                     Clique nas peças abaixo na ordem correta...
@@ -572,7 +572,7 @@ export function MultiYearMissionPlayer({
                       type="button"
                       disabled={answered}
                       onClick={() => setOrderedTokens((prev) => prev.filter((_, idx) => idx !== i))}
-                      className="rounded-xl bg-indigo-600 px-3 py-1.5 text-sm font-extrabold text-white shadow-xs"
+                      className="min-h-[40px] max-w-full break-words rounded-xl bg-indigo-600 px-3 py-1.5 text-left text-sm font-extrabold text-white shadow-xs"
                     >
                       {tok}
                     </button>
@@ -595,7 +595,7 @@ export function MultiYearMissionPlayer({
                         playFriendlyClick();
                         setOrderedTokens((prev) => [...prev, tok]);
                       }}
-                      className="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-sm font-extrabold text-slate-800 hover:border-indigo-400 disabled:opacity-40"
+                      className="min-h-[42px] max-w-full break-words rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-left text-sm font-extrabold text-slate-800 hover:border-indigo-400 disabled:opacity-40"
                     >
                       {tok}
                     </button>
@@ -604,19 +604,19 @@ export function MultiYearMissionPlayer({
               </div>
 
               {!answered && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={orderedTokens.length === 0}
                     onClick={handleSubmitOrdering}
-                    className="rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    className="min-h-[44px] rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
                     Verificar ordem
                   </button>
                   <button
                     type="button"
                     onClick={() => setOrderedTokens([])}
-                    className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 px-3.5 py-2.5 text-xs font-extrabold text-slate-600 hover:bg-slate-50"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-2xl border border-slate-200 px-3.5 py-2.5 text-xs font-extrabold text-slate-600 hover:bg-slate-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     Limpar

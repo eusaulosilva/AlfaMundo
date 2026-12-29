@@ -80,7 +80,7 @@ export function GradeYearSelector({
         </span>
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {ALL_GRADE_YEARS.map((year) => {
           const persona = getLumiPersona(year);
           const trail = getGradeTrail(year);
@@ -93,7 +93,9 @@ export function GradeYearSelector({
               type="button"
               onClick={() => handleClick(year)}
               aria-disabled={isLocked}
-              className={`group relative flex flex-col justify-between rounded-2xl border-2 p-3 text-left transition ${
+              className={`group relative flex min-h-[86px] min-w-0 flex-col justify-between rounded-2xl border-2 p-2.5 text-left transition sm:p-3 ${
+                year === 5 ? 'col-span-2 sm:col-span-1' : ''
+              } ${
                 isLocked
                   ? 'cursor-not-allowed border-slate-200 bg-slate-50/90 text-slate-400 opacity-80 hover:border-slate-300'
                   : isSelected

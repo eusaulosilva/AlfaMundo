@@ -9,7 +9,7 @@ import {
   MoreHorizontal,
   Timer,
 } from "lucide-react";
-import type { AppView, UserAreaMode } from "../../types/alfamundo";
+import type { AppView, GradeYear, UserAreaMode } from "../../types/alfamundo";
 import type { TeacherTabId } from "../TeacherDashboard";
 
 export interface MobileBottomNavProps {
@@ -17,6 +17,7 @@ export interface MobileBottomNavProps {
   isTeacherAccount: boolean;
   areaMode: UserAreaMode;
   view: AppView;
+  gradeYear?: GradeYear;
   teacherTab: TeacherTabId;
   unreadParentNotifCount: number;
   onOpenTeacherSection: (tab: TeacherTabId) => void;
@@ -29,6 +30,7 @@ export function MobileBottomNav({
   isTeacherAccount,
   areaMode,
   view,
+  gradeYear = 1,
   teacherTab,
   unreadParentNotifCount,
   onOpenTeacherSection,
@@ -116,14 +118,14 @@ export function MobileBottomNav({
               [
                 {
                   id: 'mapa',
-                  label: 'Mapa',
+                  label: 'Trilha',
                   icon: Compass,
                   active: view === 'mapa' || view === 'missao',
                   onClick: () => setView('mapa'),
                 },
                 {
                   id: 'fonico',
-                  label: 'Sons',
+                  label: gradeYear === 1 ? 'Sons' : 'Ortogr.',
                   icon: AudioLines,
                   active: view === 'fonico',
                   onClick: () => setView('fonico'),
@@ -137,7 +139,7 @@ export function MobileBottomNav({
                 },
                 {
                   id: 'fluencia',
-                  label: '60 PPM',
+                  label: gradeYear === 1 ? '60 PPM' : 'Fluência',
                   icon: Timer,
                   active: view === 'fluencia',
                   onClick: () => setView('fluencia'),

@@ -74,7 +74,7 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
       WORD_EXERCISES,
     } = await import('../../data/curriculum');
 
-    expect(OFFLINE_TTS_COUNT).toBe(1644);
+    expect(OFFLINE_TTS_COUNT).toBe(2369);
     expect(LETTER_QUESTIONS.length).toBe(16);
     expect(SYLLABLE_QUESTIONS.length).toBe(16);
     expect(WORD_EXERCISES.length).toBe(16);
@@ -172,7 +172,7 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
       expect(getOfflineAudioUrl(persona.greeting())).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
     }
     const multiYearMissions = getAllRegisteredMissions();
-    expect(multiYearMissions.length).toBeGreaterThanOrEqual(52);
+    expect(multiYearMissions.length).toBe(124);
     for (const mission of multiYearMissions) {
       if (mission.baseText) {
         expect(getOfflineAudioUrl(`${mission.baseText.title}. ${mission.baseText.body}`)).toMatch(
@@ -181,6 +181,50 @@ describe('TTS Natural Speech Normalization (pt-BR 1º ano)', () => {
       }
       for (const q of mission.questions) {
         expect(getOfflineAudioUrl(q.spokenPrompt || q.prompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
+
+    // All other multi-year modes (2º ao 5º ano): 100% offline Chirp3-HD audio covered
+    const {
+      MULTI_YEAR_NOTEBOOK_DAYS,
+      MULTI_YEAR_PHONICS_CARDS,
+      MULTI_YEAR_FLUENCY_BANKS,
+      MULTI_YEAR_DIAGNOSTIC_DECKS,
+      MULTI_YEAR_TRACING_ITEMS,
+    } = await import('../../data/multiYearActivities');
+    for (const days of Object.values(MULTI_YEAR_NOTEBOOK_DAYS)) {
+      for (const day of days) {
+        for (const w of day.words) {
+          expect(
+            getOfflineAudioUrl(`${w.word.toLowerCase()}. Em sílabas: ${w.syllables.join(', ')}. ${w.word.toLowerCase()}.`)
+          ).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+        }
+      }
+    }
+    for (const cards of Object.values(MULTI_YEAR_PHONICS_CARDS)) {
+      for (const card of cards) {
+        expect(getOfflineAudioUrl(card.spokenSound)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
+    for (const banks of Object.values(MULTI_YEAR_FLUENCY_BANKS)) {
+      for (const bank of banks) {
+        for (const item of bank.items) {
+          expect(getOfflineAudioUrl(item.text)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+        }
+      }
+    }
+    for (const decks of Object.values(MULTI_YEAR_DIAGNOSTIC_DECKS)) {
+      for (const deck of decks) {
+        for (const w of deck.words) {
+          expect(getOfflineAudioUrl(w.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+        }
+        expect(getOfflineAudioUrl(deck.sentence.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+      }
+    }
+    for (const items of Object.values(MULTI_YEAR_TRACING_ITEMS)) {
+      for (const t of items) {
+        expect(getOfflineAudioUrl(t.spokenPrompt)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
+        expect(getOfflineAudioUrl(`Muito bem! ${t.spokenPrompt}`)).toMatch(/^\/audio\/tts\/[a-f0-9]{16}\.mp3$/);
       }
     }
 

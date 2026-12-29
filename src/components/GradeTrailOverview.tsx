@@ -1,5 +1,19 @@
 import { useState } from 'react';
-import { BookOpen, Calendar, CheckCircle2, Play, Sparkles, Tag, Volume2 } from 'lucide-react';
+import {
+  AudioLines,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ClipboardCheck,
+  PenTool,
+  Play,
+  ShoppingBag,
+  Sparkles,
+  Sun,
+  Tag,
+  Timer,
+  Volume2,
+} from 'lucide-react';
 import {
   ALFAMUNDO_CATALOG_VERSION,
   ALFAMUNDO_INSTITUTIONAL_TITLE,
@@ -9,7 +23,7 @@ import {
   getLumiPersona,
   getSaebSummary,
 } from '../data/pedagogicalCatalog';
-import { ACTIVITY_TYPE_LABELS, getMissionsForPhase } from '../lib/missionEngine';
+import { ACTIVITY_TYPE_LABELS, getMissionsForGrade, getMissionsForPhase } from '../lib/missionEngine';
 import { speakAsTeacher } from '../lib/speech';
 import type {
   BimesterNumber,
@@ -24,27 +38,44 @@ interface GradeTrailOverviewProps {
   student: StudentProfile;
   isTeacherOrAdmin: boolean;
   missionAttempts?: MissionAttemptRecord[];
+  dailyChallengeDone?: boolean;
   onStartMission?: (mission: MultiYearMission) => void;
+  onOpenDailyChallenge?: () => void;
+  onOpenPhonics?: () => void;
+  onOpenTracing?: () => void;
+  onOpenCaderno?: () => void;
+  onOpenTimedFluency?: () => void;
+  onOpenDiagnostic?: () => void;
+  onOpenMercadinho?: () => void;
 }
 
 /**
  * Painel da Trilha Oficial para os anos 2º ao 5º:
- * apresenta a Mascote Lumi adaptativa, o foco de fluência e as fases oficiais
- * lidas diretamente do catálogo BNCC/SAEB/CNCA (fonte única de verdade).
- * Quando há missões registradas no motor multi-ano para a fase, exibe botões jogáveis reais.
+ * apresenta a Mascote Lumi adaptativa, atalhos responsivos para TODOS os modos do site
+ * (Desafio Diário, Caderno de Leitura, Ortografia/Sons, Fluência, Ditado Mágico, Caligrafia e Mercadinho),
+ * o foco de fluência e as 12 fases oficiais com 2+ missões jogáveis por fase.
  */
 export function GradeTrailOverview({
   gradeYear,
   student,
   isTeacherOrAdmin,
   missionAttempts = [],
+  dailyChallengeDone = false,
   onStartMission,
+  onOpenDailyChallenge,
+  onOpenPhonics,
+  onOpenTracing,
+  onOpenCaderno,
+  onOpenTimedFluency,
+  onOpenDiagnostic,
+  onOpenMercadinho,
 }: GradeTrailOverviewProps) {
   const [bimesterFilter, setBimesterFilter] = useState<BimesterNumber | null>(null);
   const trail = getGradeTrail(gradeYear);
   const persona = getLumiPersona(gradeYear);
   const firstName = student.name ? student.name.split(' ')[0] : undefined;
   const greetingText = persona.greeting(isTeacherOrAdmin ? undefined : firstName);
+  const totalGradeMissions = getMissionsForGrade(gradeYear).length;
   const completedMissionCodes = new Set(
     missionAttempts
       .filter((a) => a.studentId === student.id && a.gradeYear === gradeYear)
@@ -55,21 +86,96 @@ export function GradeTrailOverview({
     ? trail.fases.filter((f) => f.bimestreSugerido === bimesterFilter)
     : trail.fases;
 
+  const quickModes = [
+    onOpenDailyChallenge
+      ? {
+          id: 'daily',
+          label: dailyChallengeDone ? 'Desafio Diário ✓' : 'Desafio Diário',
+          sub: '3 questões rápidas do dia',
+          icon: Sun,
+          classes: dailyChallengeDone
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
+            : 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100',
+          onClick: onOpenDailyChallenge,
+        }
+      : null,
+    onOpenCaderno
+      ? {
+          id: 'caderno',
+          label: 'Caderno de Leitura',
+          sub: '40 palavras-chave + voz',
+          icon: BookOpen,
+          classes: 'border-emerald-200 bg-white text-emerald-950 hover:border-emerald-400 hover:bg-emerald-50/70',
+          onClick: onOpenCaderno,
+        }
+      : null,
+    onOpenPhonics
+      ? {
+          id: 'fonico',
+          label: 'Sons & Ortografia',
+          sub: '24 cartões com áudio',
+          icon: AudioLines,
+          classes: 'border-teal-200 bg-white text-teal-950 hover:border-teal-400 hover:bg-teal-50/70',
+          onClick: onOpenPhonics,
+        }
+      : null,
+    onOpenTimedFluency
+      ? {
+          id: 'fluencia',
+          label: 'Fluência Leitora',
+          sub: 'Textos e frases expressivas',
+          icon: Timer,
+          classes: 'border-violet-200 bg-white text-violet-950 hover:border-violet-400 hover:bg-violet-50/70',
+          onClick: onOpenTimedFluency,
+        }
+      : null,
+    onOpenDiagnostic
+      ? {
+          id: 'diagnostico',
+          label: 'Ditado Mágico',
+          sub: 'Sondagem bimestral',
+          icon: ClipboardCheck,
+          classes: 'border-indigo-200 bg-white text-indigo-950 hover:border-indigo-400 hover:bg-indigo-50/70',
+          onClick: onOpenDiagnostic,
+        }
+      : null,
+    onOpenTracing
+      ? {
+          id: 'tracado',
+          label: 'Caligrafia Cursiva',
+          sub: '10 palavras guiadas',
+          icon: PenTool,
+          classes: 'border-sky-200 bg-white text-sky-950 hover:border-sky-400 hover:bg-sky-50/70',
+          onClick: onOpenTracing,
+        }
+      : null,
+    onOpenMercadinho
+      ? {
+          id: 'mercadinho',
+          label: 'Mercadinho & Álbum',
+          sub: `${student.stars} ⭐ disponíveis`,
+          icon: ShoppingBag,
+          classes: 'border-rose-200 bg-white text-rose-950 hover:border-rose-400 hover:bg-rose-50/70',
+          onClick: onOpenMercadinho,
+        }
+      : null,
+  ].filter((x): x is NonNullable<typeof x> => x !== null);
+
   return (
     <div className="space-y-4">
       {/* Banner da Mascote Lumi Adaptativa */}
       <section
-        className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${persona.gradientClass} p-5 text-white shadow-md sm:p-6`}
+        className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${persona.gradientClass} p-4 text-white shadow-md sm:p-6`}
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3.5">
+          <div className="flex min-w-0 items-start gap-3.5">
             <img
               src="/mascote-lumi.png"
               alt="Mascote Lumi do AlfaMundo"
-              className="h-16 w-16 shrink-0 rounded-2xl border-2 border-white/40 bg-white/20 object-contain p-1 shadow-sm sm:h-20 sm:w-20"
+              className="h-14 w-14 shrink-0 rounded-2xl border-2 border-white/40 bg-white/20 object-contain p-1 shadow-sm sm:h-20 sm:w-20"
             />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold backdrop-blur-xs">
                   <Sparkles className="h-3 w-3" />
                   Lumi • {persona.badgeLabel}
@@ -77,19 +183,22 @@ export function GradeTrailOverview({
                 <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-[11px] font-bold">
                   {persona.ageRange}
                 </span>
+                <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-extrabold">
+                  {completedMissionCodes.size}/{totalGradeMissions} missões
+                </span>
               </div>
-              <h2 className="mt-1.5 font-display text-xl font-extrabold sm:text-2xl">
+              <h2 className="mt-1.5 font-display text-lg font-extrabold sm:text-2xl">
                 {trail.titulo}
               </h2>
-              <p className="mt-1 text-sm font-semibold text-white/95">{greetingText}</p>
-              <p className="mt-1 text-xs font-medium text-white/85">{persona.subtitle}</p>
+              <p className="mt-1 text-xs font-semibold text-white/95 sm:text-sm">{greetingText}</p>
+              <p className="mt-1 text-[11px] font-medium text-white/85 sm:text-xs">{persona.subtitle}</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => void speakAsTeacher(greetingText, { slow: student.inclusiveSettings?.slowSpeech })}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-white/30 bg-white/20 px-4 py-2.5 text-xs font-extrabold text-white backdrop-blur-xs transition hover:bg-white/30"
+            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-2xl border border-white/30 bg-white/20 px-4 py-2.5 text-xs font-extrabold text-white backdrop-blur-xs transition hover:bg-white/30 sm:w-auto"
           >
             <Volume2 className="h-4 w-4" />
             Ouvir a Lumi
@@ -102,12 +211,53 @@ export function GradeTrailOverview({
         </div>
       </section>
 
+      {/* Atalhos Responsivos para Todos os Modos do Site (2º ao 5º Ano) */}
+      {quickModes.length > 0 && (
+        <section className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-extrabold text-slate-900 sm:text-base">
+                🚀 Todos os Modos de Estudo — {gradeYear}º Ano
+              </h3>
+              <p className="text-[11px] font-semibold text-slate-500">
+                Além das {totalGradeMissions} missões da trilha, explore leitura, ortografia, fluência, ditado e caligrafia do seu ano!
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {quickModes.map((mode) => {
+              const Icon = mode.icon;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={mode.onClick}
+                  className={`flex min-h-[64px] items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left transition active:scale-95 ${mode.classes}`}
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900/5">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-extrabold leading-tight">
+                      {mode.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] font-semibold opacity-80">
+                      {mode.sub}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Filtro por bimestre + informação do catálogo oficial */}
       <section className="rounded-3xl border-2 border-slate-200 bg-white p-4 shadow-xs sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h3 className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
-              Trilha Pedagógica Oficial — {trail.fases.length} Fases ({gradeYear}º ano)
+              Trilha Pedagógica Oficial — {trail.fases.length} Fases • {totalGradeMissions} Missões ({gradeYear}º ano)
             </h3>
             <p className="text-xs font-semibold text-slate-500">
               Fonte única de verdade: Catálogo BNCC/SAEB/CNCA v{ALFAMUNDO_CATALOG_VERSION} • Padrão de missões{' '}
@@ -121,7 +271,7 @@ export function GradeTrailOverview({
             <button
               type="button"
               onClick={() => setBimesterFilter(null)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+              className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
                 bimesterFilter === null
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'

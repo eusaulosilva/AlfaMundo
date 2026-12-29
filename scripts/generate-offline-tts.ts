@@ -16,6 +16,13 @@ import {
   WORD_EXERCISES,
 } from '../src/data/curriculum';
 import { READING_BANKS_SEED } from '../src/data/readingBanksSeed';
+import {
+  MULTI_YEAR_DIAGNOSTIC_DECKS,
+  MULTI_YEAR_FLUENCY_BANKS,
+  MULTI_YEAR_NOTEBOOK_DAYS,
+  MULTI_YEAR_PHONICS_CARDS,
+  MULTI_YEAR_TRACING_ITEMS,
+} from '../src/data/multiYearActivities';
 import { LUMI_PERSONAS } from '../src/data/pedagogicalCatalog';
 import '../src/data/trails';
 import { getAllRegisteredMissions } from '../src/lib/missionEngine';
@@ -175,7 +182,7 @@ function collectAllSiteTexts(): Map<string, string> {
     register(`Muito bem! ${t.spokenPrompt}`);
   }
 
-  // 11. Multi-year trails (2º ao 5º ano): enunciados, ditados mágicos, textos-base e saudações da Lumi
+  // 11. Multi-year trails (1º ao 5º ano): enunciados, ditados mágicos, textos-base e saudações da Lumi
   for (const persona of Object.values(LUMI_PERSONAS)) {
     register(persona.greeting());
   }
@@ -185,6 +192,41 @@ function collectAllSiteTexts(): Map<string, string> {
     }
     for (const q of mission.questions) {
       register(q.spokenPrompt || q.prompt);
+    }
+  }
+
+  // 12. Multi-year other modes (2º ao 5º ano): Caderno, Ortografia/Sons, Fluência, Ditado Mágico e Caligrafia
+  for (const days of Object.values(MULTI_YEAR_NOTEBOOK_DAYS)) {
+    for (const day of days) {
+      for (const w of day.words) {
+        register(`${w.word.toLowerCase()}. Em sílabas: ${w.syllables.join(', ')}. ${w.word.toLowerCase()}.`);
+      }
+    }
+  }
+  for (const cards of Object.values(MULTI_YEAR_PHONICS_CARDS)) {
+    for (const card of cards) {
+      register(card.spokenSound);
+    }
+  }
+  for (const banks of Object.values(MULTI_YEAR_FLUENCY_BANKS)) {
+    for (const bank of banks) {
+      for (const item of bank.items) {
+        register(item.text);
+      }
+    }
+  }
+  for (const decks of Object.values(MULTI_YEAR_DIAGNOSTIC_DECKS)) {
+    for (const deck of decks) {
+      for (const w of deck.words) {
+        register(w.spokenPrompt);
+      }
+      register(deck.sentence.spokenPrompt);
+    }
+  }
+  for (const items of Object.values(MULTI_YEAR_TRACING_ITEMS)) {
+    for (const t of items) {
+      register(t.spokenPrompt);
+      register(`Muito bem! ${t.spokenPrompt}`);
     }
   }
 

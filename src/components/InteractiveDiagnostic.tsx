@@ -8,10 +8,10 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
+import { getDiagnosticDecksForGrade } from '../data/multiYearActivities';
 import {
   classifyPsychogenesis,
   DIAGNOSTIC_BNCC_CODES,
-  DIAGNOSTIC_DICTATION_DECKS,
   DIAGNOSTIC_LEVEL_META,
   DIAGNOSTIC_LEVEL_ORDER,
   type DiagnosticDictationDeck,
@@ -22,6 +22,7 @@ import type {
   BimesterNumber,
   DiagnosticHypothesis,
   DiagnosticSession,
+  GradeYear,
   StudentProfile,
   VoiceClip,
 } from '../types/alfamundo';
@@ -30,6 +31,7 @@ import { ConfettiBurst } from './ConfettiBurst';
 
 interface InteractiveDiagnosticProps {
   student: StudentProfile;
+  gradeYear?: GradeYear;
   voiceClips: Record<string, VoiceClip>;
   sessions: DiagnosticSession[];
   currentUserUid?: string;
@@ -60,6 +62,7 @@ interface InteractiveDiagnosticProps {
 
 export function InteractiveDiagnostic({
   student,
+  gradeYear = 1,
   voiceClips,
   sessions,
   currentUserUid,
@@ -68,7 +71,8 @@ export function InteractiveDiagnostic({
   onDeleteSession,
   onExit,
 }: InteractiveDiagnosticProps) {
-  const [selectedDeckId, setSelectedDeckId] = useState<string>(DIAGNOSTIC_DICTATION_DECKS[0].id);
+  const gradeDecks = useMemo(() => getDiagnosticDecksForGrade(gradeYear), [gradeYear]);
+  const [selectedDeckId, setSelectedDeckId] = useState<string>(gradeDecks[0].id);
   const [stage, setStage] = useState<'intro' | 'dictation' | 'done'>('intro');
   const [stepIdx, setStepIdx] = useState<number>(0); // 0..3 = 4 words, 4 = sentence
   const [answers, setAnswers] = useState<{
@@ -91,13 +95,17 @@ export function InteractiveDiagnostic({
     reason: string;
   } | null>(null);
   const [celebrating, setCelebrating] = useState(false);
-  const [nativeKeyboardEnabled, setNativeKeyboardEnabled] = useState(false);
+  const [nativeKeyboardEnabled, setNativeKeyboardEnabled] = useState(gradeYear >= 2);
+
+  useEffect(() => {
+    setSelectedDeckId(gradeDecks[0].id);
+    setStage('intro');
+    setNativeKeyboardEnabled(gradeYear >= 2);
+  }, [gradeDecks, gradeYear]);
 
   const deck: DiagnosticDictationDeck = useMemo(
-    () =>
-      DIAGNOSTIC_DICTATION_DECKS.find((d) => d.id === selectedDeckId) ||
-      DIAGNOSTIC_DICTATION_DECKS[0],
-    [selectedDeckId]
+    () => gradeDecks.find((d) => d.id === selectedDeckId) || gradeDecks[0],
+    [gradeDecks, selectedDeckId]
   );
 
   const studentSessions = useMemo(
@@ -245,22 +253,26 @@ export function InteractiveDiagnostic({
                   )}
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-extrabold text-indigo-900">
                     <ClipboardCheck className="h-3.5 w-3.5" />
-                    Sondagem Diagnóstica • BNCC {DIAGNOSTIC_BNCC_CODES.join(' • ')}
+                    {gradeYear === 1
+                      ? `Sondagem Diagnóstica • BNCC ${DIAGNOSTIC_BNCC_CODES.join(' • ')}`
+                      : `Sondagem Ortográfica & Textual • ${gradeYear}º Ano (BNCC)`}
                   </span>
                 </div>
                 <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
-                  ✏️ Ditado Mágico Ilustrado — {student.name}
+                  ✏️ {gradeYear === 1 ? 'Ditado Mágico Ilustrado' : `Ditado Mágico — ${gradeYear}º Ano`} — {student.name}
                 </h2>
                 <p className="max-w-2xl text-xs font-bold text-slate-600 sm:text-sm">
                   {isTeacherMode
-                    ? 'Aplique o ditado de 4 palavras do mesmo campo semântico (polissílaba → monossílaba) + 1 frase. O sistema sugere a hipótese inicial para você validar.'
-                    : 'Ouça a Professora falar cada figura e escreva do seu jeitinho! Não precisa ter medo de errar — assim a professora descobre como ajudar você a ler ainda melhor!'}
+                    ? gradeYear === 1
+                      ? 'Aplique o ditado de 4 palavras do mesmo campo semântico (polissílaba → monossílaba) + 1 frase. O sistema sugere a hipótese inicial para você validar.'
+                      : `Aplique a sondagem ortográfica do ${gradeYear}º ano (4 palavras-chave + 1 frase contextual) e acompanhe a evolução bimestral do estudante.`
+                    : 'Ouça a Lumi falar cada palavra e escreva com tranquilidade! Não precisa ter medo de errar — assim a professora descobre como ajudar você a avançar ainda mais!'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={startDictation}
-                className="btn-playful inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3.5 text-sm font-extrabold text-white hover:bg-indigo-700 md:w-auto sm:text-base"
+                className="btn-playful inline-flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3.5 text-sm font-extrabold text-white hover:bg-indigo-700 md:w-auto sm:text-base"
               >
                 <Sparkles className="h-5 w-5" />
                 <span>Começar Ditado ({deck.semanticField})</span>
@@ -269,7 +281,7 @@ export function InteractiveDiagnostic({
 
             {/* Semantic field deck selector */}
             <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {DIAGNOSTIC_DICTATION_DECKS.map((d) => {
+              {gradeDecks.map((d) => {
                 const active = d.id === deck.id;
                 return (
                   <button
@@ -295,7 +307,9 @@ export function InteractiveDiagnostic({
                       </span>
                       <span className="text-2xl">{d.themeEmoji}</span>
                     </div>
-                    <p className="mt-0.5 font-display text-base font-bold">{d.semanticField}</p>
+                    <p className="mt-0.5 font-display text-sm font-bold leading-snug sm:text-base">
+                      {d.semanticField}
+                    </p>
                     <p
                       className={`mt-0.5 text-[11px] font-semibold ${
                         active ? 'text-indigo-100' : 'text-slate-500'
@@ -312,7 +326,9 @@ export function InteractiveDiagnostic({
           {/* 5 Psychogenesis Levels Legend (Helpful for Parents & Teachers) */}
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
             <h3 className="font-display text-base font-bold text-slate-900 sm:text-lg">
-              🌟 As 5 Fases da Escrita no 1º Ano (Psicogênese — BNCC)
+              {gradeYear === 1
+                ? '🌟 As 5 Fases da Escrita no 1º Ano (Psicogênese — BNCC)'
+                : `🌟 Referência de Escrita & Acompanhamento (${gradeYear}º Ano — BNCC)`}
             </h3>
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
               {DIAGNOSTIC_LEVEL_ORDER.map((lvl) => {

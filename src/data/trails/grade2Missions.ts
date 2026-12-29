@@ -1,4 +1,5 @@
 import type { MultiYearMission } from '../../types/alfamundo';
+import { GRADE_2_EXTRA_MISSIONS } from './grade2ExtraMissions';
 
 /**
  * Banco pedagógico oficial da Trilha do 2º Ano – Consolidando a alfabetização.
@@ -848,4 +849,5 @@ export const GRADE_2_MISSIONS: MultiYearMission[] = [
       },
     ],
   },
+  ...GRADE_2_EXTRA_MISSIONS,
 ];

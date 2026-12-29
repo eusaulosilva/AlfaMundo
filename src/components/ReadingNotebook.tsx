@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -11,7 +11,7 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
-import { READING_NOTEBOOK_DAYS } from '../data/curriculum';
+import { getReadingNotebookDaysForGrade } from '../data/multiYearActivities';
 import { FLUENCY_LABELS } from '../data/pedagogy';
 import {
   formatFriendlyError,
@@ -22,6 +22,7 @@ import {
 import { playFriendlyClick, playGentleSound, speakAsTeacher } from '../lib/speech';
 import type {
   FluencyRecord,
+  GradeYear,
   ReadingEntry,
   StudentProfile,
   VoiceClip,
@@ -32,6 +33,7 @@ import { ReadingDirectionGuide } from './ReadingDirectionGuide';
 
 interface ReadingNotebookProps {
   student: StudentProfile;
+  gradeYear?: GradeYear;
   todayKey: string;
   todayEntry: ReadingEntry | undefined;
   allEntries: ReadingEntry[];
@@ -55,6 +57,7 @@ interface ReadingNotebookProps {
 
 export function ReadingNotebook({
   student,
+  gradeYear = 1,
   todayKey,
   todayEntry,
   allEntries,
@@ -83,7 +86,12 @@ export function ReadingNotebook({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
-  const notebookDay = READING_NOTEBOOK_DAYS[selectedDayIdx];
+  useEffect(() => {
+    setSelectedDayIdx(0);
+  }, [gradeYear]);
+
+  const notebookDays = getReadingNotebookDaysForGrade(gradeYear);
+  const notebookDay = notebookDays[selectedDayIdx] || notebookDays[0];
   const completedSet = new Set(todayEntry?.completedWords || []);
   const completedCount = notebookDay.words.filter((w) => completedSet.has(w.word)).length;
   const letterClass = getLetterStyleClass(letterStyle);
@@ -223,13 +231,13 @@ export function ReadingNotebook({
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-900">
               <BookOpen className="h-3.5 w-3.5" />
-              Caderno de Leitura • 1º Ano ({notebookDay.cncaCycle})
+              Caderno de Leitura • {gradeYear}º Ano ({notebookDay.cncaCycle})
             </span>
             <h2 className={`text-2xl font-bold text-slate-900 sm:text-3xl ${letterClass}`}>
               {formatLiteracyText(`10 Palavras de ${student.name}`, letterStyle)}
             </h2>
             <p className="text-xs font-bold text-slate-600 sm:text-sm">
-              Foco fônico: <strong>{notebookDay.phonicFocus}</strong> ({todayKey}).
+              {gradeYear === 1 ? 'Foco fônico' : 'Foco pedagógico'}: <strong>{notebookDay.phonicFocus}</strong> ({todayKey}).
             </p>
           </div>
 
@@ -246,7 +254,7 @@ export function ReadingNotebook({
 
         {/* Responsive bimester notebook selector: 2 cols mobile, 4 cols desktop */}
         <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {READING_NOTEBOOK_DAYS.map((day, idx) => (
+          {notebookDays.map((day, idx) => (
             <button
               key={day.id}
               type="button"

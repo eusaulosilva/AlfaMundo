@@ -1,4 +1,5 @@
 import type { MultiYearMission } from '../../types/alfamundo';
+import { GRADE_4_EXTRA_MISSIONS } from './grade4ExtraMissions';
 
 /**
  * Banco pedagógico oficial da Trilha do 4º Ano – Exploradores do conhecimento.
@@ -824,4 +825,5 @@ export const GRADE_4_MISSIONS: MultiYearMission[] = [
       },
     ],
   },
+  ...GRADE_4_EXTRA_MISSIONS,
 ];

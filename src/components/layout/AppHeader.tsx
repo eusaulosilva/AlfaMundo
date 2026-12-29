@@ -32,6 +32,7 @@ import {
 } from "../../lib/speech";
 import type {
   AppView,
+  GradeYear,
   InclusiveSettings,
   MarketItem,
   StudentProfile,
@@ -47,6 +48,7 @@ export interface AppHeaderProps {
   isTeacherAccount: boolean;
   areaMode: UserAreaMode;
   view: AppView;
+  gradeYear?: GradeYear;
   teacherTab: TeacherTabId;
   familyTab: "resumo" | "acompanhamento";
   currentScreenTitle: string;
@@ -82,6 +84,7 @@ export function AppHeader({
   isTeacherAccount,
   areaMode,
   view,
+  gradeYear = 1,
   teacherTab,
   familyTab,
   currentScreenTitle,
@@ -275,10 +278,10 @@ export function AppHeader({
               <>
                 {(
                   [
-                    { id: 'mapa', label: 'Mapa', icon: Compass },
-                    { id: 'fonico', label: 'Sons', icon: AudioLines },
+                    { id: 'mapa', label: gradeYear === 1 ? 'Mapa' : `Trilha ${gradeYear}º`, icon: Compass },
+                    { id: 'fonico', label: gradeYear === 1 ? 'Sons' : 'Ortografia', icon: AudioLines },
                     { id: 'caderno', label: 'Caderno', icon: BookOpen },
-                    { id: 'fluencia', label: '60 PPM', icon: Timer },
+                    { id: 'fluencia', label: gradeYear === 1 ? '60 PPM' : 'Fluência', icon: Timer },
                     { id: 'diagnostico', label: 'Ditado', icon: ClipboardCheck },
                     { id: 'mercadinho', label: 'Loja', icon: ShoppingBag },
                   ] as const

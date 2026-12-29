@@ -49,6 +49,7 @@ import {
   type TeacherReleaseSettingsDoc,
 } from './data/activityCatalog';
 import { createDemoStudent, MARKET_ITEMS } from './data/curriculum';
+import { getFluencyBanksForGrade } from './data/multiYearActivities';
 import {
   ALFAMUNDO_INSTITUTIONAL_TITLE,
   ALFAMUNDO_PEDAGOGICAL_AUTHOR,
@@ -1716,7 +1717,16 @@ export function App() {
   const isActiveChildActivity =
     view === 'missao' || view === 'fluencia' || view === 'diagnostico';
 
-  const currentScreenTitle = getCurrentScreenTitle(view, teacherTab, familyTab);
+  const currentScreenTitle = getCurrentScreenTitle(
+    view,
+    teacherTab,
+    familyTab,
+    effectiveGradeYear
+  );
+  const effectiveFluencyBanks = useMemo(
+    () => getFluencyBanksForGrade(effectiveGradeYear, studentReadingBanks),
+    [effectiveGradeYear, studentReadingBanks]
+  );
 
   const rootClasses = [
     'app-shell-root transition-colors',
@@ -1843,6 +1853,7 @@ export function App() {
         isTeacherAccount={isTeacherAccount}
         areaMode={areaMode}
         view={view}
+        gradeYear={effectiveGradeYear}
         teacherTab={teacherTab}
         familyTab={familyTab}
         currentScreenTitle={currentScreenTitle}
@@ -1958,6 +1969,22 @@ export function App() {
               />
             )}
 
+            {/* Allow teachers to switch grade year directly inside other activity modes */}
+            {isTeacherAccount &&
+              (view === 'fonico' ||
+                view === 'tracado' ||
+                view === 'caderno' ||
+                view === 'fluencia' ||
+                view === 'diagnostico') && (
+                <GradeYearSelector
+                  selectedGradeYear={effectiveGradeYear}
+                  enrolledGradeYear={enrolledGradeYear}
+                  isTeacherOrAdmin={isTeacherAccount}
+                  studentTurma={approvedStudentForFamily?.turma || activeStudent.turma}
+                  onSelectGradeYear={handleSelectGradeYear}
+                />
+              )}
+
             {view === 'mapa' && (
               activeMultiYearMission ? (
                 <MultiYearMissionPlayer
@@ -1992,6 +2019,7 @@ export function App() {
                       attemptLogs={effectiveLogs}
                       timedTests={effectiveTimedTests}
                       diagnosticSessions={effectiveDiagnosticSessions}
+                      missionAttempts={effectiveMissionAttempts}
                       onChangeLetterStyle={handleChangeLetterStyle}
                       onToggleReadingGuides={handleToggleReadingGuides}
                       onSelectBimester={setSelectedBimester}
@@ -2000,6 +2028,7 @@ export function App() {
                         setActiveTerritory(territory);
                         setView('missao');
                       }}
+                      onStartMultiYearMission={handleStartMultiYearMission}
                       onOpenPhonics={() => setView('fonico')}
                       onOpenTracing={() => setView('tracado')}
                       onOpenDailyChallenge={() => setShowDailyChallenge(true)}
@@ -2014,7 +2043,15 @@ export function App() {
                       student={approvedStudentForFamily || activeStudent}
                       isTeacherOrAdmin={isTeacherAccount}
                       missionAttempts={effectiveMissionAttempts}
+                      dailyChallengeDone={isDailyChallengeDoneToday}
                       onStartMission={handleStartMultiYearMission}
+                      onOpenDailyChallenge={() => setShowDailyChallenge(true)}
+                      onOpenPhonics={() => setView('fonico')}
+                      onOpenTracing={() => setView('tracado')}
+                      onOpenCaderno={() => setView('caderno')}
+                      onOpenTimedFluency={() => setView('fluencia')}
+                      onOpenDiagnostic={() => setView('diagnostico')}
+                      onOpenMercadinho={() => setView('mercadinho')}
                     />
                   )}
                 </div>
@@ -2024,6 +2061,7 @@ export function App() {
             {view === 'fonico' && (
               <PhonicsBoard
                 student={activeStudent}
+                gradeYear={effectiveGradeYear}
                 voiceClips={voiceClips}
                 letterStyle={letterStyle}
                 onChangeLetterStyle={handleChangeLetterStyle}
@@ -2032,12 +2070,14 @@ export function App() {
                   setActiveTerritory(territory);
                   setView('missao');
                 }}
+                onOpenGradeTrail={() => setView('mapa')}
               />
             )}
 
             {view === 'tracado' && (
               <LetterTracingBoard
                 student={activeStudent}
+                gradeYear={effectiveGradeYear}
                 voiceClips={voiceClips}
                 letterStyle={letterStyle}
                 onExit={() => setView('mapa')}
@@ -2064,9 +2104,10 @@ export function App() {
               ))}
 
             {view === 'caderno' &&
-              (hasAnyNotebookReleased ? (
+              (effectiveGradeYear >= 2 || hasAnyNotebookReleased ? (
                 <ReadingNotebook
                   student={activeStudent}
+                  gradeYear={effectiveGradeYear}
                   todayKey={todayKey}
                   todayEntry={todayReadingEntry}
                   allEntries={effectiveReading}
@@ -2087,10 +2128,11 @@ export function App() {
               ))}
 
             {view === 'fluencia' &&
-              (hasAnyFluencyReleased && studentReadingBanks.length > 0 ? (
+              ((effectiveGradeYear >= 2 || hasAnyFluencyReleased) && effectiveFluencyBanks.length > 0 ? (
                 <TimedFluencyTest
                   student={activeStudent}
-                  readingBanks={studentReadingBanks}
+                  gradeYear={effectiveGradeYear}
+                  readingBanks={effectiveFluencyBanks}
                   voiceClips={voiceClips}
                   timedTests={effectiveTimedTests}
                   currentUserUid={user?.uid}
@@ -2102,13 +2144,16 @@ export function App() {
                   onDeleteTimedTest={handleDeleteTimedFluencyTest}
                 />
               ) : (
-                renderLockedActivityCard('O Desafio de Fluência 60 PPM')
+                renderLockedActivityCard(
+                  effectiveGradeYear === 1 ? 'O Desafio de Fluência 60 PPM' : 'A Oficina de Fluência Leitora'
+                )
               ))}
 
             {view === 'diagnostico' &&
-              (hasAnyDiagnosticReleased ? (
+              (effectiveGradeYear >= 2 || hasAnyDiagnosticReleased ? (
                 <InteractiveDiagnostic
                   student={activeStudent}
+                  gradeYear={effectiveGradeYear}
                   voiceClips={voiceClips}
                   sessions={effectiveDiagnosticSessions}
                   currentUserUid={user?.uid}
@@ -2318,6 +2363,7 @@ export function App() {
         isTeacherAccount={isTeacherAccount}
         areaMode={areaMode}
         view={view}
+        gradeYear={effectiveGradeYear}
         teacherTab={teacherTab}
         unreadParentNotifCount={unreadParentNotifCount}
         onOpenTeacherSection={openTeacherSection}
@@ -2328,6 +2374,7 @@ export function App() {
       {showDailyChallenge && (
         <DailyChallengeModal
           student={activeStudent}
+          gradeYear={effectiveGradeYear}
           todayKey={todayKey}
           voiceClips={voiceClips}
           letterStyle={letterStyle}

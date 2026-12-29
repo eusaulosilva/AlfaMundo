@@ -51,13 +51,13 @@ export function AccessibilityBar({
         </span>
 
         {/* Tamanho das letras */}
-        <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+        <div className="inline-flex min-h-[36px] items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
           <button
             type="button"
             disabled={currentScaleIdx === 0}
             onClick={() => stepFontScale(-1)}
             aria-label="Diminuir tamanho das letras"
-            className="px-2 py-1 hover:bg-slate-200 disabled:opacity-40"
+            className="min-h-[36px] px-2.5 py-1 hover:bg-slate-200 disabled:opacity-40"
           >
             A-
           </button>
@@ -70,7 +70,7 @@ export function AccessibilityBar({
             disabled={currentScaleIdx === FONT_SCALES.length - 1}
             onClick={() => stepFontScale(1)}
             aria-label="Aumentar tamanho das letras"
-            className="px-2 py-1 hover:bg-slate-200 disabled:opacity-40"
+            className="min-h-[36px] px-2.5 py-1 hover:bg-slate-200 disabled:opacity-40"
           >
             A+
           </button>
@@ -81,7 +81,7 @@ export function AccessibilityBar({
           type="button"
           aria-pressed={Boolean(settings.reducedMotion)}
           onClick={() => void onUpdate({ reducedMotion: !settings.reducedMotion })}
-          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 transition ${
+          className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 transition ${
             settings.reducedMotion
               ? 'border-emerald-400 bg-emerald-100 text-emerald-950'
               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -96,7 +96,7 @@ export function AccessibilityBar({
           type="button"
           aria-pressed={Boolean(settings.adaptedMode)}
           onClick={() => void onUpdate({ adaptedMode: !settings.adaptedMode })}
-          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 transition ${
+          className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 transition ${
             settings.adaptedMode
               ? 'border-sky-400 bg-sky-100 text-sky-950'
               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -111,7 +111,7 @@ export function AccessibilityBar({
           type="button"
           aria-pressed={Boolean(settings.autoRead)}
           onClick={() => void onUpdate({ autoRead: !settings.autoRead })}
-          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 transition ${
+          className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 transition ${
             settings.autoRead
               ? 'border-violet-400 bg-violet-100 text-violet-950'
               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -126,7 +126,7 @@ export function AccessibilityBar({
           type="button"
           aria-pressed={Boolean(settings.slowSpeech)}
           onClick={() => void onUpdate({ slowSpeech: !settings.slowSpeech })}
-          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 transition ${
+          className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 py-1.5 transition ${
             settings.slowSpeech
               ? 'border-amber-400 bg-amber-100 text-amber-950'
               : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -136,12 +136,12 @@ export function AccessibilityBar({
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
         {onOpenRecomposition && (
           <button
             type="button"
             onClick={onOpenRecomposition}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 py-1.5 text-[11px] font-extrabold text-teal-900 shadow-2xs transition hover:bg-teal-100"
+            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3 py-1.5 text-[11px] font-extrabold text-teal-900 shadow-2xs transition hover:bg-teal-100 sm:flex-none"
           >
             <Compass className="h-3.5 w-3.5 text-teal-600" />
             Apoio &amp; Desafios
@@ -157,7 +157,7 @@ export function AccessibilityBar({
           <button
             type="button"
             onClick={onOpenPassport}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:opacity-95"
+            className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-3 py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:opacity-95 sm:flex-none"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Passaporte Digital

@@ -22,6 +22,7 @@ import {
 import { playFriendlyClick, playGentleSound, speakAsTeacher, stopSpeaking } from '../lib/speech';
 import type {
   FluencyTimedTest,
+  GradeYear,
   ReadingBank,
   ReadingBankCategory,
   StudentProfile,
@@ -57,6 +58,7 @@ interface FluencyWordToken {
 
 interface TimedFluencyTestProps {
   student: StudentProfile;
+  gradeYear?: GradeYear;
   readingBanks: ReadingBank[];
   voiceClips: Record<string, VoiceClip>;
   timedTests: FluencyTimedTest[];
@@ -103,12 +105,44 @@ function buildTokensForBank(bank: ReadingBank | undefined): FluencyWordToken[] {
   return tokens;
 }
 
-function getPpmMilestone(ppm: number): {
+function getPpmMilestone(
+  ppm: number,
+  gradeYear: GradeYear = 1,
+  accuracyPercent = 100
+): {
   emoji: string;
   title: string;
   subtitle: string;
   badgeClass: string;
 } {
+  if (gradeYear >= 2) {
+    if (accuracyPercent >= 85) {
+      return {
+        emoji: '🌟',
+        title: `Fluência Segura no ${gradeYear}º Ano!`,
+        subtitle:
+          'Excelente precisão, ritmo natural e domínio das pausas! A velocidade é apenas um indicador complementar.',
+        badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      };
+    }
+    if (accuracyPercent >= 65) {
+      return {
+        emoji: '🚀',
+        title: 'Fluência em Consolidação!',
+        subtitle:
+          'Ótimo progresso! Releia em voz alta observando pontuação e entonação para ganhar ainda mais naturalidade.',
+        badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
+      };
+    }
+    return {
+      emoji: '🌱',
+      title: 'Prática de Leitura Expressiva!',
+      subtitle:
+        'Cada leitura com calma fortalece precisão e compreensão. Use o áudio da Lumi sempre que desejar!',
+      badgeClass: 'bg-amber-100 text-amber-950 border-amber-300',
+    };
+  }
+
   if (ppm >= GOAL_PPM) {
     return {
       emoji: '🏆',
@@ -143,6 +177,7 @@ function getPpmMilestone(ppm: number): {
 
 export function TimedFluencyTest({
   student,
+  gradeYear = 1,
   readingBanks,
   voiceClips,
   timedTests,
@@ -155,8 +190,25 @@ export function TimedFluencyTest({
   onDeleteTimedTest,
 }: TimedFluencyTestProps) {
   const activeBanks = useMemo(() => readingBanks.filter((b) => b.active), [readingBanks]);
+  const visibleCategories = useMemo(
+    () =>
+      gradeYear === 1
+        ? CATEGORIES
+        : CATEGORIES.filter((cat) => activeBanks.some((b) => b.category === cat)),
+    [gradeYear, activeBanks]
+  );
 
-  const [selectedCategory, setSelectedCategory] = useState<ReadingBankCategory>('silabas_simples');
+  const [selectedCategory, setSelectedCategory] = useState<ReadingBankCategory>(
+    () => visibleCategories[0] || 'silabas_simples'
+  );
+
+  useEffect(() => {
+    if (visibleCategories.length > 0 && !visibleCategories.includes(selectedCategory)) {
+      setSelectedCategory(visibleCategories[0]);
+      setSelectedBankId('');
+    }
+  }, [visibleCategories, selectedCategory]);
+
   const banksInCategory = useMemo(
     () => activeBanks.filter((b) => b.category === selectedCategory),
     [activeBanks, selectedCategory]
@@ -431,9 +483,11 @@ export function TimedFluencyTest({
       setSaveFeedback({
         type: 'ok',
         text:
-          ppm >= GOAL_PPM
-            ? `🏆 Incrível! Resultado salvo (${ppm} PPM • ${accuracyPercent}% de precisão) — Meta de 60 PPM alcançada!`
-            : `✅ Resultado salvo no histórico de ${student.name}: ${ppm} PPM e ${accuracyPercent}% de precisão!`,
+          gradeYear >= 2
+            ? `✅ Leitura registrada no histórico de ${student.name}: ${accuracyPercent}% de precisão e ritmo observado de ${ppm} PPM!`
+            : ppm >= GOAL_PPM
+              ? `🏆 Incrível! Resultado salvo (${ppm} PPM • ${accuracyPercent}% de precisão) — Meta de 60 PPM alcançada!`
+              : `✅ Resultado salvo no histórico de ${student.name}: ${ppm} PPM e ${accuracyPercent}% de precisão!`,
       });
     } catch (err) {
       setSaveFeedback({
@@ -447,8 +501,11 @@ export function TimedFluencyTest({
 
   const formattedClock = `00:${String(secondsLeft).padStart(2, '0')}`;
   const clockDisplay = secondsLeft === 60 ? '01:00' : formattedClock;
-  const ppmGoalPct = Math.min(100, Math.round((stats.ppm / GOAL_PPM) * 100));
-  const milestone = getPpmMilestone(stats.ppm);
+  const ppmGoalPct =
+    gradeYear >= 2
+      ? Math.min(100, stats.accuracyPercent)
+      : Math.min(100, Math.round((stats.ppm / GOAL_PPM) * 100));
+  const milestone = getPpmMilestone(stats.ppm, gradeYear, stats.accuracyPercent);
   const currentToken = tokens[cursorIndex];
 
   const isMultiWordCategory =
@@ -461,24 +518,38 @@ export function TimedFluencyTest({
       {/* Header Banner */}
       <section className="rounded-[2rem] border-2 border-violet-300 bg-gradient-to-br from-violet-100 via-white to-amber-50 p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <span className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-extrabold text-violet-900">
               <Timer className="h-3.5 w-3.5" />
-              Treino de Fluência Leitora • Meta 60 PPM • SAEB / CNCA (PARC • H07–H10) • BNCC EF12LP01 / EF01LP12 / EF01LP16
+              {gradeYear === 1
+                ? 'Treino de Fluência Leitora • Meta 60 PPM • SAEB / CNCA (PARC • H07–H10) • BNCC EF12LP01 / EF01LP12 / EF01LP16'
+                : `Fluência Leitora Multifatorial • ${gradeYear}º Ano (Precisão, Ritmo, Pontuação & Expressividade)`}
             </span>
             <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
-              ⏱️ Desafio de Leitura — {student.name}
+              ⏱️ {gradeYear === 1 ? 'Desafio de Leitura' : `Oficina de Fluência (${gradeYear}º Ano)`} — {student.name}
             </h2>
             <p className="max-w-2xl text-xs font-bold text-slate-600 sm:text-sm">
-              Escolha o nível, aperte <strong>Iniciar (1 minuto)</strong> e marque cada palavra lida
-              corretamente ou com dificuldade para acompanhar a evolução rumo à meta de{' '}
-              <strong>60 palavras por minuto</strong>!
+              {gradeYear === 1 ? (
+                <>
+                  Escolha o nível, aperte <strong>Iniciar (1 minuto)</strong> e marque cada palavra
+                  lida corretamente ou com dificuldade para acompanhar a evolução rumo à meta de{' '}
+                  <strong>60 palavras por minuto</strong>!
+                </>
+              ) : (
+                <>
+                  Escolha o banco de palavras, frases ou textos do <strong>{gradeYear}º ano</strong>,
+                  pratique a leitura em voz alta com <strong>precisão, ritmo e expressividade</strong>{' '}
+                  (o ritmo em PPM é apenas indicador complementar, sem meta fixa obrigatória).
+                </>
+              )}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:flex sm:shrink-0">
             <div className="rounded-2xl border-2 border-amber-200 bg-white px-4 py-2.5 text-center shadow-xs">
-              <p className="text-[10px] font-extrabold uppercase text-amber-800">Recorde</p>
+              <p className="text-[10px] font-extrabold uppercase text-amber-800">
+                {gradeYear === 1 ? 'Recorde' : 'Ritmo obs.'}
+              </p>
               <p className="font-display text-2xl font-bold text-amber-600">{bestPpm} PPM</p>
             </div>
             <div className="rounded-2xl border-2 border-emerald-200 bg-white px-4 py-2.5 text-center shadow-xs">
@@ -490,13 +561,13 @@ export function TimedFluencyTest({
           </div>
         </div>
 
-        {/* 7 Pedagogical Category Selector */}
+        {/* Pedagogical Category Selector */}
         <div className="mt-5 space-y-2.5">
           <p className="text-xs font-extrabold text-slate-700">
-            1. Escolha a categoria / nível de leitura:
+            1. Escolha a categoria / nível de leitura ({gradeYear}º ano):
           </p>
           <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((cat) => {
+            {visibleCategories.map((cat) => {
               const count = activeBanks.filter((b) => b.category === cat).length;
               const active = selectedCategory === cat;
               return (
@@ -671,16 +742,26 @@ export function TimedFluencyTest({
             </div>
 
             <div className="mt-3 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-extrabold">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
                 <span className="text-slate-700">
-                  🚀 Rumo à meta do 1º ano: <strong>{GOAL_PPM} PPM</strong>
+                  {gradeYear === 1 ? (
+                    <>
+                      🚀 Rumo à meta do 1º ano: <strong>{GOAL_PPM} PPM</strong>
+                    </>
+                  ) : (
+                    <>
+                      🌟 Precisão da leitura ({gradeYear}º ano — ritmo em PPM complementar, sem meta fixa)
+                    </>
+                  )}
                 </span>
-                <span className="text-emerald-800">{ppmGoalPct}% da meta</span>
+                <span className="text-emerald-800">
+                  {gradeYear === 1 ? `${ppmGoalPct}% da meta` : `${stats.accuracyPercent}% precisão`}
+                </span>
               </div>
               <div className="h-4 w-full overflow-hidden rounded-full bg-slate-200/80 p-0.5 shadow-inner">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    stats.ppm >= GOAL_PPM
+                    (gradeYear === 1 ? stats.ppm >= GOAL_PPM : stats.accuracyPercent >= 85)
                       ? 'bg-gradient-to-r from-emerald-400 via-teal-500 to-amber-400'
                       : 'bg-gradient-to-r from-amber-400 via-orange-400 to-violet-500'
                   }`}

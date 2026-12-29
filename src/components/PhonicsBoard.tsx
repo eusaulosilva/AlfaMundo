@@ -1,35 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AudioLines, CheckCircle2, Play, Sparkles, Volume2 } from 'lucide-react';
-import { COURSE_PLAN_1ANO, PHONEME_CARDS } from '../data/curriculum';
+import {
+  getCoursePlanForGrade,
+  getPhonicsCardsForGrade,
+} from '../data/multiYearActivities';
 import {
   formatLiteracyText,
   getLetterStyleClass,
   type LetterStyle,
 } from '../lib/literacyFormat';
 import { playFriendlyClick, speakAsTeacher } from '../lib/speech';
-import type { BimesterNumber, StudentProfile, TerritoryId, VoiceClip } from '../types/alfamundo';
+import type {
+  BimesterNumber,
+  GradeYear,
+  StudentProfile,
+  TerritoryId,
+  VoiceClip,
+} from '../types/alfamundo';
 import { LetterStyleBar } from './LetterStyleBar';
 
 interface PhonicsBoardProps {
   student: StudentProfile;
+  gradeYear?: GradeYear;
   voiceClips: Record<string, VoiceClip>;
   letterStyle: LetterStyle;
   onChangeLetterStyle: (style: LetterStyle) => void;
   onPracticeTerritory: (territory: TerritoryId, bimester: BimesterNumber) => void;
+  onOpenGradeTrail?: () => void;
 }
 
 export function PhonicsBoard({
   student,
+  gradeYear = 1,
   voiceClips,
   letterStyle,
   onChangeLetterStyle,
   onPracticeTerritory,
+  onOpenGradeTrail,
 }: PhonicsBoardProps) {
   const [selectedBimester, setSelectedBimester] = useState<BimesterNumber>(1);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
 
-  const plan = COURSE_PLAN_1ANO.find((p) => p.bimester === selectedBimester) || COURSE_PLAN_1ANO[0];
-  const cards = PHONEME_CARDS.filter((c) => c.block === selectedBimester);
+  useEffect(() => {
+    setSelectedBimester(1);
+    setActiveCardId(null);
+  }, [gradeYear]);
+
+  const coursePlan = getCoursePlanForGrade(gradeYear);
+  const allCards = getPhonicsCardsForGrade(gradeYear);
+  const plan = coursePlan.find((p) => p.bimester === selectedBimester) || coursePlan[0];
+  const cards = allCards.filter((c) => c.block === selectedBimester);
   const letterClass = getLetterStyleClass(letterStyle);
 
   const recommendedTerritory: TerritoryId =
@@ -45,35 +65,61 @@ export function PhonicsBoard({
     <div className="space-y-5 sm:space-y-6">
       <section className="rounded-[2rem] border-2 border-teal-300 bg-gradient-to-br from-teal-50 via-white to-amber-50 p-4 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 px-3 py-1 text-xs font-extrabold text-teal-900">
               <AudioLines className="h-3.5 w-3.5" />
-              Método Fônico • 1º Ano (BNCC)
+              {gradeYear === 1
+                ? 'Método Fônico • 1º Ano (BNCC)'
+                : `Ortografia, Sons & Linguagem • ${gradeYear}º Ano (BNCC)`}
             </span>
             <h2 className={`text-2xl font-bold text-slate-900 sm:text-3xl ${letterClass}`}>
-              {formatLiteracyText('Quadro dos Sons das Letras', letterStyle)}
+              {formatLiteracyText(
+                gradeYear === 1
+                  ? 'Quadro dos Sons das Letras'
+                  : `Laboratório de Sons, Ortografia e Linguagem (${gradeYear}º Ano)`,
+                letterStyle
+              )}
             </h2>
             <p className="max-w-2xl text-sm font-bold text-slate-600">
-              Toque em qualquer cartão para ouvir o <strong>som da letra</strong> e fazer a boquinha
-              junto!
+              {gradeYear === 1 ? (
+                <>
+                  Toque em qualquer cartão para ouvir o <strong>som da letra</strong> e fazer a
+                  boquinha junto!
+                </>
+              ) : (
+                <>
+                  Toque em qualquer cartão para ouvir a explicação da <strong>Lumi</strong>,
+                  revisar exemplos do {gradeYear}º ano e consolidar ortografia, gramática e leitura!
+                </>
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
               playFriendlyClick();
-              onPracticeTerritory(recommendedTerritory, selectedBimester);
+              if (gradeYear === 1) {
+                onPracticeTerritory(recommendedTerritory, selectedBimester);
+              } else if (onOpenGradeTrail) {
+                onOpenGradeTrail();
+              } else {
+                onPracticeTerritory(recommendedTerritory, selectedBimester);
+              }
             }}
-            className="btn-playful inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-teal-700 sm:w-auto"
+            className="btn-playful inline-flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-teal-600 px-5 py-3 text-sm font-extrabold text-white hover:bg-teal-700 sm:w-auto"
           >
             <Play className="h-5 w-5 fill-white" />
-            <span>Jogar Missão do {selectedBimester}º Bimestre</span>
+            <span>
+              {gradeYear === 1
+                ? `Jogar Missão do ${selectedBimester}º Bimestre`
+                : `Ir para Trilha do ${gradeYear}º Ano`}
+            </span>
           </button>
         </div>
 
         {/* Responsive Bimester Tabs: 2 cols on mobile, 4 cols on tablet/desktop */}
         <div className="mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-4">
-          {COURSE_PLAN_1ANO.map((b) => {
+          {coursePlan.map((b) => {
             const active = b.bimester === selectedBimester;
             return (
               <button
@@ -111,7 +157,7 @@ export function PhonicsBoard({
               BNCC: {plan.bnccCodes.join(', ')}
             </span>
             <span className="rounded-lg bg-sky-100 px-2.5 py-1 font-extrabold text-sky-950">
-              SAEB/CNCA: {plan.saebDescriptors.join(' • ')}
+              {gradeYear === 1 ? 'SAEB/CNCA' : 'Referência'}: {plan.saebDescriptors.join(' • ')}
             </span>
           </div>
           <p className="mt-2 font-bold text-slate-700">
@@ -140,17 +186,19 @@ export function PhonicsBoard({
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex min-w-0 items-center gap-3.5">
                     <div
-                      className={`flex h-16 min-w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-100 to-sky-100 px-3 text-3xl font-bold text-teal-950 shadow-inner ${letterClass}`}
+                      className={`flex min-h-16 min-w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-100 to-sky-100 px-3 text-center font-bold text-teal-950 shadow-inner ${
+                        gradeYear === 1 ? 'text-3xl' : 'text-sm sm:text-base'
+                      } ${letterClass}`}
                     >
                       {formatLiteracyText(card.grapheme, letterStyle)}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-700">
-                        Som {card.phonemeNotation}
+                        {gradeYear === 1 ? `Som ${card.phonemeNotation}` : card.phonemeNotation}
                       </span>
-                      <p className={`mt-1 text-xl font-bold text-slate-900 ${letterClass}`}>
+                      <p className={`mt-1 truncate text-lg font-bold text-slate-900 sm:text-xl ${letterClass}`}>
                         <span aria-hidden="true">{card.emoji}</span>{' '}
                         {formatLiteracyText(card.exampleWord, letterStyle)}
                       </p>
@@ -173,7 +221,15 @@ export function PhonicsBoard({
                 <div className="mt-4 space-y-2 rounded-2xl bg-amber-50/80 p-3.5 text-xs">
                   <p className="font-extrabold text-amber-950">{card.soundCue}</p>
                   <p className="font-semibold text-slate-700">
-                    👄 <strong>Boquinha:</strong> {card.articulationTip}
+                    {gradeYear === 1 ? (
+                      <>
+                        👄 <strong>Boquinha:</strong> {card.articulationTip}
+                      </>
+                    ) : (
+                      <>
+                        💡 <strong>Dica da Lumi:</strong> {card.articulationTip}
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -190,10 +246,10 @@ export function PhonicsBoard({
                       onEnd: () => setActiveCardId(null),
                     });
                   }}
-                  className="btn-playful flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-extrabold text-white hover:bg-teal-700"
+                  className="btn-playful flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-extrabold text-white hover:bg-teal-700"
                 >
                   <Volume2 className="h-5 w-5" />
-                  <span>Ouvir Som</span>
+                  <span>{gradeYear === 1 ? 'Ouvir Som' : 'Ouvir Explicação'}</span>
                 </button>
               </div>
             </div>
